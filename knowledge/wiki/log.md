@@ -113,3 +113,11 @@ Recorded the paired interventions, disjoint angle checks, speech and geometric c
 ## 2026-12-14 — lint: Verify Phase 1 evidence and navigation
 
 Checked all 50 wiki pages, index coverage, headings, local links, version sync, primary counts, archived commands, kit contents and whitespace. Raw material and evaluation inputs are unchanged.
+
+## 2026-12-14 — update: Define the researcher workflow and accelerated roadmap
+
+Updated the [[decisions/publication-roadmap|SDK product and publication roadmap]] with public waveform and observation paths, acceptance tests for two setups, coordinated phases and a conditional submission date. Clarified the current Lab interface and linked the schedule from the index, status and Phase 0.
+
+## 2026-12-14 — lint: Check roadmap consistency and navigation
+
+Verified headings and index coverage across 50 pages, 361 local links, schedule dates, all 24 Phase 2–4 items, development counts, evaluation targets and Markdown whitespace. Reviewed all six PDF pages and their navigation. Raw material and implementation pages are unchanged.

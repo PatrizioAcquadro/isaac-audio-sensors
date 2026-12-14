@@ -1,181 +1,170 @@
-# Publication roadmap
+# SDK product and publication roadmap
 
 **Working title.** *Isaac Audio Sensors: An Open-Source SDK for Robot Audition in Isaac Sim and Isaac Lab*.
 
-**December 14, 2026 to January 4, 2027.** Target a first submission of a systems
-paper. The checkboxes describe proposed work. [[status|Current status]] records
-the evidence already available. Peer review and publication follow submission.
+**December 14, 2026 to January 4, 2027.** The goal is a general-purpose robot
+audition SDK that another lab can install, adapt to its robot and evaluate.
+The systems paper will describe the design and quantify where it works.
+January 4 is a target for first submission, subject to evidence and author approval.
 
-**Schedule update, December 14.** Use the accelerated schedule in
-`output/pdf/isaac-audio-sensors-research-roadmap-en-US.pdf` for execution.
-The dates below describe the earlier plan. The technical criteria remain
-the reference. See [[experiments/sdk-paper-baseline|Phase 0 evidence and audit]].
+## What a researcher should be able to do
+
+Imagine a lab teaching a mobile robot to turn toward a sound. Its first
+prototype uses the SDK's bearings. A second prototype learns from the same
+microphone samples. The lab should be able to compare the two without rebuilding
+acquisition, changing the room or writing an adapter to private SDK internals.
+
+| Researcher workflow | How to demonstrate it through public interfaces |
+| --- | --- |
+| Attach and configure | Mount an array on a robot link or place it in the scene. Set channel order, geometry, pose, sample rate, gain, directivity and acoustic backend. Inspect each channel and check the local bearing convention. |
+| Read the signal | Request raw multichannel audio (PCM) in Isaac Lab, including timestamps, sample rate, valid sample counts, channel validity and discontinuities per environment. Keep stream timing independent of the policy read rate. |
+| Use built-in perception | Read fixed-shape activity and direction observations. Preserve ambiguity, optional confidence, validity masks and truncation. Distinguish silence, warm-up, missing data and a valid zero-degree bearing. |
+| Bring a model | Feed the same mixture and array geometry to a custom estimator, beamformer, classifier or neural network. Show a working replacement on saved audio, then a live consumer where supported. |
+| Record and replay | Align sound with simulation time, poses and camera frames. Export a dataset, reopen it outside Isaac and reproduce a selected window. Keep scoring references and supervision separate from policy inputs. |
+| Train across environments | Demonstrate a minimal batched policy input for a learning loop. Change one environment and reset another while unaffected streams continue. Report sensor throughput separately from optimizer speed or task success. |
+
+**Current boundary.** [Core and recordings](../topics/public-contracts-and-recording.md)
+already expose microphone samples. The public [Isaac Lab sensor](../topics/isaac-lab-integration.md)
+exposes masked observations. **Direct, opt-in access to the live batched mixture
+in Lab is a product target.** Define its buffering, device, lifetime and overflow
+behavior before relying on it. Measure the cost when enabled and verify unchanged
+behavior when disabled. A Core plugin does not automatically run on CUDA.
+
+**Portability test.** Start with a four-channel moving mount. Repeat with a
+different robot mount and microphone layout using public configuration and
+redistributable inputs. Use a stereo example to show ambiguity where supported.
+Record the required configuration changes, recalibration and unsupported modes.
+A new user should be able to install, attach, inspect, export and replay from
+the guide. Measure time to first usable output and record every manual fix.
+SquadBot is one possible consumer. Its policies, private data, robot-specific
+adapters and task evaluation stay outside the package and paper.
 
 ## What the paper must establish
 
-**Under which conditions can an Isaac user turn a moving microphone array into
-reproducible, timely spatial observations, and what accuracy and compute cost
-come with each configuration?** The contribution is a reusable sensor pipeline
-and a measured guide to choosing its settings. A research group should be able
-to reproduce a result, change the array or room, and detect when a measurement
-is missing or unreliable. No policy, navigation score or partner dataset is required.
+**How accurately and how quickly can a moving microphone array deliver usable
+signals and spatial observations under simulation load?**
 
-1. **System design.** Show how a USD scene and time-varying poses produce
-   multichannel samples, how causal perception uses those samples and array
-   geometry, and how Sim, Kit, Lab and Python expose or replay them. Explain the
-   clock, channel order, masks, ambiguity, truncation, reset and separate truth
-   stream. Credit the upstream solvers. Identify the SDK's integration work.
+1. **System design.** Trace a USD scene and moving poses through propagation,
+   clocked microphone samples, causal perception, recordings and learning inputs.
+   Credit upstream solvers and identify the SDK's integration work.
 2. **Measured limits.** Plot complete-set accuracy against the 95th percentile
-   of delay from scheduled window end to observation availability under load.
-   Label the backend, camera rate, actual update rate and misses for each point.
-   Plot only measurements from the same run.
-   Include slow and inaccurate cases. Report scale separately.
-3. **Reusable benchmark.** Release a small scene, moving mount, redistributable
-   sounds, deterministic trajectories, saved microphone example, scorer,
-   expected outputs and instructions to regenerate the figures. Demonstrate
-   a second array or mounting without changing the perception interface.
+   of scheduled delivery delay from the same run. Label the backend, camera
+   rate, actual update rate and misses. Include slow and inaccurate cases.
+3. **Open benchmark.** Supply a small scene, moving mount, licensed sounds,
+   trajectories, sample recording, scorer, expected outputs and figure commands.
+   Show which settings transfer to the second setup. Scope hardware conclusions
+   to the cues and conditions measured.
 
-A useful finding might be that a setting cuts latency but loses the weaker voice.
-Report the tradeoff even if the new candidate loses. The physical comparison
-tests specific microphone cues. It cannot establish general transfer to hardware.
+## Accelerated schedule
 
-## Work sequence
+These are paper milestones. The [repository implementation phases](../index.md#implementation-phases)
+use separate numbering. The printable edition is
+`output/pdf/isaac-audio-sensors-research-roadmap-en-US.pdf`.
 
 | Dates | Work and decision |
 | --- | --- |
-| Dec 14–15 | Reproduce the public baseline, check related systems, time a pilot, allocate compute and start methods. |
-| Dec 16–18 | Diagnose level, timing, motion and competing voices. Select one perception change and one measured runtime bottleneck at most. |
-| Dec 19–23 | Implement and test selected fixes. Prepare evaluation inputs separately. Freeze public code, workloads and scoring on Dec 23. |
-| Dec 24–27 | Run matched experiments. Analyze completed runs while the GPU processes the next load. Preserve every attempt. |
-| Dec 28–30 | Rebuild figures, complete the manuscript and have a second reader reproduce the main result. |
-| Dec 31–Jan 3 | Resolve review findings, reserve time for one affected rerun and verify the submission package. |
-| Jan 4 | Submit the approved manuscript if supported, otherwise record the missing evidence and revise the date. |
+| Dec 14 | Phase 0 and local 1A/1B complete. Preserve the reference runs. Start Phase 2 diagnosis, 3A profiling and early Phase 4 checks on development inputs. |
+| Dec 14 evening | Phase 1C development recordings with the original setup and the existing Pi and ReSpeaker. Keep these inputs separate from evaluation. |
+| Dec 15–16 | Analyze 1C. Test acoustic changes separately from localization and motion changes in Phase 2. |
+| Dec 17–18 | Phase 3 optimization and scale tests. Rerun the selected Phase 2 quality checks after each change. |
+| Dec 19–20 | Phase 4 public audio access, robustness, usability and two portable examples. |
+| Dec 21–22 | Independent installation, replay, live checks and additional physical validation. Prepare reserved inputs using technical integrity checks only. |
+| Dec 23–24 | Resolve regressions. Freeze the candidate and evaluation protocol before opening outcomes. |
+| Dec 25–28 | Phase 5 matched comparisons. Preserve every attempt. |
+| Dec 29–31 | Phase 6 analysis, figures and complete manuscript draft. |
+| Jan 1–3 | Phase 7 independent review, reproduction and corrections. |
+| Jan 4 | Phase 8 first submission decision. Narrow unsupported claims or revise the date as needed. |
 
-## 1. Build the public baseline on Dec 14–15
+**Order of work.** Preserve baseline samples, masks, scores and failures first.
+Profile unchanged code and add reset, replay and isolation checks while the
+physical work proceeds. Compare perception changes on identical mixtures before
+combining them with acoustic or runtime changes. Run timed trials one at a time
+on the same GPU. Use development data for all design choices. Budget space for
+recordings and retries before scaling up.
 
-- [ ] Start from the [room](../../../examples/isaac_lab/indoor_single_voice_room.usda)
-  and [array configuration](../../../examples/isaac_lab/indoor_single_voice.py).
-  Use a public moving mount, one visible-path voice at 2.25 m, a four-channel
-  square, 16 kHz samples, 60 Hz acquisition and 10 Hz observations. Start with
-  200 ms of past context, coherence 0.98 and no WPE. Record the actual acoustic
-  geometry, noise, camera, physics load and native builds. Keep the historical
-  loaded run at `914a43c` separate from public v3.0.0 (`9aeaea4`) and the new candidate.
-- [ ] For the first deliverable, run the same input through a clean v3 installation and
-  the candidate. Save audio, observations, reference and timings separately.
-  Replay off-simulator, compare with live CUDA output and regenerate one row of
-  the main figure. Resolve missing assets and dependencies before tuning.
-- [ ] Time startup, simulation, recording, export and replay for one case per
-  workload. Budget GPU-hours and disk from measured costs times planned counts
-  plus a failed batch. Check available GPU slots and capture days. If the pilot
-  cannot support the target matrix, reduce optional loads before fixing counts.
-  Draft methods and plots now. Use AI to speed up analysis and test preparation.
-  Have people verify measurements, interpretation and authorship.
+## Phase 0. Preserve the baseline
 
-### Establish originality before optimizing
+- [x] The [baseline audit](../experiments/sdk-paper-baseline.md) covers the
+  [public room](../../../examples/isaac_lab/indoor_single_voice_room.usda),
+  [configuration](../../../examples/isaac_lab/indoor_single_voice.py), matched
+  short trials of v3.0.0 and source `60a1d03`, resets and independent offline
+  processing. Keep the historical loaded run at `914a43c` separate. The short
+  probes establish neither sustained performance nor a version advantage.
+- [x] Preserve the [initial related-systems comparison](../experiments/sdk-paper-baseline.md#initial-comparison-with-related-systems).
+  Distinguish documented, tested, unsupported and unknown capabilities.
+- [ ] Refresh comparisons before submission, including live attachment, channel
+  access, motion, acoustic models, batch isolation, truth separation and replay.
+  Avoid priority claims. Start methods early. Use AI for code review, analysis
+  and drafting. Authors verify measurements, interpretation and attribution.
 
-- [ ] Build a dated comparison table against [SoundSpaces 2.0](https://arxiv.org/abs/2206.08312),
-  [Sonicverse](https://arxiv.org/abs/2306.00923), [DynamicSound](https://arxiv.org/abs/2601.15433),
-  [Arena-Rosnav](https://docs.arena-rosnav.org/en/latest/arena_auditory/) and
-  [Treble](https://www.treble.tech/insights/book-a-meeting-at-ces-2027).
-  Distinguish [USD playback](https://docs.omniverse.nvidia.com/kit/docs/omni.usd.schema.audio/latest/Overview.html)
-  and [RTX ultrasound](https://docs.isaacsim.omniverse.nvidia.com/6.2.0/sensors/isaacsim_sensors_rtx_acoustic.html)
-  from passive robot audition.
-- [ ] Check per-channel access, moving arrays, acoustic models, live attachment,
-  isolated batched observations, truth separation, recording, replay and public
-  reproducibility. Mark each entry tested, documented, explicitly unsupported or
-  unknown. An announcement cannot establish performance. Avoid priority claims.
-  If a close system already provides the same workflow, explain the measured
-  design differences or narrow the contribution before submission.
+## Phase 1. Test acoustic realism
 
-## 2. Improve the SDK on Dec 16–23
+- [x] **1A. Diagnose the mismatch.** The [paired study](../experiments/sdk-paper-acoustics.md)
+  checked 25 historical files and the geometric references. Gain plus ambient
+  noise matched the recorded median activity of 97.4% at −3 dB but yielded 0%
+  at −6 dB versus 25.6% recorded. Retain the original defaults.
+- [x] **1B. Prepare reproduction.** Same-host replay, a synthetic pair, geometric
+  controls, playback sequence and offline capture checks are ready. Independent
+  reproduction and qualification of a fresh native build remain open.
+- [ ] **1C. Gather development evidence.** Use the Pi 5 and ReSpeaker XVF3800.
+  Bracket four source takes with two quiet recordings. Start at 0.60 m and 0°,
+  double distance, test 90° at 0.60 m, then replace the array at the first
+  position. If feasible, rotate the array and speaker separately and translate
+  the setup. Check gain, orientation, clipping, polarity and clock continuity.
+  Compare relative levels, interchannel delays, spectral shape, decay and silent
+  false alarms across placements. Apply [existing tolerances](robot-audition-fidelity.md)
+  only to their intended references. Keep changes only if they transfer to other
+  development placements. Absolute calibration and emission timing require
+  independent references.
 
-These seven work areas cover a subset of [[implementation_phases/09-practical-realism-and-randomization|practical realism]]
-and [[implementation_phases/10-end-to-end-validation-and-product-closeout|product validation]].
-Use development inputs for every correction. Record failures before changing code.
+## Phase 2. Improve localization and motion response
 
-### Acoustic realism
+| Step | Development work and decision |
+| --- | --- |
+| 2A · Overlap | On the [reconstructed mixtures](../experiments/sdk-paper-baseline.md#weaker-voice-in-a-room), coherence filtering improved complete sets from 51/190 to 121/190 but cut quieter-voice matches from 47/72 to 15/72. For the 33 lost matches, compare retained energy and spatial covariance before the sparse fit. Use isolated sources only for diagnosis. Test softer weighting against both controls with fixed thresholds. |
+| 2B · Reflections | Compare direct, level-matched direct and reflected mixtures with the same residual noise. Count duplicate peaks, correct sets and quiet extras. Test whether the effect seen on one speech clip repeats. |
+| 2C · Motion | Separate moving source, rotating receiver, translating receiver and joint motion. Measure angular error at the observation endpoint, first correct direction, stale estimates and longest gap. Report delivery lag separately. |
+| 2D · Transients | Test abrupt turns, bursts, stops, pauses and restarts. Measure missed onsets, time to recovery and lingering detections. Never shift predictions to improve a score. |
+| 2E · Sound variety | Include speech, alarms, knocks, impacts and environmental noise at several relative levels. Score detection and localization by sound type. Semantic classification remains a downstream use of the signal. |
+| 2F · Layouts | Compare a planar square, a raised array and supported stereo configurations. Change the mount and room separately. Report unresolved directions, dimensionality and recalibration. |
+| 2G · Reliability | Where confidence exists, compare reported confidence with observed correctness and coverage. Preserve unavailable values. Check how often ambiguous inputs produce unjustified directions. |
 
-- [ ] In the [25-take comparison](../experiments/physical-signal-comparison.md),
-  the six new source takes at −3 dB relative to the stimulus showed 97.4% median
-  activity in real audio and 0% in nominal free field. Check raw order, polarity,
-  gain stability, clipping, ambient noise and interchannel delays on the Raspberry
-  Pi 5 and ReSpeaker XVF3800. Change level, background and reflections separately.
-  Retain corrections only if they improve other development placements without
-  increasing silent false alarms. Keep the original settings as a control.
-- [ ] Check arrival delay against distance and sound speed, pairwise delay against
-  path differences, and the first echo against a single reflecting plane. Test a
-  blocked path, source stop and a block boundary. Separate arrival direction from
-  hidden source position. Apply the [[decisions/robot-audition-fidelity|existing tolerances]]
-  only to their intended references. If absolute gain or emission timing is
-  unknown, report relative measurements.
+Evaluate weaker-source recall alongside misses, extras, silent false alarms,
+single-source accuracy and latency. Preserve the original profiles and report
+regressions even when an aggregate score improves.
 
-### Localization
+## Phase 3. Measure performance and scale
 
-- [ ] Reproduce the [weak-voice result](../experiments/consumer-audio-indoor-quality.md)
-  on identical samples. In the room at −9 dB, filtering raised complete-set
-  accuracy from 26.8% to 63.7% but reduced weak-source matches from 47/72 to
-  15/72. Locate the first loss in detection, spatial filtering or peak selection.
-  Try one targeted change, such as weighting low-coherence bins. Check weak
-  recall, extra directions, single-voice accuracy and latency together. Keep
-  existing profiles if the change only trades one failure for another.
+| Step | Development work and decision |
+| --- | --- |
+| 3A · Profile | Compare audio off, acquisition only, full perception and recording enabled on the [same workload](../experiments/consumer-audio-runtime-performance.md). Measure propagation, copies, localization, rendering and writing. Count valid camera frames. |
+| 3B · GPU execution | Investigate measured allocation, batching, transfer and synchronization costs. Compare equivalent work on the same GPU. |
+| 3C · Component cost | Optimize propagation and localization separately. Check audio, masks, clocks and estimated directions after each change. |
+| 3D · Live delivery | Target 10 Hz observations at 15 and 30 Hz RGB-D. Measure quality and delivery together using the criteria below. |
+| 3E · Free field | Start at 1, 4 and 16 independent environments. Explore 32, 64 and larger batches only while isolation, memory and timing remain measurable. |
+| 3F · Reflective rooms | Test 1 and 2 independent native sessions, then 4 if feasible. Compare each environment with a solo run. Distinguish shared and per-environment camera loads. |
+| 3G · Endurance | Include a 10-minute drift run. Report startup, p50/p95/p99 latency, peak host and GPU memory, memory growth, dropped windows, backlog and clock drift. |
+| 3H · Configuration guide | Publish settings by intended use with measured accuracy, responsiveness, throughput and limits. Report aggregate simulated seconds per wall second and rates per environment separately. |
 
-### Dynamics
+## Phase 4. Make the SDK portable and dependable
 
-- [ ] Isolate source motion, array rotation and joint motion. Include direction
-  changes, short bursts, silence and resumption. Measure received onset to first
-  correct estimate, misses, stale estimates, worst gap and angular error at the
-  actual observation time. Report diagnostic lag separately. The [earlier motion
-  tests](../experiments/consumer-audio-dynamic-quality.md) do not establish a
-  uniform 100 ms response. Never shift predictions to improve the score.
+| Step | Acceptance test |
+| --- | --- |
+| 4A · Isolation | Reset one environment during sound and change a neighbor's input. Compare unaffected environments with solo runs and replay. Alter hidden labels while fixing audio and require unchanged observations. |
+| 4B · Fault handling | Test silence, clipping, missing channels, gaps, repeated reads and excess detections. Interrupt recording and verify recovered sample ranges, masks, labels and split boundaries. |
+| 4C · Synchronization | Reconcile audio sample indices with physics ticks, camera frames and observations, including resets, delayed reads and partial blocks. Flag gaps and stale data explicitly. |
+| 4D · Installation | Test the [documented installation](../topics/validation-and-release.md), optional dependencies and Kit loading. Resolve the Steam Audio rebuild mismatch while preserving native qualification. |
+| 4E · Extensibility | Swap a propagation provider with matched settings, then swap estimators on identical received audio. Verify public recording compatibility and document device-specific limits. |
+| 4F · Public interfaces | Demonstrate the opt-in live Lab waveform path and the existing observation path side by side. Check timing, validity, buffer lifetime, error messages and disabled-mode overhead. |
+| 4G · Examples | Run the two setups above using public APIs. Include a custom model input, integrated perception, synchronized recording, standalone replay and a batched learning example. Record first-use friction and time to first output. |
+| 4H · Independent reproduction | Use a clean second workstation. Reproduce the synthetic pair, native setup and a live CUDA trial. Check deterministic samples, channel order, masks and clocks exactly. Declare tolerances for numerical differences and report failed or unavailable stages. |
+| 4I · Freeze | Resolve truth leakage, silent loss, corrupt clocks and cross-environment coupling for each claimed mode. Preserve failed cases. Freeze code, builds, hardware, workloads, sample sizes, thresholds, exclusions, scoring and analysis by December 24. |
 
-### Performance
+Protect separate evaluation clips, trajectories and placements. Keep development
+recordings out of the final sample counts. Freeze or narrow the supported scope
+before examining evaluation outcomes.
 
-- [ ] Profile the [full workload](../experiments/consumer-audio-runtime-performance.md)
-  with audio disabled, acquisition only and full perception. Add a recording-on
-  check. Instrument missing controls in the benchmark if necessary. Separate
-  native propagation, device copies, CUDA, rendering and writer costs. Compare
-  identical trajectories and count actual camera frames. Optimize the largest
-  measured cost without changing the signal or silently removing work.
-- [ ] Preserve the existing indoor 15 Hz RGB-D test and attempt 30 Hz at the same
-  audio standard. Two historical 30-second runs on an RTX 4090 achieved about
-  9.99 updates/s and 97.71% and 94.87% complete sets with one voice at 15 Hz
-  RGB-D. The public scene must earn its own result.
-
-### Scalability
-
-- [ ] Check independent poses, source signals and partial resets before increasing
-  the batch. Compare per-environment output to an isolated run. Track aggregate
-  simulated seconds per wall second, per-environment rates, peak host and GPU
-  memory, dropped windows and startup. Keep shared-camera throughput separate
-  from interactive timing. The historical 16-environment result used free field
-  and one shared camera. Test native rooms separately.
-
-### Robustness
-
-- [ ] Test silence, two-microphone ambiguity, invalid channels, gaps, repeated
-  reads, excess detections and a reset during a sound. Interrupt a recording,
-  recover it and check sample ranges, masks, labels and split boundaries.
-  Keep signals fixed while changing hidden IDs and annotations. Then change
-  one environment and verify that others stay unchanged. Block affected claims
-  on truth leakage, silent loss, timing corruption or cross-environment coupling.
-
-### Reproducibility
-
-- [ ] From a clean installation run the [host, optional, Sim, Lab and Kit checks](../topics/validation-and-release.md)
-  for the claimed workflows. Supply offline replay and live CUDA instructions
-  with no private paths. Check native dependencies and packaged extension loading.
-  Compare saved samples, clocks and masks exactly where deterministic. Report
-  numerical tolerances and actual scalar/CUDA disagreements separately from
-  acoustic accuracy. Validate the second array using its supported output,
-  including unresolved bearings.
-
-**December 23 decision.** Capture evaluation inputs on December 21–23 using
-technical integrity checks only. Keep clips, placements and trajectories separate
-from development. Freeze code, hardware and software versions, sample sizes,
-thresholds, scoring, permitted exclusions and analysis before opening outcomes.
-Discard failed changes, retain their results and stop feature work.
-
-## 3. Run matched comparisons on Dec 24–27
+## Phase 5. Run matched comparisons on Dec 25–28
 
 The following counts are pilot-dependent targets. They describe distinct
 workloads. Replays of the same signal do not increase the sample size.
@@ -254,9 +243,9 @@ load fails, publish its bottleneck and restrict the supported load accordingly.
   1 and 2 native rooms with isolated sessions. Repeat each point three times
   for 30 simulated seconds. Keep one shared camera and its rate fixed. Stop
   increasing load on isolation faults or resource exhaustion. Preserve the last
-  valid point and the first failure. Try 32 free-field environments or four
-  native rooms only if the pilot leaves capacity. Report valid runs per GPU-hour
-  including failed attempts. Avoid claims about training speed.
+  valid point and the first failure. Treat 32 or 64 free-field environments and
+  four native rooms as separate exploratory loads if capacity permits. Report
+  valid runs per GPU-hour including failed attempts. Avoid claims about training speed.
 
 **Analysis.** Keep every attempted case and its status, including contamination,
 unsupported modes and exclusions. Report paired differences and 95% intervals
@@ -265,24 +254,23 @@ Cluster reused examples and show each room separately. With three repetitions
 show individual results and ranges. Avoid population claims from sparse cells
 or adjacent windows. Mark inconclusive comparisons explicitly.
 
-## 4. Write and submit the systems paper
+## Phases 6–8. Write, review and submit the systems paper
 
-- [ ] **December 28–30.** Finish the problem statement, related work, architecture,
+- [ ] **Phase 6, December 29–31.** Finish the problem statement, related work, architecture,
   benchmark protocol, results and limits. Show the audio path, main quality/cost
   plot, weak-voice and motion failures, real-array discrepancies and scaling
-  curves. Have a second reader start from clean instructions and reproduce the
-  main figure from the released inputs. Check one live run separately.
-- [ ] **Editorial decision.** Choose a provisional venue on day one and confirm
-  it against the results. Consider [IEEE RA-L](https://www.ieee-ras.org/publications/ra-l/ra-l-information-for-authors/)
+  curves. Package figure inputs and commands for independent review.
+- [ ] **Editorial decision.** Confirm the venue against the results. Consider [IEEE RA-L](https://www.ieee-ras.org/publications/ra-l/ra-l-information-for-authors/)
   for an original robotics systems result, or [JOSS](https://joss.readthedocs.io/en/latest/submitting.html)
   for research software with documented use, history and community guidance.
   Keep the SDK central in either format. Verify current submission rules, AI
   disclosure, anonymity, asset licenses and author approval. Use one venue at a time.
-- [ ] **December 31–January 3.** Reconcile figures with raw counts, review
-  limitations and prepare installation instructions, a short sensor demo,
+- [ ] **Phase 7, January 1–3.** Have a second reader use clean instructions to
+  reproduce the main figure and check one live run. Reconcile figures with raw
+  counts, review limitations and prepare installation instructions, a short sensor demo,
   citation metadata and a versioned archive. Identify which evidence can be
   redistributed. Check the selected venue's release policy before publishing.
-- [ ] **January 4 and later.** Submit only with a supported contribution,
+- [ ] **Phase 8, January 4 and later.** Submit only with a supported contribution,
   reproducible comparison, independently checked figure and approved manuscript.
   Track reviewer requests and affected reruns. When permitted, publish the
   reviewed package with a version DOI, link the article and preserve old results.

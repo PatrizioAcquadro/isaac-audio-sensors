@@ -48,9 +48,14 @@ passed. Both SDKs returned 34/36 complete active sets on the same speech
 input at 15 Hz RGB-D. The source also passed a synthetic 30 Hz probe.
 Sustained performance and a version effect remain unresolved. The [Phase 1 development study](experiments/sdk-paper-acoustics.md)
 reproduced the −3 dB activity gap and isolated a level and ambient interaction.
-The −6 dB result and transfer across placements remain unresolved. Next,
-measure placement repeatability and a second distance. Independent installation
+The −6 dB result and transfer across placements remain unresolved. Phase 1C
+will test placement repeatability and a second distance. Independent installation
 of the qualified Steam library is still open.
+
+The [researcher workflow](decisions/publication-roadmap.md#what-a-researcher-should-be-able-to-do)
+calls for opt-in live multichannel samples alongside Isaac Lab observations.
+This is a planned addition to the public Lab interface. Weak-source diagnosis,
+runtime profiling and isolation checks can proceed on existing development data.
 
 ## Distribution
 

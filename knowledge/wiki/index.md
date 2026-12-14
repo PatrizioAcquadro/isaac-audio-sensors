@@ -12,7 +12,7 @@
 | Review demonstrations and remaining work | [ONR videos](topics/onr-video-production.md) · [Physical comparison](experiments/physical-signal-comparison.md) · [Open issues](status.md#open-issues) |
 | Assess the indoor listening result | [Quality and timing together](experiments/consumer-audio-runtime-performance.md) · [Failure cases](experiments/consumer-audio-indoor-quality.md) |
 | Upgrade an integration | [Migration guide](decisions/product-boundary-and-compatibility.md#consumer-readiness-migration) · [Release status](status.md#distribution) |
-| Prepare the SDK systems paper | [Publication roadmap](decisions/publication-roadmap.md) · [Run the indoor benchmark](../../examples/isaac_lab/indoor_benchmark.md) · [Current evidence](status.md) |
+| Plan the researcher workflow and SDK paper | [Product and publication roadmap](decisions/publication-roadmap.md) · [Run the indoor benchmark](../../examples/isaac_lab/indoor_benchmark.md) · [Current evidence](status.md) |
 
 ## Topics
 
@@ -44,7 +44,7 @@
 
 ## Key Decisions
 
-- [[decisions/publication-roadmap|Publication Roadmap]] — three-week plan for a systems paper on SDK design, sensor quality, runtime, scale and reproducibility.
+- [[decisions/publication-roadmap|SDK Product and Publication Roadmap]] — researcher workflow, live waveform access, portable examples, validation and submission plan.
 - [[decisions/product-boundary-and-compatibility|Product Boundary and Compatibility]] — supported interfaces and v3 migration.
 - [[decisions/robot-audition-fidelity|Robot-Audition Fidelity]] — supported domain, acceptance budgets, and provider limits.
 - [[decisions/continuous-acoustic-clock|Continuous Acoustic Clock]] — arrival timing, motion, and lifecycle assumptions.

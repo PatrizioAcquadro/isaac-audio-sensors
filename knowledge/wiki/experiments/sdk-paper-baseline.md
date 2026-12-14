@@ -1,8 +1,8 @@
 # SDK systems paper — Phase 0
 
-December 14, 2026 · Development evidence only. The accelerated plan in
-`output/pdf/isaac-audio-sensors-research-roadmap-en-US.pdf` supersedes the
-dates in [[decisions/publication-roadmap|the technical roadmap]]. January 4,
+December 14, 2026 · Development evidence only. The
+[[decisions/publication-roadmap|SDK product and publication roadmap]]
+gives the current schedule and evaluation protocol. January 4,
 2027 remains a submission target, subject to evidence and author approval.
 No evaluation split, hardware capture or policy experiment was opened.
 
