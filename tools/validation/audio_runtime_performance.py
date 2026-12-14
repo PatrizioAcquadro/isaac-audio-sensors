@@ -114,15 +114,48 @@ def window_work(rows):
     return dict(sdk=distribution(sdk), simulation_sdk_consumer=distribution(pipeline))
 
 
-def bearing_at(audio_s, args):
-    """Private commanded direction for this benchmark's first environment."""
+MOTIONS = ("static", "source", "receiver", "translate", "joint", "combined", "turn")
+TURN_STARTS = (1.2, 2.0, 5.0, 6.85)
+TURN_DURATION = 0.2
+
+
+def turn_yaw(t, speed):
+    """Alternating finite-rate turns, with a hold after each stop."""
+    return speed * sum(
+        sign * min(TURN_DURATION, max(0.0, t - start))
+        for start, sign in zip(TURN_STARTS, (1, -1, 1, -1), strict=True)
+    )
+
+
+def lateral_offset(t, args):
+    if args.motion in ("translate", "combined"):
+        return 0.75 * math.sin(t * args.translation_speed_m_s / 0.75)
+    return 0.0
+
+
+def commanded_pose(t, args):
+    """World source azimuth, receiver yaw (degrees) and lateral displacement."""
     radius = args.distance_m or 2.25
-    angle = 35 * math.sin(audio_s * args.source_speed_m_s / (radius * math.radians(35)))
-    yaw = args.head_speed_deg_s * math.sin(audio_s)
-    if args.motion in ("static", "receiver"):
-        angle = 0.0
-    if args.motion in ("static", "source"):
-        yaw = 0.0
+    angle = 0.0
+    yaw = 0.0
+    if args.motion in ("source", "joint", "combined"):
+        angle = 35 * math.sin(t * args.source_speed_m_s / (radius * math.radians(35)))
+    if args.motion in ("receiver", "joint", "combined"):
+        yaw = args.head_speed_deg_s * math.sin(t)
+    if args.motion == "turn":
+        yaw = turn_yaw(t, args.head_speed_deg_s)
+    return angle, yaw, lateral_offset(t, args)
+
+
+def bearing_at(audio_s, args):
+    """First receiver's current local bearing. Source orbit stays world-fixed."""
+    angle, yaw, offset = commanded_pose(audio_s, args)
+    if offset:
+        radius = args.distance_m or 2.25
+        theta = math.radians(angle)
+        angle = math.degrees(
+            math.atan2(radius * math.sin(theta) - offset, radius * math.cos(theta))
+        )
     return angle - yaw
 
 
@@ -466,16 +499,22 @@ def motion_driver(entities, args):
                 audio_s * args.source_speed_m_s / (radii * math.radians(35)) + phases
             )
         )
-        if args.motion in ("static", "receiver"):
+        if args.motion in ("static", "receiver", "translate", "turn"):
             angles.zero_()
-        if args.motion in ("static", "source"):
+        if args.motion in ("static", "source", "translate"):
             yaws.zero_()
+        elif args.motion == "turn":
+            yaws.fill_(math.radians(turn_yaw(audio_s, args.head_speed_deg_s)))
         state = entities["robot"].data.root_state_w
         state[:, 3] = torch.cos(yaws / 2)
         state[:, 6] = torch.sin(yaws / 2)
         source = entities["speaker"].data.root_state_w
         source[:, 0] = state[:, 0] + radii * torch.cos(angles)
-        source[:, 1] = state[:, 1] + radii * torch.sin(angles)
+        # The speaker must not inherit receiver translation.
+        source[:, 1] = args.array_position[1] + radii * torch.sin(angles)
+        if args.motion in ("translate", "combined"):
+            state[:, 1] = args.array_position[1] + lateral_offset(audio_s, args)
+        return state, source
 
     return move
 
@@ -508,6 +547,7 @@ def _measure(sensor, sim, camera, args, monitor, move, reset, cleanup):
     valid_counts = []
     clock_trace = []
     frame_trace = []
+    poses = []
     previous_rgb = None
     ingest = backend.perception.ingest if backend else None
 
@@ -571,7 +611,9 @@ def _measure(sensor, sim, camera, args, monitor, move, reset, cleanup):
         readback = time.perf_counter()
         # A moving source and rotating receiver expose stale direction information.
         audio_s = (tick + 1) / 60
-        move(audio_s)
+        receiver, source = move(audio_s)
+        if args.trace_poses:
+            poses.append(torch.cat((receiver[0, :7], source[0, :3])))
         moved = time.perf_counter()
         torch.cuda.synchronize()
         window_end = time.perf_counter()
@@ -787,6 +829,10 @@ def _measure(sensor, sim, camera, args, monitor, move, reset, cleanup):
             raise RuntimeError(f"Black or flat measured RGB frame: {minima}")
         if args.camera_depth and minima[2] < 0.1:
             raise RuntimeError(f"Invalid measured depth frame: {minima}")
+    if poses:
+        for row, pose in zip(rows, torch.stack(poses).tolist(), strict=True):
+            row["receiver_xyz_wxyz"] = pose[:7]
+            row["source_xyz"] = pose[7:]
     check_timeline(
         result,
         mode=args.audio_mode,
@@ -982,8 +1028,12 @@ def main():
     parser.add_argument("--context-s", type=float, default=0.2)
     parser.add_argument("--wpe", action="store_true")
     parser.add_argument("--spatial-coherence", type=float, default=None)
+    parser.add_argument("--motion", choices=MOTIONS, default="joint")
+    parser.add_argument("--translation-speed-m-s", type=float, default=1.0)
     parser.add_argument(
-        "--motion", choices=("static", "source", "receiver", "joint"), default="joint"
+        "--trace-poses",
+        action="store_true",
+        help="Record first-row poses for offline checks",
     )
     parser.add_argument("--distance-m", type=float)
     parser.add_argument("--head-speed-deg-s", type=float, default=60)
@@ -1027,6 +1077,7 @@ def main():
         for v in (
             args.head_speed_deg_s,
             args.source_speed_m_s,
+            args.translation_speed_m_s,
             (args.distance_m if args.distance_m is not None else 2.25),
         )
     ):

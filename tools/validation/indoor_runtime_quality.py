@@ -22,11 +22,27 @@ from tools.validation import lab_perception as evaluation
 from tools.validation.audio_runtime_performance import (
     acoustic_rooms,
     bearing_at,
+    commanded_pose,
     distribution,
     window_work,
 )
 
 POSITIONS = np.array([mic.relative_position_m for mic in NOMINAL_SQUARE])
+
+
+def check_poses(args, rows):
+    """Compare captured CUDA poses with the geometry used to score each tick."""
+    x, y, z = args.array_position
+    radius = args.distance_m or 2.25
+    for row in rows:
+        angle, yaw, offset = commanded_pose(row["audio_s"], args)
+        theta, half = math.radians(angle), math.radians(yaw) / 2
+        receiver = [x, y + offset, z, math.cos(half), 0, 0, math.sin(half)]
+        source = [x + radius * math.cos(theta), y + radius * math.sin(theta), z]
+        for name, expected in (("receiver_xyz_wxyz", receiver), ("source_xyz", source)):
+            # Allow float32 trig and pose storage at room scale.
+            if not np.allclose(row[name], expected, atol=2e-6, rtol=0):
+                raise ValueError(f"{name} differs from reference at tick {row['tick']}")
 
 
 def check_live_trace(report, measurement, outputs):
@@ -45,6 +61,8 @@ def check_live_trace(report, measurement, outputs):
         camera_hz=args["camera_hz"] if args["workload"] == "render" else None,
         depth=args["camera_depth"],
     )
+    if args.get("trace_poses"):
+        check_poses(SimpleNamespace(**args), measurement["rows"])
     shape = outputs["observation_mask"].shape
     expected = {
         "observation_mask": shape,
@@ -141,20 +159,15 @@ def direct_pcm(directory, report):
     try:
         for row in report["measurement"]["rows"]:
             t = row["audio_s"]
-            angle = math.radians(
-                35 * math.sin(t * args.source_speed_m_s / (radius * math.radians(35)))
-            )
-            yaw = math.radians(args.head_speed_deg_s * math.sin(t))
-            if args.motion in ("static", "receiver"):
-                angle = 0.0
-            if args.motion in ("static", "source"):
-                yaw = 0.0
+            azimuth, heading, offset = commanded_pose(t, args)
+            angle, yaw = math.radians(azimuth), math.radians(heading)
             x, y, z = args.array_position
             snap = AudioSceneSnapshot(
                 stage_id="scoring",
                 arrays=(
                     replace(
                         array,
+                        position_world=(x, y + offset, z),
                         orientation_world_quat=(
                             0,
                             0,
@@ -202,8 +215,8 @@ def received_reference(directory, report):
     if direct.shape != samples.shape or emitted.shape != samples.shape:
         raise ValueError("Reference, source and live PCM shapes disagree")
 
-    def power(pcm):
-        return np.square(pcm.astype(float)).reshape(4, -1, 1600).mean(-1).max(0)
+    def power(pcm, size=1600):
+        return np.square(pcm.astype(float)).reshape(4, -1, size).mean(-1).max(0)
 
     times = np.arange(1, samples.shape[1] // 1600 + 1) / 10
     data = dict(
@@ -213,6 +226,10 @@ def received_reference(directory, report):
         received_power=power(emitted)[:, None],
         direct_power=power(direct)[:, None],
         noise_power=power(samples - emitted),
+        # Separate 10 ms boundaries for bursts and pauses inside scoring bins.
+        direct_power_10ms=power(direct, 160),
+        received_power_10ms=power(emitted, 160),
+        noise_power_10ms=power(samples - emitted, 160),
         scheduled_count=np.ones(len(times)),
         directions=np.array([evaluation.direction(bearing_at(t, args)) for t in times])[
             :, None
