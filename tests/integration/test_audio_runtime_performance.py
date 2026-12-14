@@ -180,3 +180,26 @@ def test_live_recording_reopens_fractional_blocks_exactly(tmp_path):
     sf.write(path, pcm.T[:-1], 16000, subtype="FLOAT")
     with pytest.raises(ValueError, match="Reopened"):
         recorder.verify(pcm)
+
+
+def test_direction_at_exclusive_end_cannot_answer_next_blocks_onset():
+    import numpy as np
+
+    pcm = np.zeros((4, 16000))
+    pcm[:, 8000:11200] = 0.01
+    ticks = [
+        dict(window_end_wall=(i + 1) / 60, acquired_wall=(i + 1) / 60 + 0.003)
+        for i in range(60)
+    ]
+    for index in (29, 35):
+        ticks[index].update(
+            sdk_ready_ms=10,
+            audio_s=(index + 1) / 60,
+            source_correct=True,
+            ready_wall=(index + 1) / 60 + 0.01,
+        )
+    (response,) = onsets(pcm, ticks, 0)
+    assert response["audio_response_ms"] == pytest.approx(100)
+    assert response["wall_response_lower_ms"] > 0
+    ticks[35]["source_correct"] = False
+    assert onsets(pcm, ticks, 0)[0]["audio_response_ms"] is None

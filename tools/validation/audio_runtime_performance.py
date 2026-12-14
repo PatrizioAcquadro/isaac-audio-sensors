@@ -314,20 +314,22 @@ def onsets(pcm, rows, origin, *, paced=True):
     for index, active in enumerate(audible):
         if active:
             if index - last > 20:
-                starts.append(index * 0.01)
+                starts.append(index)
             last = index
-    updates = [r for r in rows if "sdk_ready_ms" in r]
     result = []
-    for onset in starts:
-        tick = min(int(onset * 60), len(rows) - 1)
-        # Receipt is bracketed by that acquisition call, not audio-time == wall-time.
+    for i, start in enumerate(starts):
+        onset = start * 0.01
+        # A read at the exclusive end of the previous block cannot hear this bin.
+        # Map its first sample to the first tick whose end cursor exceeds it.
+        tick = ((start * block + 1) * 60 - 1) // 16000
         lower, upper = rows[tick]["window_end_wall"], rows[tick]["acquired_wall"]
-        next_onset = next((s for s in starts if s > onset), len(rows) / 60)
+        next_onset = starts[i + 1] * 0.01 if i + 1 < len(starts) else len(rows) / 60
         response = next(
             (
                 r
-                for r in updates
-                if onset <= r["audio_s"] < min(next_onset, onset + 2)
+                for r in rows[tick:]
+                if "sdk_ready_ms" in r
+                and r["audio_s"] < min(next_onset, onset + 2)
                 and r["source_correct"]
             ),
             None,
