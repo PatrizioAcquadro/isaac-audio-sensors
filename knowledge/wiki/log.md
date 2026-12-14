@@ -97,3 +97,7 @@ Added [[experiments/sdk-paper-baseline|Phase 0]] with ten priorities, primary-so
 ## 2026-12-14 — lint: Verify Phase 0 references and results
 
 Checked all 49 wiki pages, index coverage, internal links and headings, benchmark references, retained measurements, Markdown whitespace and version sync. Raw material is unchanged.
+
+## 2026-12-14 — update: Prepare development capture checks
+
+Linked the offline checker, playback recipe and lab handoff. Kept capture and hardware validation open.
