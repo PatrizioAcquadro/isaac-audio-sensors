@@ -156,9 +156,10 @@ class TorchEventLocalizer:
             ).astype(np.float32),
             device=device,
         )
-        self.exclusion = torch.tensor(
-            vectors @ vectors.T >= np.cos(np.radians(20)), device=device
-        )
+        # Match select_peaks' pairwise dot products. A single matrix product
+        # can round exact 20-degree grid neighbors to the other side.
+        dots = (vectors[:, None, None, :] @ vectors[None, :, :, None])[..., 0, 0]
+        self.exclusion = torch.tensor(dots >= np.cos(np.radians(20)), device=device)
         self.window = torch.hann_window(
             1024, periodic=False, dtype=torch.float64, device=device
         )
