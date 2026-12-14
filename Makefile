@@ -86,6 +86,6 @@ diagnose-isaac:
 # Cleanup
 .PHONY: clean
 clean:
-	rm -rf -- build dist .pytest_cache .ruff_cache .mypy_cache htmlcov .coverage
+	rm -rf -- build/lib build/bdist.* build/schemas .pytest_cache .ruff_cache .mypy_cache htmlcov .coverage
 	find $(CLEAN_PYTHON_ROOTS) -type d -name __pycache__ -prune -exec rm -rf -- {} +
 	find src -maxdepth 1 -type d -name '*.egg-info' -prune -exec rm -rf -- {} +

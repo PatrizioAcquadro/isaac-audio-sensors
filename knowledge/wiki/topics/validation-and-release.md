@@ -11,13 +11,13 @@
 | `make test-isaac` | USD, native-provider, and CUDA parity and isolation tests through the configured Isaac launcher. |
 | `make smoke-optional` | Execution with installed room-acoustics and audio codec dependencies. |
 
-The GitHub host matrix covers Python 3.10–3.12. Its Python 3.12 room/FLAC job also exercises the optional SciPy-backed scoring, convolution, and transport regressions.
+The GitHub host matrix covers Python 3.10–3.12. The Python 3.12 room/FLAC job runs the unit, contract and integration suites with optional dependencies installed, followed by the audio smoke test. This covers optional cases that the base environment skips.
 
 ## Focused checks
 
 Use `make validate-config` for the example TOML and `make validate-fixture` for the committed recording. `make export-schema` writes the three public schemas to `build/schemas/` by default. `make lint` runs Ruff.
 
-`make clean` removes the entire build directory, including installed native libraries and validation evidence. Use a clean separate checkout for release builds when existing outputs need to be preserved.
+`make clean` removes Python build intermediates, exported schemas in `build/schemas/`, test and lint caches, and coverage output. It preserves `dist/`, native libraries, qualification inputs, reports and validation evidence. Use a separate clean checkout for `make release` when existing distributions must be preserved.
 
 ## Live runtime gates
 
