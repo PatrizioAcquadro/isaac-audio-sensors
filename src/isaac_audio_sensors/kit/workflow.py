@@ -346,10 +346,6 @@ class GuidedWorkflow:
         self._recovery_handlers = dict(recovery_handlers or {})
         self._mirror_stage()
 
-    @property
-    def current_findings(self) -> tuple[ValidationFinding, ...]:
-        return self._findings[self.current_stage]
-
     def status(self, stage: GuidedStage | str) -> StageStatus:
         return self._statuses[GuidedStage(stage)]
 

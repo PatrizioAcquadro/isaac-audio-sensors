@@ -4,11 +4,15 @@ from __future__ import annotations
 
 import sys
 from types import ModuleType, SimpleNamespace
+from typing import Any
 
+from isaac_audio_sensors.core.types import AudioSensorFrame, MicrophoneSignalBlock
 from tests.helpers import FakeUsdPrim as _FakePrim
 from tests.helpers import FakeUsdStage as _FakeStage
 
 __all__ = (
+    "GuidedSensor",
+    "PresentStage",
     "_FakePrim",
     "_FakeStage",
     "_FakeStageEventStream",
@@ -19,6 +23,64 @@ __all__ = (
     "_install_fake_replicator",
     "_install_fake_stage_events",
 )
+
+
+class PresentStage:
+    def GetPrimAtPath(self, _path: object) -> object:
+        return object()
+
+
+class GuidedSensor:
+    def __init__(
+        self, frames: list[AudioSensorFrame], array_path: str, signal_for_frame=None
+    ) -> None:
+        self.frames = list(frames)
+        self.latest_frame: AudioSensorFrame | None = None
+        self.latest_signal_block: MicrophoneSignalBlock | None = None
+        self.latest_debug_primitives: tuple[object, ...] = ()
+        self.backend = "analytic_acoustics"
+        self.array_id = frames[0].array_id
+        self.signal_for_frame = signal_for_frame
+        self.array_prim_path = array_path
+        self.source_prim_path: str | None = None
+        self.stage = PresentStage()
+        self.latest_array_spec = None
+        self.latest_scene = None
+        self.debug_drawer = None
+        self.running = False
+        self.reset_listeners: list[Any] = []
+
+    def start(self, *, subscribe_to_update_stream: bool = False) -> GuidedSensor:
+        del subscribe_to_update_stream
+        self.running = True
+        return self
+
+    def stop(self) -> None:
+        self.running = False
+
+    def close(self) -> None:
+        self.running = False
+        self.latest_frame = None
+        self.latest_signal_block = None
+
+    def reset(self) -> None:
+        self.latest_frame = None
+        self.latest_signal_block = None
+        for listener in tuple(self.reset_listeners):
+            listener()
+
+    def add_reset_listener(self, listener: Any) -> None:
+        self.reset_listeners.append(listener)
+
+    def update(self, *, force: bool = False) -> AudioSensorFrame:
+        del force
+        if not self.frames:
+            assert self.latest_frame is not None
+            return self.latest_frame
+        self.latest_frame = self.frames.pop(0)
+        if self.signal_for_frame is not None:
+            self.latest_signal_block = self.signal_for_frame(self.latest_frame)
+        return self.latest_frame
 
 
 class _FakeModel:

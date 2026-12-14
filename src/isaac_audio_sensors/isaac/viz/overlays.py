@@ -13,7 +13,6 @@ from isaac_audio_sensors.core.math_utils import add, basis_from_quaternion, scal
 from isaac_audio_sensors.core.microphone_array import microphone_world_positions
 from isaac_audio_sensors.core.types import (
     AcousticEnvironmentSpec,
-    AudioObservation,
     AudioSceneSnapshot,
     AudioSensorFrame,
     MicrophoneArraySpec,
@@ -72,7 +71,7 @@ def build_debug_primitives(
                 kind="bearing_ray",
                 label=f"bearing:{observation.observation_id}",
                 points_world=(ray_start, ray_end),
-                color_rgba=bearing_ray_color(observation),
+                color_rgba=BEARING_RAY_COLOR,
                 radius_m=0.015,
                 metadata={
                     "bearing_deg": bearing,
@@ -224,15 +223,6 @@ def debug_primitives_to_dicts(
         }
         for primitive in primitives
     ]
-
-
-def bearing_ray_color(
-    observation: AudioObservation,
-) -> tuple[float, float, float, float]:
-    """Return the neutral observed-bearing color."""
-
-    del observation
-    return BEARING_RAY_COLOR
 
 
 def _bearing_endpoint(

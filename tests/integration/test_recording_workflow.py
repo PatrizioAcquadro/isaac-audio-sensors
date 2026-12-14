@@ -12,7 +12,6 @@ import pytest
 import isaac_audio_sensors.kit.recording_workflow as recording_workflow_module
 from isaac_audio_sensors.core.types import (
     AudioSensorFrame,
-    AudioTimeWindow,
     MicrophoneSignalBlock,
 )
 from isaac_audio_sensors.kit.controller import ExtensionController
@@ -32,67 +31,14 @@ from isaac_audio_sensors.kit.workflow import (
 from isaac_audio_sensors.recording import SessionDataset
 from isaac_audio_sensors.recording.serialization import read_dataset_manifest
 from isaac_audio_sensors.recording.validate import Finding, validate_dataset
-from tests.helpers import FakeUsdPrim, FakeUsdStage
-
-
-class _FakeStage:
-    def GetPrimAtPath(self, _path: object) -> object:
-        return object()
+from tests.helpers import FakeUsdPrim, FakeUsdStage, signal_block_for_frame
+from tests.kit_helpers import GuidedSensor, PresentStage
 
 
 def _controller(stage_box: dict[str, object | None]) -> ExtensionController:
     return ExtensionController(
         stage_context_provider=lambda: CurrentStageContext(stage_box["stage"], ())
     )
-
-
-class _FakeSensor:
-    def __init__(self, frames: list[AudioSensorFrame]) -> None:
-        self.frames = list(frames)
-        self.latest_frame: AudioSensorFrame | None = None
-        self.latest_signal_block: MicrophoneSignalBlock | None = None
-        self.latest_debug_primitives: tuple[object, ...] = ()
-        self.backend = "analytic_acoustics"
-        self.array_id = "rig_front"
-        self.array_prim_path = "/World/Rig/AudioArray"
-        self.source_prim_path: str | None = None
-        self.stage = _FakeStage()
-        self.latest_array_spec = None
-        self.latest_scene = None
-        self.debug_drawer = None
-        self.running = False
-        self.reset_listeners: list[Any] = []
-
-    def start(self, *, subscribe_to_update_stream: bool = False) -> _FakeSensor:
-        del subscribe_to_update_stream
-        self.running = True
-        return self
-
-    def stop(self) -> None:
-        self.running = False
-
-    def close(self) -> None:
-        self.running = False
-        self.latest_frame = None
-        self.latest_signal_block = None
-
-    def reset(self) -> None:
-        self.latest_frame = None
-        self.latest_signal_block = None
-        for listener in tuple(self.reset_listeners):
-            listener()
-
-    def add_reset_listener(self, listener: Any) -> None:
-        self.reset_listeners.append(listener)
-
-    def update(self, *, force: bool = False) -> AudioSensorFrame:
-        del force
-        if not self.frames:
-            assert self.latest_frame is not None
-            return self.latest_frame
-        self.latest_frame = self.frames.pop(0)
-        self.latest_signal_block = _signal_block(self.latest_frame)
-        return self.latest_frame
 
 
 def _frame(
@@ -128,40 +74,21 @@ def _frame(
 def _signal_block(frame: AudioSensorFrame) -> MicrophoneSignalBlock:
     samples = np.arange(32, dtype=np.float32).reshape(4, 8)
     samples = samples / np.float32(64.0) + np.float32(frame.frame_index / 128.0)
-    return MicrophoneSignalBlock(
-        microphone_positions_m=tuple(
-            (0.0, float(i), 0.0) for i in range(len(frame.channel_validity))
-        ),
-        clock_domain="simulation:test",
-        discontinuity=False,
-        channel_clipping=(None,) * len(frame.channel_validity),
-        samples=samples,
-        microphone_ids=tuple(frame.channel_validity),
-        array_id=frame.array_id,
-        sample_rate_hz=frame.sample_rate_hz,
-        time_window=AudioTimeWindow(
-            start_time_s=frame.start_time_s,
-            end_time_s=frame.end_time_s,
-            frame_index=frame.frame_index,
-        ),
-        channel_validity=tuple(frame.channel_validity.values()),
-        producer_id=frame.producer_id,
-        provenance=frame.provenance,
-    )
+    return signal_block_for_frame(frame, samples)
 
 
 def _run_ready_controller(
     monkeypatch: pytest.MonkeyPatch,
     frames: list[AudioSensorFrame],
-) -> tuple[ExtensionController, _FakeSensor]:
-    stage_box: dict[str, object | None] = {"stage": _FakeStage()}
+) -> tuple[ExtensionController, GuidedSensor]:
+    stage_box: dict[str, object | None] = {"stage": PresentStage()}
     controller = _controller(stage_box)
     assert controller.guided_apply_preset("xvf3800_quad_demo") is not None
     controller.state.sample_rate_hz = 8_000
     controller.state.update_period_s = 0.001
     assert controller.guided_advance()
     assert controller.guided_validate().ok
-    sensor = _FakeSensor(frames)
+    sensor = GuidedSensor(frames, "/World/Rig/AudioArray", _signal_block)
     monkeypatch.setattr(
         controller._sensor_session, "_build_sensor", lambda _stage: sensor
     )
@@ -225,7 +152,7 @@ def test_stage_machine_can_progress_in_order_after_each_stage_completes() -> Non
 def test_each_safe_preset_drives_controller_to_validator_clean_state(
     preset: Any,
 ) -> None:
-    stage_box: dict[str, object | None] = {"stage": _FakeStage()}
+    stage_box: dict[str, object | None] = {"stage": PresentStage()}
     controller = _controller(stage_box)
 
     assert controller.guided_apply_preset(preset.preset_id) is preset
@@ -272,7 +199,7 @@ def test_invalid_field_maps_to_recovery_and_unblocks(
     check_id: str,
     action_label: str,
 ) -> None:
-    stage_box: dict[str, object | None] = {"stage": _FakeStage()}
+    stage_box: dict[str, object | None] = {"stage": PresentStage()}
     controller = _controller(stage_box)
     controller.guided_apply_preset("xvf3800_quad_demo")
     controller.guided_advance()
@@ -283,7 +210,7 @@ def test_invalid_field_maps_to_recovery_and_unblocks(
     finding = next(item for item in report.findings if item.check_id == check_id)
     assert [
         item
-        for item in controller.guided_workflow.current_findings
+        for item in controller.guided_workflow.findings_for_stage(GuidedStage.VALIDATE)
         if item.field == field
     ] == [item for item in report.findings if item.field == field]
     action = controller.guided_workflow.recovery_action(finding)
@@ -293,7 +220,7 @@ def test_invalid_field_maps_to_recovery_and_unblocks(
 
 
 def test_absent_stage_has_open_stage_recovery() -> None:
-    stage_box: dict[str, object | None] = {"stage": _FakeStage()}
+    stage_box: dict[str, object | None] = {"stage": PresentStage()}
     controller = _controller(stage_box)
     controller.guided_apply_preset("minimal_single_source")
     controller.guided_advance()
@@ -301,11 +228,13 @@ def test_absent_stage_has_open_stage_recovery() -> None:
 
     report = controller.guided_validate()
     finding = next(item for item in report.findings if item.check_id == "stage_present")
-    assert finding in controller.guided_workflow.current_findings
+    assert finding in controller.guided_workflow.findings_for_stage(
+        GuidedStage.VALIDATE
+    )
     action = controller.guided_workflow.recovery_action(finding)
     assert action.label == "Open stage"
 
-    stage_box["stage"] = _FakeStage()
+    stage_box["stage"] = PresentStage()
     action()
     assert controller.guided_validate().ok
 
@@ -341,7 +270,7 @@ def test_guided_run_observes_frame_then_stop_regresses(
 def test_guided_inspect_gates_summarizes_and_requires_user_mark(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    stage_box: dict[str, object | None] = {"stage": _FakeStage()}
+    stage_box: dict[str, object | None] = {"stage": PresentStage()}
     gated = _controller(stage_box)
     assert gated.guided_mark_inspected() is False
     assert gated.guided_workflow.status(GuidedStage.INSPECT) is StageStatus.BLOCKED

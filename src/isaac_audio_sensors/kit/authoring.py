@@ -29,6 +29,7 @@ from isaac_audio_sensors.isaac.pose_resolver import (
     vec3_from_any,
 )
 from isaac_audio_sensors.isaac.stage_audio import (
+    AuthoredPrimRecord,
     attach_array_object_binding_attrs,
     attach_microphone_array_attrs,
     attach_microphone_attrs,
@@ -214,7 +215,7 @@ class AuthoringService(ControllerService):
             prim = _get_or_define_demo_object_prim(stage_obj, prim_path)
             if not _prim_has_xform_pose(prim):
                 set_prim_xform_pose(prim, position=position_world)
-            _style_demo_object_prim(stage_obj, prim=prim, position_world=position_world)
+            _style_demo_object_prim(stage_obj, prim=prim)
             self.state.object_prim_path = prim_path
             self.state.object_label = _path_name(prim_path)
             self._set_status(
@@ -670,40 +671,8 @@ class AuthoringService(ControllerService):
                 prim_type="OmniSound",
             )
             state.source_prim_path = attached_path
-            record = create_sound_prim(
-                stage_obj,
-                prim_path=attached_path,
-                audio_asset_path=state.audio_asset_path,
-                spatial=True,
-                loop_count=state.source_loop_count,
-                start_time_s=state.source_start_time_s,
-                duration_s=state.source_duration_s,
-                gain_db=state.source_gain_db,
-            )
-            prim = get_or_define_prim(
-                stage_obj,
-                prim_path=attached_path,
-                prim_type=record.prim_type,
-            )
-            clear_prim_attrs(
-                prim,
-                (
-                    "ias:position_world",
-                    "ias:orientation_world_quat",
-                ),
-            )
-            attrs = attach_sound_source_attrs(
-                prim,
-                source_id=state.source_id.strip() or _path_name(attached_path),
-                class_label=state.source_class_label.strip() or "Sound",
-                position_world=None,
-                orientation_world_quat=None,
-                audio_asset_path=state.audio_asset_path,
-                start_time_s=state.source_start_time_s,
-                duration_s=state.source_duration_s,
-                gain_db=state.source_gain_db,
-                directivity=state.source_directivity,
-            )
+            prim, record = self._sound_prim(stage_obj)
+            attrs = self._write_source_metadata(prim, position=None, orientation=None)
             binding_attrs = attach_source_object_binding_attrs(
                 prim,
                 object_prim_path=object_path,
@@ -764,41 +733,19 @@ class AuthoringService(ControllerService):
             )
             standalone_path = f"/World/Sources/{_path_name(source_path)}"
             get_or_define_prim(stage_obj, prim_path="/World/Sources", prim_type="Xform")
-            prim = move_prim_to_path(
+            move_prim_to_path(
                 stage_obj,
                 source_path=source_path,
                 dest_path=standalone_path,
                 prim_type="OmniSound",
             )
             state.source_prim_path = standalone_path
-            record = create_sound_prim(
-                stage_obj,
-                prim_path=standalone_path,
-                audio_asset_path=state.audio_asset_path,
-                spatial=True,
-                loop_count=state.source_loop_count,
-                start_time_s=state.source_start_time_s,
-                duration_s=state.source_duration_s,
-                gain_db=state.source_gain_db,
-            )
-            prim = get_or_define_prim(
-                stage_obj,
-                prim_path=standalone_path,
-                prim_type=record.prim_type,
-            )
+            prim, record = self._sound_prim(stage_obj)
             clear_source_object_binding_attrs(prim)
-            attrs = attach_sound_source_attrs(
+            attrs = self._write_source_metadata(
                 prim,
-                source_id=state.source_id.strip() or _path_name(standalone_path),
-                class_label=state.source_class_label.strip() or "Sound",
-                position_world=pose.position_world,
-                orientation_world_quat=pose.orientation_world_quat
-                or (0.0, 0.0, 0.0, 1.0),
-                audio_asset_path=state.audio_asset_path,
-                start_time_s=state.source_start_time_s,
-                duration_s=state.source_duration_s,
-                gain_db=state.source_gain_db,
-                directivity=state.source_directivity,
+                position=pose.position_world,
+                orientation=pose.orientation_world_quat or (0.0, 0.0, 0.0, 1.0),
             )
             state.source_attached_to_object = False
             state.attached_object_prim_path = ""
@@ -974,6 +921,49 @@ class AuthoringService(ControllerService):
             self._record_error("Array detach failed", exc)
             return None
 
+    def _sound_prim(self, stage_obj: Any) -> tuple[Any, AuthoredPrimRecord]:
+        state = self.state
+        record = create_sound_prim(
+            stage_obj,
+            prim_path=state.source_prim_path,
+            audio_asset_path=state.audio_asset_path,
+            spatial=True,
+            loop_count=state.source_loop_count,
+            start_time_s=state.source_start_time_s,
+            duration_s=state.source_duration_s,
+            gain_db=state.source_gain_db,
+        )
+        prim = get_or_define_prim(
+            stage_obj,
+            prim_path=state.source_prim_path,
+            prim_type=record.prim_type,
+        )
+        return prim, record
+
+    def _write_source_metadata(
+        self,
+        prim: Any,
+        *,
+        position: tuple[float, float, float] | None,
+        orientation: tuple[float, float, float, float] | None,
+    ) -> dict[str, object]:
+        state = self.state
+        if position is None:
+            # An attached source follows its parent through its local transform.
+            clear_prim_attrs(prim, ("ias:position_world", "ias:orientation_world_quat"))
+        return attach_sound_source_attrs(
+            prim,
+            source_id=state.source_id.strip() or _path_name(state.source_prim_path),
+            class_label=state.source_class_label.strip() or "Sound",
+            position_world=position,
+            orientation_world_quat=orientation,
+            audio_asset_path=state.audio_asset_path,
+            start_time_s=state.source_start_time_s,
+            duration_s=state.source_duration_s,
+            gain_db=state.source_gain_db,
+            directivity=state.source_directivity,
+        )
+
     def _author_source_on_stage(
         self,
         stage_obj: Any,
@@ -991,32 +981,9 @@ class AuthoringService(ControllerService):
             allow_configured=True,
         )
 
-        record = create_sound_prim(
-            stage_obj,
-            prim_path=state.source_prim_path,
-            audio_asset_path=state.audio_asset_path,
-            spatial=True,
-            loop_count=state.source_loop_count,
-            start_time_s=state.source_start_time_s,
-            duration_s=state.source_duration_s,
-            gain_db=state.source_gain_db,
-        )
-        prim = get_or_define_prim(
-            stage_obj,
-            prim_path=state.source_prim_path,
-            prim_type=record.prim_type,
-        )
-        attrs = attach_sound_source_attrs(
-            prim,
-            source_id=state.source_id.strip() or _path_name(state.source_prim_path),
-            class_label=state.source_class_label.strip() or "Sound",
-            position_world=position_world,
-            orientation_world_quat=orientation,
-            audio_asset_path=state.audio_asset_path,
-            start_time_s=state.source_start_time_s,
-            duration_s=state.source_duration_s,
-            gain_db=state.source_gain_db,
-            directivity=state.source_directivity,
+        prim, record = self._sound_prim(stage_obj)
+        attrs = self._write_source_metadata(
+            prim, position=position_world, orientation=orientation
         )
         authored = AuthoredMetadataSummary(
             kind="source",
@@ -1065,62 +1032,19 @@ class AuthoringService(ControllerService):
         state.source_directivity = profile.directivity
         self._validate_source_metadata_state()
 
-        record = create_sound_prim(
-            stage_obj,
-            prim_path=state.source_prim_path,
-            audio_asset_path=state.audio_asset_path,
-            spatial=True,
-            loop_count=state.source_loop_count,
-            start_time_s=state.source_start_time_s,
-            duration_s=state.source_duration_s,
-            gain_db=state.source_gain_db,
-        )
-        prim = get_or_define_prim(
-            stage_obj,
-            prim_path=state.source_prim_path,
-            prim_type=record.prim_type,
-        )
+        prim, record = self._sound_prim(stage_obj)
         _set_prim_attr(prim, "ias:sound_profile_id", profile.profile_id)
         _set_prim_attr(prim, "ias:sound_profile_label", profile.display_label)
 
+        attrs = self._write_source_metadata(
+            prim, position=position_world, orientation=None if attached else orientation
+        )
         binding_attrs: Mapping[str, object] = {}
         if attached:
-            clear_prim_attrs(
-                prim,
-                (
-                    "ias:position_world",
-                    "ias:orientation_world_quat",
-                ),
-            )
-            attrs = attach_sound_source_attrs(
-                prim,
-                source_id=state.source_id,
-                class_label=state.source_class_label,
-                position_world=None,
-                orientation_world_quat=None,
-                audio_asset_path=state.audio_asset_path,
-                start_time_s=state.source_start_time_s,
-                duration_s=state.source_duration_s,
-                gain_db=state.source_gain_db,
-                directivity=state.source_directivity,
-            )
             binding_attrs = attach_source_object_binding_attrs(
                 prim,
                 object_prim_path=object_path,
                 local_offset_m=self._source_local_offset_from_state(),
-            )
-        else:
-            attrs = attach_sound_source_attrs(
-                prim,
-                source_id=state.source_id,
-                class_label=state.source_class_label,
-                position_world=position_world,
-                orientation_world_quat=orientation,
-                audio_asset_path=state.audio_asset_path,
-                start_time_s=state.source_start_time_s,
-                duration_s=state.source_duration_s,
-                gain_db=state.source_gain_db,
-                directivity=state.source_directivity,
             )
 
         snapshot = self._applied_profile_snapshot(

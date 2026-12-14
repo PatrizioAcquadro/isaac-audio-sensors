@@ -11,49 +11,7 @@ from isaac_audio_sensors.kit.controller import ExtensionController
 from isaac_audio_sensors.kit.headless import HeadlessGuidedSession
 from isaac_audio_sensors.kit.state import CurrentStageContext
 from isaac_audio_sensors.kit.workflow import GUIDED_STAGE_ORDER
-
-
-class _FakeStage:
-    def GetPrimAtPath(self, _path: str) -> object:
-        return object()
-
-
-class _FakeSensor:
-    def __init__(self, frames: list[AudioSensorFrame]) -> None:
-        self.frames = list(frames)
-        self.latest_frame: AudioSensorFrame | None = None
-        self.latest_debug_primitives: tuple[object, ...] = ()
-        self.backend = "analytic_acoustics"
-        self.array_id = "minimal_array"
-        self.array_prim_path = "/World/AudioArray"
-        self.source_prim_path: str | None = None
-        self.stage = _FakeStage()
-        self.latest_array_spec = None
-        self.latest_scene = None
-        self.debug_drawer = None
-        self.running = False
-        self.reset_listeners = []
-
-    def start(self, *, subscribe_to_update_stream: bool = False) -> _FakeSensor:
-        del subscribe_to_update_stream
-        self.running = True
-        return self
-
-    def stop(self) -> None:
-        self.running = False
-
-    def close(self) -> None:
-        self.running = False
-
-    def add_reset_listener(self, listener: object) -> None:
-        self.reset_listeners.append(listener)
-
-    def update(self, *, force: bool = False) -> AudioSensorFrame:
-        del force
-        if self.frames:
-            self.latest_frame = self.frames.pop(0)
-        assert self.latest_frame is not None
-        return self.latest_frame
+from tests.kit_helpers import GuidedSensor, PresentStage
 
 
 def _frame(index: int) -> AudioSensorFrame:
@@ -84,16 +42,18 @@ def _frame(index: int) -> AudioSensorFrame:
 
 def _controller_with_sensor(frame_count: int) -> ExtensionController:
     controller = ExtensionController(
-        stage_context_provider=lambda: CurrentStageContext(_FakeStage(), ())
+        stage_context_provider=lambda: CurrentStageContext(PresentStage(), ())
     )
-    sensor = _FakeSensor([_frame(index) for index in range(frame_count)])
+    sensor = GuidedSensor(
+        [_frame(index) for index in range(frame_count)], "/World/AudioArray"
+    )
     controller._sensor_session._build_sensor = lambda _stage: sensor
     return controller
 
 
 def _write_guided_config(path: Path) -> Path:
     controller = ExtensionController(
-        stage_context_provider=lambda: CurrentStageContext(_FakeStage(), ())
+        stage_context_provider=lambda: CurrentStageContext(PresentStage(), ())
     )
     assert controller.guided_apply_preset("minimal_single_source") is not None
     controller.state.sample_rate_hz = 8_000
@@ -126,9 +86,7 @@ def test_headless_session_drives_all_stages_and_exports_valid_session(
     assert summary["status"] == "passed"
     assert summary["stages_passed"] == [stage.value for stage in GUIDED_STAGE_ORDER]
     assert summary["recording_stats"]["frames"] == 3
-    assert (
-        summary["validator_report"]["statistics"]["counts"]["observations"] > 0
-    )
+    assert summary["validator_report"]["statistics"]["counts"]["observations"] > 0
     assert summary["recording_stats"]["validation_status"] in {
         "passed",
         "passed_with_warnings",

@@ -231,12 +231,7 @@ def _get_or_define_demo_object_prim(stage: Any, prim_path: str) -> Any:
     return prim
 
 
-def _style_demo_object_prim(
-    stage: Any,
-    *,
-    prim: Any,
-    position_world: tuple[float, float, float],
-) -> None:
+def _style_demo_object_prim(stage: Any, *, prim: Any) -> None:
     try:
         from pxr import Gf, UsdGeom, UsdLux  # type: ignore
 

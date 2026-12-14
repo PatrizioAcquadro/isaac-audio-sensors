@@ -306,7 +306,7 @@ def test_binding_v7_requires_exact_direction_estimation_before_mutation(
         ),
     ),
 )
-def test_binding_v3_rejects_invalid_environment_resolution_before_mutation(
+def test_binding_rejects_invalid_environment_resolution_before_mutation(
     tmp_path,
     environment,
     message,

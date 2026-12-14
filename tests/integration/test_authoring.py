@@ -176,69 +176,6 @@ def test_extension_controller_auto_profile_match_uses_object_labels_and_aliases(
     assert "No sound profile matches object labels" in controller.state.error_message
 
 
-def test_extension_controller_profile_apply_preserves_attachment_and_frame_metadata(
-    tmp_path,
-):
-    oven = _FakePrim(
-        "/World/Oven",
-        "Xform",
-        {"xformOp:translate": (2.0, 0.0, 0.0)},
-    )
-    stage = _FakeStage(
-        (
-            _FakePrim("/World", "Xform", {"xformOp:translate": (0.0, 0.0, 0.0)}),
-            oven,
-        )
-    )
-    controller = ExtensionController(
-        stage_context_provider=lambda: CurrentStageContext(stage, ())
-    )
-    controller.state.backend = "analytic_acoustics"
-    controller.state.environment_resolution_mode = "manual_free_field"
-    controller.state.jsonl_trace_path = str(tmp_path / "frames.jsonl")
-
-    assert controller.author_array(stage=stage) is not None
-    assert (
-        controller.use_selected_as_object(
-            stage=stage,
-            selected_paths=("/World/Oven",),
-        )
-        == "/World/Oven"
-    )
-    assert controller.attach_source_to_object(stage=stage) is not None
-    controller.state.selected_profile_id = "oven_stove"
-    applied = controller.apply_selected_profile(stage=stage)
-
-    assert applied is not None
-    assert controller.state.source_prim_path == "/World/Oven/SpeakerA"
-    assert controller.state.source_attached_to_object is True
-    assert controller.state.attached_object_prim_path == "/World/Oven"
-    assert controller.state.source_id == "oven_source"
-    source = stage.GetPrimAtPath("/World/Oven/SpeakerA")
-    assert source is not None
-    assert source.type_name == "OmniSound"
-    assert "filePath" not in source.attributes
-    assert source.attributes["ias:source_id"] == "oven_source"
-    assert source.attributes["ias:class_label"] == "Appliance"
-    assert source.attributes["ias:audio_asset_path"] == "generated://pulse"
-    assert source.attributes["ias:attached_object_prim_path"] == "/World/Oven"
-    assert source.attributes["ias:source_local_offset_m"] == (0.0, 0.0, 0.0)
-    assert source.attributes["xformOp:translate"] == (0.0, 0.0, 0.0)
-    assert "ias:position_world" not in source.attributes
-
-    assert controller.start_sensor(stage=stage, subscribe_to_update_stream=False)
-    first_frame = controller.update_sensor()
-    oven.attributes["xformOp:translate"] = (0.0, 2.0, 0.0)
-    moved_frame = controller.update_sensor()
-
-    assert first_frame is not None
-    assert moved_frame is not None
-    assert first_frame.observations == ()
-    _assert_auditok_activity(moved_frame)
-    assert moved_frame.aggregate_per_mic_rms != first_frame.aggregate_per_mic_rms
-    assert source.attributes["ias:source_id"] == "oven_source"
-
-
 def test_extension_controller_source_position_read_apply_presets_and_drag_update(
     tmp_path,
 ):
@@ -304,8 +241,15 @@ def test_extension_controller_source_position_read_apply_presets_and_drag_update
     assert source.attributes["xformOp:translate"] == (0.0, -2.0, 0.0)
 
 
-def test_extension_controller_attaches_source_to_object_and_motion_updates_frame(
-    tmp_path,
+@pytest.mark.parametrize(
+    "profile, source_id, label, asset",
+    [
+        (None, "speaker_a", "Speech", "generated://impulse"),
+        ("oven_stove", "oven_source", "Appliance", "generated://pulse"),
+    ],
+)
+def test_attached_source_follows_object_until_detached(
+    tmp_path, profile, source_id, label, asset
 ):
     oven = _FakePrim(
         "/World/Oven",
@@ -337,11 +281,20 @@ def test_extension_controller_attaches_source_to_object_and_motion_updates_frame
 
     assert attached is not None
     assert attached.prim_path == "/World/Oven/SpeakerA"
+    if profile:
+        controller.state.selected_profile_id = profile
+        assert controller.apply_selected_profile(stage=stage) is not None
+    assert controller.state.source_prim_path == "/World/Oven/SpeakerA"
+    assert controller.state.source_attached_to_object is True
+    assert controller.state.attached_object_prim_path == "/World/Oven"
+    assert controller.state.source_id == source_id
     source = stage.GetPrimAtPath("/World/Oven/SpeakerA")
     assert source is not None
-    assert source.attributes["ias:source_id"] == "speaker_a"
-    assert source.attributes["ias:class_label"] == "Speech"
-    assert source.attributes["ias:audio_asset_path"] == "generated://impulse"
+    assert source.type_name == "OmniSound"
+    assert "filePath" not in source.attributes
+    assert source.attributes["ias:source_id"] == source_id
+    assert source.attributes["ias:class_label"] == label
+    assert source.attributes["ias:audio_asset_path"] == asset
     assert source.attributes["ias:attached_object_prim_path"] == "/World/Oven"
     assert source.attributes["ias:source_local_offset_m"] == (0.0, 0.0, 0.0)
     assert source.attributes["xformOp:translate"] == (0.0, 0.0, 0.0)
@@ -359,6 +312,7 @@ def test_extension_controller_attaches_source_to_object_and_motion_updates_frame
     assert moved_frame.aggregate_per_mic_rms != first_frame.aggregate_per_mic_rms
     assert controller.state.latest_aggregate_rms == moved_frame.aggregate_per_mic_rms
 
+    assert source.attributes["ias:source_id"] == source_id
     detached = controller.detach_source_from_object(stage=stage)
     assert detached is not None
     detached_source = stage.GetPrimAtPath("/World/Sources/SpeakerA")
