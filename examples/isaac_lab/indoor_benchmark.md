@@ -174,3 +174,39 @@ parent stages. The PCM capture submission is asynchronous. Use a separate
 It profiles active windows starting at 1 s after a separate sensor reset.
 Use `--export-trace` only when the large profiler timeline is needed. Do not
 add nested costs or substitute profiled times for paced times.
+
+## Independent streams and reset
+
+Use the development probe, libraries, Lab environment and GPU reservation
+above. This check drives the sensor clock directly, outside paced timing.
+
+```bash
+PYTHONPATH="$PWD/src:$PWD/$B/deps:$PWD" isaaclab -p tools/validation/lab_isolation.py \
+  --asset "$B/probe.wav" --out "$B/isolation" \
+  --geometry-library "$STEAM" --specular-library "$PWD/$B/libias_specular.so"
+```
+
+Omit both libraries to check analytic CUDA alone. Each lane compares three
+distinct source positions with solo runs, reverse order, a different hidden
+source ID, a pose change in B, and the same pose change plus a reset in C
+after tick 49. A remains untouched. The saved NPZ files contain unpadded PCM,
+block lengths, clocks and all 18 fields at every tick. Replaying the received
+blocks in isolation checks the policy tensors without source inputs. Compare
+valid bearings within 0.1° across batch shapes and other values exactly.
+The report identifies the first difference by logical environment. Read
+`passed` per lane and retain exceptions and failures.
+
+One deferred read skips two delivery opportunities while acquisition continues.
+The boundary sequence tests sub-sample steps, forced partial delivery, exactly
+100 ms and a gap one sample longer. Use `elapsed_s` and `last_processed_s`
+to distinguish cached observations from newly computed ones. Samples consumed
+in the current continuous segment can differ from the episode cursor after
+a gap. Explicit reset starts a new episode.
+
+Geometry's seeded self-noise uses the physical row's stage ID. In the noisy
+lane the one-row reference uses the corresponding stage key, including after
+a permutation. The live batch is unchanged. A separate native lane disables
+self-noise and compares the permuted batch directly with the original.
+Source IDs and scoring annotations do not select the noise stream. Changing
+the number of ready rows after a reset can switch the localization dispatch
+path, so the same cross-shape angular tolerance applies to those neighbors.
