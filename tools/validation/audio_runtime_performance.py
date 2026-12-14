@@ -865,8 +865,10 @@ def main():
             started = time.perf_counter()
             from isaaclab.app import AppLauncher
 
+            kit_root = os.environ.get("ISAAC_SHARED_KIT_ROOT")
             app = AppLauncher(
                 headless=True,
+                kit_args=f"--portable-root {kit_root}" if kit_root else "",
                 enable_cameras=args.workload == "render",
                 width=640,
                 height=480,

@@ -33,6 +33,12 @@ in the experiment recipes, substitute your working launcher for `isaaclab -p`.
 | `make smoke-isaac-lab` | Real Lab bindings, fixed-shape observations, per-environment reset, and CUDA placement. |
 | `make smoke-kit` | Extension Manager, configuration and attachment, instruments, OmniGraph, recording, screenshots, and shutdown. |
 
+On a read-only Isaac installation, the Sim and Kit smokes and the rendered
+performance benchmark use `ISAAC_SHARED_KIT_ROOT` when the launcher supplies
+it. If needed, set it to a writable directory for Kit data, logs and shader
+caches before launch. A CUDA device can be visible while RTX viewport creation
+fails because Kit cannot initialize its shader cache.
+
 For a custom `--out` with generated audio, put the report **inside the working directory** or one of its subdirectories. The smoke writes its signal files beside the report and records their paths relative to the working directory. The Kit application output root is a separate setting, `ISAAC_AUDIO_SENSORS_OUTPUT_ROOT`. For packaged validation use the extracted extension as the import source.
 
 ## Version Authority

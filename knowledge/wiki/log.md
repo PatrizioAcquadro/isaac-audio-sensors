@@ -77,3 +77,11 @@ The [[topics/validation-and-release#Geometry operating gate|Lab smoke]] now uses
 ## 2026-12-14 — lint: Verify scoring references
 
 Checked the documented metric against the scorer and translated-receiver regression. Wiki links, anchors and release documentation checks passed.
+
+## 2026-12-14 — experiment: Test two nearby sources behind a screen
+
+The [[experiments/geometry-acoustics-admission#Two-source screen check (2026-12-14)|corrected comparison]] found two events in every copy of the scene and no complete directional match. Added guidance on shared Kit caches and preserving qualified native libraries during rebuilds.
+
+## 2026-12-14 — lint: Check the evidence and build instructions
+
+Verified the screen report, native build inputs, wiki navigation, release tests and version references.

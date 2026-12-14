@@ -861,7 +861,17 @@ def _ensure_isaac_runtime(
             "Could not import isaacsim.SimulationApp from the requested Python runtime."
         ) from exc
 
-    simulation_app = SimulationApp({"headless": headless, "width": 1280, "height": 720})
+    # A shared Isaac installation may be read-only. Let the launcher supply
+    # the writable Kit data and shader cache used by the viewport.
+    kit_root = os.environ.get("ISAAC_SHARED_KIT_ROOT")
+    simulation_app = SimulationApp(
+        {
+            "headless": headless,
+            "width": 1280,
+            "height": 720,
+            "extra_args": ["--portable-root", kit_root] if kit_root else [],
+        }
+    )
     evidence["simulation_app_bootstrap"] = "created"
     import omni.kit.app  # type: ignore
 
