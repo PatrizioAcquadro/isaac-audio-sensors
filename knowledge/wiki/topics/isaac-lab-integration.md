@@ -6,6 +6,14 @@
 
 ## Configuration
 
+In an Isaac Lab scene, use `{ENV_REGEX_NS}/Robot/audio_array` as in
+[the binding example](../../../examples/isaac_lab/isaac_lab_audio_observation.py).
+For manually created environments such as `/World/perf/env_0`, use
+`/World/perf/env_[0-9]+/AudioSensor`. Lab can match a regular expression
+against the entire prim path. A trailing `.*` on the parent can count every
+room or body below it as a separate environment. The number of matched parents
+must equal the binding's environment count.
+
 `AudioArraySensorCfg` retains inherited `prim_path`, `update_period`, and `debug_vis`, plus backend, effects, speed of sound, and analytic solver settings. It defaults to `analytic_acoustics`, `max_observations=1`, `max_doa_candidates=2`, and `doa_enabled=False`. Both capacities accept non-negative integers, including zero, and reject Booleans. Capacity does not select an estimator or imply multiple-source resolution.
 
 `energy_threshold_dbfs` must be finite and is required by both bindings. Entity audio now supports activity and optional 16 kHz planar/3D DOA on CUDA. The active `SimulationContext` is the device authority. `debug_vis=True` fails because the sensor has no visualization implementation.

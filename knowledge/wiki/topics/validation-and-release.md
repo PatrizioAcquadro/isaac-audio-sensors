@@ -21,7 +21,11 @@ Use `make validate-config` for the example TOML and `make validate-fixture` for 
 
 ## Live runtime gates
 
-Run from the checkout root using the supported Isaac launcher. Set `ISAAC_LAB_ROOT` or `ISAAC_LAB_PYTHON` for a different installation. Exit an unrelated activated environment before launching.
+Run from the checkout root, outside unrelated virtual environments. If the
+launcher is on your path, set `export ISAAC_LAB_PYTHON="isaaclab -p"` before
+using Make. With a source installation, set `ISAAC_LAB_ROOT` to the directory
+containing `isaaclab.sh` (default `~/IsaacLab`). For direct commands below and
+in the experiment recipes, substitute your working launcher for `isaaclab -p`.
 
 | Command | What it exercises |
 | --- | --- |
@@ -72,7 +76,7 @@ Passing software gates establishes the implemented contract within their environ
 Current verified results and exact limitations belong in [[status|Current Status]], while release chronology belongs in the root `CHANGELOG.md`.
 
 
-## R10.1 native scene gate
+## Native scene gate
 
 `tests/isaac/test_acoustic_scene.py` uses real USD. Native cases additionally
 require the local qualified Steam binary and skip explicitly if it is absent.
@@ -80,7 +84,7 @@ The live GPU/panel gate is:
 
 ```bash
 PYTHONPATH=src:tools/smoke:exts/isaac_audio_sensors.omni CUDA_VISIBLE_DEVICES=0 \
-  "$HOME/IsaacLab/isaaclab.sh" -p tools/smoke/live_acoustic_scene.py \
+  isaaclab -p tools/smoke/live_acoustic_scene.py \
   --library /absolute/path/to/qualified/libphonon.so \
   --out build/validation/r10/scene
 ```

@@ -970,7 +970,7 @@ def main():
                 )
             sensor = AudioArraySensor(
                 AudioArraySensorCfg(
-                    prim_path="/World/Benchmark/env_.*/Audio",
+                    prim_path="/World/Benchmark/env_[0-9]+/Audio",
                     update_period=0.1,
                     energy_threshold_dbfs=-60.0,
                     doa_enabled=True,

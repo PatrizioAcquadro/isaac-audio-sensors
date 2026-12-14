@@ -113,7 +113,7 @@ def main() -> int:
         for backend_id in ("analytic_acoustics",):
             entity_sensor = AudioArraySensor(
                 AudioArraySensorCfg(
-                    prim_path="/World/reference/env_.*/AudioSensor",
+                    prim_path="/World/reference/env_[0-9]+/AudioSensor",
                     backend=backend_id,
                     max_observations=2,
                     energy_threshold_dbfs=-60.0,
@@ -137,7 +137,7 @@ def main() -> int:
             )
             reference_sensor = AudioArraySensor(
                 AudioArraySensorCfg(
-                    prim_path="/World/reference/env_.*/AudioSensor",
+                    prim_path="/World/reference/env_[0-9]+/AudioSensor",
                     backend=backend_id,
                     max_observations=2,
                     update_period=0.05,
@@ -239,7 +239,7 @@ def main() -> int:
             )
         perf_sensor = AudioArraySensor(
             AudioArraySensorCfg(
-                prim_path="/World/perf/env_.*/AudioSensor",
+                prim_path="/World/perf/env_[0-9]+/AudioSensor",
                 backend="geometry_acoustics"
                 if geometry_config
                 else "analytic_acoustics",
@@ -271,7 +271,7 @@ def main() -> int:
         )
         multisource_sensor = AudioArraySensor(
             AudioArraySensorCfg(
-                prim_path="/World/reference/env_.*/AudioSensor",
+                prim_path="/World/reference/env_[0-9]+/AudioSensor",
                 backend="analytic_acoustics",
                 max_observations=3,
                 update_period=0.05,
