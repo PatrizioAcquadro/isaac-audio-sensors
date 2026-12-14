@@ -207,7 +207,7 @@ class TorchEventLocalizer:
             directions, mask = self._events(histogram)
             return directions.float(), mask
 
-    def _fit(self, samples: torch.Tensor) -> torch.Tensor:
+    def _spectrum(self, samples):
         b, m, _ = samples.shape
         spectrum = torch.stft(
             samples.flatten(0, 1),
@@ -219,24 +219,31 @@ class TorchEventLocalizer:
         ).reshape(b, m, 513, -1)[:, :, self.bins]
         power = spectrum.abs().square().mean(dim=(1, 3))
         active = power > (power.amax(dim=-1, keepdim=True) * 1e-4).clamp_min(1e-20)
-        if self.spatial_coherence_threshold is not None:
-            total = spectrum.abs().square().sum(dim=1)
-            projection = torch.zeros_like(total)
-            for steering in self.steering.split(64, dim=-1):
-                response = steering.conj().transpose(-1, -2)[None] @ spectrum.transpose(
-                    1, 2
-                )
-                projection = projection.maximum(response.abs().square().amax(dim=-2))
-            coherent = projection / (m * total).clamp_min(1e-20)
-            keep = (coherent >= self.spatial_coherence_threshold) & (
-                total > (total.amax(dim=(-2, -1), keepdim=True) * 1e-4).clamp_min(1e-20)
+        return spectrum, power, active
+
+    def _coherence(self, spectrum):
+        total = spectrum.abs().square().sum(dim=1)
+        projection = torch.zeros_like(total)
+        for steering in self.steering.split(64, dim=-1):
+            response = steering.conj().transpose(-1, -2)[None] @ spectrum.transpose(
+                1, 2
             )
-            active &= keep.any(dim=-1)
-            # Preserve unmasked band power and the original snapshot divisor.
-            spectrum = spectrum * keep[:, None]
+            projection = projection.maximum(response.abs().square().amax(dim=-2))
+        coherent = projection / (spectrum.shape[1] * total).clamp_min(1e-20)
+        energetic = total > (total.amax(dim=(-2, -1), keepdim=True) * 1e-4).clamp_min(
+            1e-20
+        )
+        return coherent, energetic
+
+    def _weights(self, coherence, energetic, active):
+        keep = (coherence >= self.spatial_coherence_threshold) & energetic
+        # Preserve unmasked band power and the original snapshot divisor.
+        return keep, active & keep.any(dim=-1)
+
+    def _bands(self, active):
         count = active.sum(dim=-1)
         used = count.clamp(max=48)
-        slots = torch.arange(48, device=samples.device)[None]
+        slots = torch.arange(48, device=active.device)[None]
         valid = slots < used[:, None]
         ranks = (slots * (count[:, None] - 1) / (used[:, None] - 1).clamp_min(1)).long()
         ordered = (
@@ -249,6 +256,15 @@ class TorchEventLocalizer:
         indices = ordered.gather(1, ranks.clamp(min=0, max=len(self.bins) - 1)).clamp(
             max=len(self.bins) - 1
         )
+        return indices, valid, used
+
+    def _fit(self, samples: torch.Tensor) -> torch.Tensor:
+        b, m, _ = samples.shape
+        spectrum, power, active = self._spectrum(samples)
+        if self.spatial_coherence_threshold is not None:
+            weights, active = self._weights(*self._coherence(spectrum), active)
+            spectrum = spectrum * weights[:, None]
+        indices, valid, used = self._bands(active)
         x = spectrum.gather(
             2, indices[:, None, :, None].expand(-1, m, -1, spectrum.shape[-1])
         )

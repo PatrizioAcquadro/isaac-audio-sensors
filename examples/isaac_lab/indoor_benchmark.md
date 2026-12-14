@@ -210,3 +210,60 @@ self-noise and compares the permuted batch directly with the original.
 Source IDs and scoring annotations do not select the noise stream. Changing
 the number of ready rows after a reset can switch the localization dispatch
 path, so the same cross-shape angular tolerance applies to those neighbors.
+
+## Matched overlap and reflection checks
+
+Use a scored development capture from the checkout. Run this example with
+the native libraries available, the same GPU reservation as above, and
+Isaac's Python with CUDA. Keep paths to source WAVs checkout-relative.
+
+```bash
+PYTHONPATH="$PWD/src:$PWD/$B/deps:$PWD" "$LAB_PY" - "$B/dev-15" <<'PY'
+from pathlib import Path
+import sys
+from tools.validation.indoor_comparison import prepare_reflections, metrics, score_predictions
+from tools.validation.indoor_weighting import make_perception, replay
+
+data, controls, info = prepare_reflections(Path(sys.argv[1]))
+print("Unmatched endpoints, one-based", info["unmatched_steps"])
+for profile in ("off", "hard", "soft", "soft_fixed"):
+    pipeline = make_perception(data["positions"], profile)
+    for label, pcm in controls.items():
+        if label != "room" and profile != "hard":
+            continue
+        predictions = replay(pipeline, pcm)
+        rows = score_predictions(predictions, data)
+        print(profile, label, metrics(rows[7:]))
+PY
+```
+
+For an existing two-voice archive, use `lab_perception.load_input(path)`
+and pass only `data["samples"]` to `replay`. The detector, 200 ms context,
+no-WPE profile, original power and snapshot normalization, sparse solver
+and peak thresholds are fixed. The validation module compares the following
+choices before fitting. None adds a public sensor setting.
+
+| Profile | Amplitude applied to each time-frequency cell | Frequency selection |
+| --- | --- | --- |
+| `off` | Unchanged | Original active bands |
+| `hard` | Binary coherence and energy mask | Bands passing the mask at least once |
+| `bands_only` | Unchanged | Same as hard |
+| `mask_only` | Hard mask | Same as off |
+| `soft` | Square root of the capped power weight | Active bands with energetic cells |
+| `soft_fixed` | Same as soft | Same as hard |
+
+On energetic cells with squared coherence *c*, weight power by
+`0.02 / max(0.02, 1 − c)`. This retains full power at and above 0.98.
+Apply the existing 48-band limit after selection. For a single 3,200-sample
+context, `diagnose_context` takes a mapping of profile names to the initialized
+localizers, the mixture, two aligned stems, array positions and endpoint
+direction vectors. Only the mixture enters the fit. Verify that stems plus
+the original residual reconstruct the mixture before using the diagnostic.
+
+The reflection controls use the same received residual and room labels.
+`matched` scales the direct component by one shared gain per hop before adding
+the residual. `constant` uses one gain over the clip or a specified slice.
+Both use pooled power over all channels. A missing direct component cannot
+be amplified into a tail. Use the original unresolved mask. Count multiple
+peaks only on fully resolvable single-source windows. A single wrong bearing
+can be an extra without being a duplicate. Score quiet events separately.
