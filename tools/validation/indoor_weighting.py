@@ -1,4 +1,4 @@
-"""CUDA development controls for overlap. No extra SDK profile is registered."""
+"""CUDA development controls for overlap and motion outside the public SDK."""
 
 from __future__ import annotations
 
@@ -53,18 +53,19 @@ class ComparisonLocalizer(TorchEventLocalizer):
 
 
 def make_perception(positions, profile):
-    if profile not in PROFILES or not torch.cuda.is_available():
+    """Include the historical long-context control outside the weighting sweep."""
+    if profile not in (*PROFILES, "wpe") or not torch.cuda.is_available():
         raise ValueError("A known development profile and CUDA are required")
     pipeline = TorchPerception(
         num_envs=1,
         positions=positions,
         threshold_dbfs=-60,
-        doa_enabled=profile in ("off", "hard"),
+        doa_enabled=profile in ("off", "hard", "wpe"),
         max_observations=32,
         max_doa_candidates=2,
         device="cuda:0",
-        localization_context_s=0.2,
-        localization_dereverberation=False,
+        localization_context_s=0.75 if profile == "wpe" else 0.2,
+        localization_dereverberation=profile == "wpe",
         localization_spatial_coherence=0.98 if profile == "hard" else None,
     )
     if pipeline.localizer is None:
@@ -106,9 +107,14 @@ def replay(pipeline, samples):
             dict(
                 time_s=step / 10,
                 compute_ms=elapsed,
+                bearings=bearings,
                 directions=[evaluation.direction(b).tolist() for b in bearings],
                 activity=bool(pipeline.active[0]),
-                diagnostic={"status": "unavailable" if step == 1 else status},
+                diagnostic={
+                    "status": "unavailable"
+                    if step * hop < pipeline.localizer.context_samples
+                    else status
+                },
                 ambiguity_count=int(obs.ambiguity_mask.sum()),
                 observations_truncated=int(obs.observations_truncated[0]),
             )

@@ -80,14 +80,18 @@ At a radius of 2.25 m the source sweeps ±35° with peak speed 1 m/s.
 run_indoor() (
   set -eu
   sdk="$PWD/$B/$1"
+  if [ "$1" = checkout ]; then sdk="$PWD/src"; fi
+  trace=()
+  if [ "$#" -ge 5 ]; then trace=(--trace-poses); fi
   run="$B/$2"
   export PYTHONPATH="$sdk:$PWD/$B/deps:$PWD"
   export CUDA_VISIBLE_DEVICES=0
   isaaclab -p tools/validation/audio_runtime_performance.py \
-    --sdk-root "$sdk" --asset "$B/probe.wav" --out "$run" \
+    --sdk-root "$sdk" --asset "${4:-$B/probe.wav}" --out "$run" \
     --seconds 8 --reset-seconds 3 --paced --camera-hz "$3" --camera-depth \
     --camera-eye 0 -2.2 1.8 --camera-target .3 .6 1.3 --camera-aperture-mm 32 \
-    --distance-m 2.25 --head-speed-deg-s 90 --source-speed-m-s 1 \
+    --motion "${5:-joint}" "${trace[@]}" --translation-speed-m-s 1 \
+    --distance-m 2.25 --head-speed-deg-s "${6:-90}" --source-speed-m-s 1 \
     --context-s .2 --spatial-coherence .98 --noise-dbfs -65 \
     --geometry-library "${STEAM:?}" --specular-library "$PWD/$B/libias_specular.so" \
     --acoustic-stage examples/isaac_lab/indoor_single_voice_room.usda \
@@ -267,3 +271,75 @@ Both use pooled power over all channels. A missing direct component cannot
 be amplified into a tail. Use the original unresolved mask. Count multiple
 peaks only on fully resolvable single-source windows. A single wrong bearing
 can be an extra without being a duplicate. Score quiet events separately.
+
+## Motion and transient checks
+
+Use the same room, dependencies, GPU reservation and `run_indoor` settings
+as above. The `checkout` option selects the current development SDK.
+Keep the 8 s capture, 3 s reset and original 200 ms live profile.
+Run each path in a new directory.
+
+```bash
+"$py" examples/isaac_lab/indoor_probe.py --transients "$B/cues.wav"
+for motion in static source receiver translate joint combined turn; do
+  speed=90
+  if [ "$motion" = turn ]; then speed=300; fi
+  run_indoor checkout "cues-$motion" 15 "$B/cues.wav" "$motion" "$speed"
+done
+run="$B/cues-turn"
+PYTHONPATH="$PWD/src:$PWD" "$py" tools/validation/motion_response.py \
+  --run "$run" --transients > "$run.motion.json"
+```
+
+For a separate speech comparison repeat with a licensed eight-second
+mono WAV, fresh output names and omit `--transients` from scoring.
+`receiver` rotates in place. `translate` moves the receiver along world Y
+by 0.75 sin(t / 0.75) m at the specified 1 m/s peak. The orbit stays
+anchored at the initial receiver position. `joint` combines orbit and yaw.
+`combined` adds translation. `turn` alternates four 200 ms yaw ramps
+starting at 1.2, 2, 5 and 6.85 s. The endpoint pose drives each 60 Hz
+acoustic step. The quality tool checks the first environment's traced poses
+against the reference, including reset.
+
+To compare the historical 750 ms WPE control and both original 200 ms
+controls, replay only the four-channel samples on CUDA. Keep CPU scoring
+outside live timing. Use the same GPU reservation for this command.
+
+```bash
+PYTHONPATH="$PWD/src:$PWD/$B/deps:$PWD" "$LAB_PY" - "$run" <<'PY'
+import json, sys
+from pathlib import Path
+import numpy as np
+from tools.validation.indoor_runtime_quality import LAB_POSITIONS
+from tools.validation.indoor_weighting import make_perception, replay
+
+run = Path(sys.argv[1])
+pcm = np.load(run / "received-pcm.npz")["samples"]
+for name in ("off", "hard", "wpe"):
+    rows = replay(make_perception(LAB_POSITIONS, name), pcm)
+    with (run / f"{name}.json").open("x") as output:
+        json.dump(rows, output, allow_nan=False)
+PY
+for name in off hard wpe; do
+  PYTHONPATH="$PWD/src:$PWD" "$py" tools/validation/motion_response.py \
+    --run "$run" --transients --predictions "$run/$name.json" > "$run.$name.motion.json"
+done
+```
+
+Use `LAB_POSITIONS` here to match the float32 offsets in the live entity
+binding. The scalar archive retains nominal coordinates. Compare hard
+replay bearings, activity and availability with live observations
+before interpreting profile differences. `common` drops the first seven
+endpoints for comparison. `tracking`, turn recovery and onsets retain startup.
+A direction within 20° answers an onset. Extra peaks still fail set accuracy.
+A stale candidate misses the current bearing but matches a bearing more
+than 20° away in the preceding four consecutive direct reads. A past-direction
+fit is descriptive only. All quality scores use original endpoint times.
+
+The additional 10 ms power traces locate the nine bursts and their stops.
+A response must occur in a read whose bin overlaps that burst. An active
+detector carried into the next burst has no fresh onset at that read.
+A gap with no whole quiet bin provides no quiet-output test. Report
+reverberation-only reads separately. Null recovery with zero eligible reads
+means there was no direct reference. Null recovery with eligible reads means
+the response was missing through the end of that segment.

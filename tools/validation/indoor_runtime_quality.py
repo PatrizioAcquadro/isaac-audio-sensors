@@ -28,6 +28,9 @@ from tools.validation.audio_runtime_performance import (
 )
 
 POSITIONS = np.array([mic.relative_position_m for mic in NOMINAL_SQUARE])
+# EntityStaticBatchMeta stores offsets in float32 before TorchPerception
+# builds its dictionary. Keep scalar archive coordinates at nominal precision.
+LAB_POSITIONS = POSITIONS.astype(np.float32)
 
 
 def check_poses(args, rows):

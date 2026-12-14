@@ -47,3 +47,15 @@ def test_weighting_keeps_hard_bands_and_does_not_carry_history():
     assert [r["directions"] for r in replay(soft, samples)] == [
         r["directions"] for r in first
     ]
+
+
+def test_long_context_replay_does_not_report_warmup_as_available_silence():
+    from tools.validation.indoor_runtime_quality import LAB_POSITIONS
+
+    model = make_perception(LAB_POSITIONS, "wpe")
+    assert model.localizer.dereverberation_enabled
+    rows = replay(model, np.zeros((4, 12800), dtype=np.float32))
+    assert [r["diagnostic"]["status"] for r in rows] == ["unavailable"] * 7 + [
+        "no_events"
+    ]
+    assert not any(r["bearings"] or r["activity"] for r in rows)
