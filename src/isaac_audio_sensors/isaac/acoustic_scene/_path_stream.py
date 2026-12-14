@@ -12,8 +12,6 @@ import numpy as np
 
 from isaac_audio_sensors.core.backends._analytic.arrival import retarded_path
 
-from ._paths import EmissionConvolution
-
 
 class SegmentQuery:
     """Query a committed native scene that stays immutable for this object's life."""
@@ -182,7 +180,7 @@ class RetardedRouteStream:
         self.emission = np.empty(0, np.float32)
         self.filters = {}
         self.epoch_signature = None
-        self.tail = EmissionConvolution(microphones, int(0.25 * rate) + 128)
+        self.tail = np.zeros((microphones, int(0.25 * rate) + 128), np.float32)
 
     def append(self, start_sample, emission, routes, *, states=None):
         if start_sample != self.input_start + len(self.emission):
@@ -246,7 +244,7 @@ class RetardedRouteStream:
         self.emission = np.empty(0, np.float32)
         self.filters.clear()
         self.epoch_signature = None
-        self.tail.reset()
+        self.tail.fill(0)
 
     def read(
         self,
@@ -338,7 +336,12 @@ class RetardedRouteStream:
                         values * route.weight * gain / (4 * np.pi * length[mask])
                     )
         # Store only native-filter tails; transport itself is sampled causally above.
-        output = self.tail.process(np.zeros(count), [np.zeros(1)] * self.microphones)
+        output = np.zeros((self.microphones, count), np.float32)
+        drained = min(count, self.tail.shape[1])
+        output[:, :drained] = self.tail[:, :drained]
+        self.tail[:, :-drained] = self.tail[:, drained:]
+        self.tail[:, -drained:] = 0
+
         from scipy.signal import fftconvolve
 
         for (mic, eq), values in carriers.items():
@@ -347,9 +350,9 @@ class RetardedRouteStream:
             filtered = fftconvolve(values, self.filters[eq]).astype(np.float32)
             output[mic] += filtered[:count]
             remaining = filtered[count:]
-            if len(remaining) > self.tail.pending.shape[1]:
+            if len(remaining) > self.tail.shape[1]:
                 raise ValueError("Native EQ exceeds the configured filter horizon.")
-            self.tail.pending[mic, : len(remaining)] += remaining
+            self.tail[mic, : len(remaining)] += remaining
         self.cursor += count
         before = (self.cursor - 1) / self.rate - self.max_delay
         self.epochs = [e for e in self.epochs if e.end > before]

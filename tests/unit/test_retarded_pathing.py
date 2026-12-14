@@ -50,7 +50,7 @@ def test_moving_endpoints_retarded_equation_and_partitioned_stream(speeds):
     fs = 16000
     nodes = np.array([[2, 0, 0], [1, 1, 0], [-1, 1, 0], [-2, 0, 0]], float)
     route = Route(
-        (-1, 0, 1, -2),
+        (0, 1),
         nodes,
         float(np.linalg.norm(np.diff(nodes, axis=0), axis=1).sum()),
         1.0,
@@ -87,7 +87,7 @@ def test_epoch_retirement_preserves_valid_flight_and_reset_discards_it():
     pytest.importorskip("scipy")
     nodes = np.array([[2, 0, 0], [1, 1, 0], [-1, 1, 0], [-2, 0, 0]], float)
     length = np.linalg.norm(np.diff(nodes, axis=0), axis=1).sum()
-    route = Route((-1, 0, 1, -2), nodes, float(length), 1.0, (1.0, 1.0, 1.0))
+    route = Route((0, 1), nodes, float(length), 1.0, (1.0, 1.0, 1.0))
     stream = RetardedRouteStream(16000, 1, 0.1, lambda eq: np.array([1.0, 0.2]))
     stream.append(0, np.r_[1.0, np.zeros(79)], [[route]])
     stream.append(80, np.zeros(720), [[]])
@@ -97,7 +97,6 @@ def test_epoch_retirement_preserves_valid_flight_and_reset_discards_it():
     assert abs(np.argmax(abs(output)) - length / 343 * 16000) <= 1
     stream.reset()
     assert not stream.epochs and not stream.filters
-    assert not stream.tail.pending.any()
     with pytest.raises(ValueError, match="available"):
         stream.read(1, trajectory(nodes[0]), [trajectory(nodes[-1])], history)
 
@@ -126,8 +125,8 @@ def test_geometry_history_releases_drained_snapshots_and_isolates_environments()
 def test_rebuilt_probe_identity_keeps_existing_route_and_arrival_once():
     pytest.importorskip("scipy")
     nodes = np.array([[2.0, 0, 0], [0, 1, 0], [-2.0, 0, 0]])
-    route = Route((-1, 0, -2), nodes, 2 * np.sqrt(5), 1.0, (1.0, 1.0, 1.0))
-    rebuilt = replace(route, probes=(-1, 47, -2), interpolation_probes=(18, 33))
+    route = Route((0, 0), nodes, 2 * np.sqrt(5), 1.0, (1.0, 1.0, 1.0))
+    rebuilt = replace(route, interpolation_probes=(18, 33))
     history = GeometryHistory()
     history.append(0, lambda a, b: np.zeros(len(a), bool))
     stream = RetardedRouteStream(16000, 1, 0.1, lambda eq: np.ones(1))
@@ -148,7 +147,7 @@ def test_new_route_uses_emitted_sound_only_if_gate_opens_before_passage(opening)
     pytest.importorskip("scipy")
     nodes = np.array([[2.0, 0, 0], [1.0, 1.0, 0], [-1.0, 1.0, 0], [-2.0, 0, 0]])
     length = float(np.linalg.norm(np.diff(nodes, axis=0), axis=1).sum())
-    route = Route((-1, 0, 1, -2), nodes, length, 1.0, (1.0, 1.0, 1.0))
+    route = Route((0, 1), nodes, length, 1.0, (1.0, 1.0, 1.0))
     history = GeometryHistory()
     history.append(0, plane)
     history.append(opening, lambda a, b: np.zeros(len(a), bool))
@@ -176,8 +175,48 @@ def test_new_route_uses_emitted_sound_only_if_gate_opens_before_passage(opening)
 
 def test_new_nlos_route_does_not_backfill_a_previous_los_interval():
     points = np.array([[2.0, 0, 0], [0, 1, 0], [-2.0, 0, 0]])
-    route = Route((-1, 0, -2), points, 2 * np.sqrt(5), 1.0, (1.0, 1.0, 1.0))
+    route = Route((0, 0), points, 2 * np.sqrt(5), 1.0, (1.0, 1.0, 1.0))
     stream = RetardedRouteStream(16000, 1, 0.1, lambda eq: np.ones(1))
     stream.append(0, np.ones(80), [[]], states=("los",))
     stream.append(80, np.zeros(80), [[route]], states=("selected",))
     assert not stream.epochs[0].routes[0]
+
+
+def test_route_change_preserves_filter_tails_until_drained_or_reset():
+    pytest.importorskip("scipy")
+    # At 3430 Hz these routes delay arrivals by exactly 20 and 30 samples.
+    source = trajectory((0, 0, 0))
+    mic = trajectory((2, 0, 0))
+    history = GeometryHistory()
+    history.append(0, lambda a, b: np.zeros(len(a), bool))
+    old = Route(
+        (0, 0), np.array([[0, 0, 0], [1, 0, 0], [2, 0, 0]]), 2.0, 1.0, (1, 0, 0)
+    )
+    new = replace(
+        old,
+        points=np.array([[0, 0, 0], [2.5, 0, 0], [2, 0, 0]]),
+        length_m=3.0,
+        eq=(0, 1, 0),
+    )
+
+    def render(sizes, *, reset=False):
+        stream = RetardedRouteStream(3430, 2, 0.1, lambda eq: np.array([*eq, 0.2]))
+        x = np.zeros(sum(sizes))
+        x[2] = 1
+        stream.append(0, x[:10], [[old], [new]])
+        stream.append(10, x[10:], [[new], []])
+        blocks = []
+        for i, size in enumerate(sizes):
+            blocks.append(stream.read(size, source, [mic, mic], history))
+            if reset and i == 0:
+                stream.reset()
+                stream.append(0, np.zeros(sum(sizes[1:])), [[], []])
+        return np.concatenate(blocks, axis=1)
+
+    expected = np.zeros((2, 1100))
+    expected[0, [22, 25]] = np.array([1, 0.2]) / (4 * np.pi * 2)
+    expected[1, [33, 35]] = np.array([1, 0.2]) / (4 * np.pi * 3)
+    for sizes in ([1100], [23, 1, 10, 1066]):
+        np.testing.assert_allclose(render(sizes), expected, atol=1e-7)
+    after_reset = render([23, 1077], reset=True)
+    np.testing.assert_array_equal(after_reset[:, 23:], 0)

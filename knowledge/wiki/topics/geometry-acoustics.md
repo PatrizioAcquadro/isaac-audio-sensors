@@ -264,9 +264,9 @@ as `library_path`, with the existing separate specular binary. Build it with:
 The builder preserves the SDK and original provider; temporary debug paths are
 normalized so repeated builds against the same inputs are byte-identical. The
 binding accepts only the explicitly checked original/extension artifacts, then
-checks private route/probe/visibility ABIs. Route ABI 2 retains original endpoint
-probe IDs separately from simplified topology. ABI 1 remains readable only for
-historical selected-route replays, not automatic preparation.
+checks private route/probe/visibility ABIs. Selected routes require ABI 2, which retains original endpoint
+probe IDs separately from simplified topology. The probe and visibility interfaces
+each use ABI 1.
 
 Steam generates floor probes inside the prepared static bounds, with defaults
 `probe_spacing_m=1`, `probe_height_m=1.2`, `max_probes=4096`, `update_hz=100`.
@@ -314,6 +314,11 @@ bounded interpolation approximation for those previously unselected emissions.
 Probe refinement measurably changes door-transition pressure; selected-route
 transport qualification does not establish calibrated diffraction or converged
 full-room pressure. See [[experiments/geometry-acoustics-admission|refinement evidence]].
+
+The stream applies route delay, spreading and interpolation weight once, then
+filters each carrier. Each uncached equalizer response uses a fresh native
+filter because resetting gains can leave prior filter history. Pending filter samples drain on the receiver clock across
+block and route changes. Reset clears them.
 
 The final mixture retains existing PCM/observation/recording schemas. Optional
 geometry diagnostics contain probe counts, rebuild counts and per-source/channel

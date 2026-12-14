@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ctypes as C
+import math
 from dataclasses import dataclass
 
 import numpy as np
@@ -19,26 +20,14 @@ from isaac_audio_sensors.isaac.acoustic_scene.steam import Handle
 class Route:
     """One interpolation contribution; coordinates stay in Steam's metre frame."""
 
-    probes: tuple[int, ...]
+    interpolation_probes: tuple[int, int]
     points: np.ndarray
     length_m: float
     weight: float
     eq: tuple[float, float, float]
-    interpolation_probes: tuple[int, int] | None = None
 
 
 _CALLBACK = C.CFUNCTYPE(
-    None,
-    C.c_int,
-    C.POINTER(C.c_int),
-    C.POINTER(C.c_float),
-    C.c_float,
-    C.c_float,
-    C.POINTER(C.c_float),
-    Handle,
-)
-
-_CALLBACK_V2 = C.CFUNCTYPE(
     None,
     C.c_int,
     C.POINTER(C.c_int),
@@ -59,9 +48,8 @@ def _require_abi(lib):
         version = lib.ias_path_abi()
     except AttributeError as exc:
         raise RuntimeError("Steam selected-route extension is unavailable.") from exc
-    if version not in (1, 2):
-        raise RuntimeError("Unsupported Steam selected-route ABI.")
-    return version
+    if version != 2:
+        raise RuntimeError("Steam selected-route ABI 2 required.")
 
 
 def capture(lib, simulate):
@@ -70,19 +58,16 @@ def capture(lib, simulate):
     Not reentrant: the caller must serialize captures on this thread. An empty
     result means no exported route; it does not certify complete probe coverage.
     """
-    version = _require_abi(lib)
+    _require_abi(lib)
     lib.ias_path_capture.argtypes = [Handle, Handle]
     lib.ias_path_capture.restype = None
     routes = []
 
-    def receive(count, ids, xyz, length, weight, eq, *rest):
+    @_CALLBACK
+    def receive(count, _ids, xyz, length, weight, eq, source, listener, _data):
         points = np.ctypeslib.as_array(xyz, shape=(count * 3,)).copy().reshape(-1, 3)
-        pair = tuple(rest[:2]) if version == 2 else None
-        routes.append(
-            Route(tuple(ids[:count]), points, length, weight, tuple(eq[:3]), pair)
-        )
-
-    receive = (_CALLBACK_V2 if version == 2 else _CALLBACK)(receive)
+        pair = (source, listener)
+        routes.append(Route(pair, points, length, weight, tuple(eq[:3])))
 
     lib.ias_path_capture(C.cast(receive, Handle), None)
     try:
@@ -121,7 +106,7 @@ class _PathSettings(C.Structure):
 
 
 class RouteFilter:
-    """Native per-route deviation EQ, with one physical delay and one weight."""
+    """Native route EQ. The stream applies transport delay and weight."""
 
     def __init__(self, lib, context, rate=16000, frame_samples=128):
         _require_abi(lib)
@@ -135,7 +120,7 @@ class RouteFilter:
             raise ValueError("Positive rate and power-of-two native frame required.")
         self.lib, self.rate, self.frame = lib, rate, frame_samples
         self.native_rate = max(48000, rate)
-        self.handle = Handle()
+        self.context = context
         p = C.POINTER
         lib.iplPathEffectCreate.argtypes = [
             Handle,
@@ -144,8 +129,6 @@ class RouteFilter:
             p(Handle),
         ]
         lib.iplPathEffectCreate.restype = C.c_int
-        lib.iplPathEffectReset.argtypes = [Handle]
-        lib.iplPathEffectReset.restype = None
         lib.iplPathEffectRelease.argtypes = [p(Handle)]
         lib.iplPathEffectRelease.restype = None
         from isaac_audio_sensors.isaac.acoustic_scene._steam_audio_types import (
@@ -159,32 +142,46 @@ class RouteFilter:
             p(_AudioBuffer),
         ]
         lib.iplPathEffectApply.restype = C.c_int
-        result = lib.iplPathEffectCreate(
-            context,
+
+    def close(self):
+        self.context = None
+
+    def equalizer(self, eq):
+        """Measure each uncached response with independent filter history."""
+        from scipy.signal import resample_poly
+
+        if self.context is None:
+            raise RuntimeError("Native path filter is closed.")
+        # Steam's EQ reset restores gains but leaves IIR history in the filters.
+        handle = Handle()
+        result = self.lib.iplPathEffectCreate(
+            self.context,
             C.byref(_AudioSettings(self.native_rate, self.frame)),
             C.byref(_PathSettings()),
-            C.byref(self.handle),
+            C.byref(handle),
         )
         if result:
             raise RuntimeError(f"Native path filter creation failed ({result}).")
+        try:
+            response = self._measure(handle, eq)
+        finally:
+            self.lib.iplPathEffectRelease(C.byref(handle))
+        if self.native_rate != self.rate:
+            divisor = math.gcd(self.rate, self.native_rate)
+            response = (
+                resample_poly(
+                    response, self.rate // divisor, self.native_rate // divisor
+                )
+                * self.native_rate
+                / self.rate
+            )
+        return response
 
-    def close(self):
-        if self.handle:
-            self.lib.iplPathEffectRelease(C.byref(self.handle))
-
-    def equalizer(self, eq):
-        """Settled causal native EQ at the receiver sample rate, without transport."""
-        import math
-
-        from scipy.signal import resample_poly
-
-        if not self.handle:
-            raise RuntimeError("Native path filter is closed.")
+    def _measure(self, handle, eq):
         sh = (C.c_float * 1)(1.0)
         params = _PathEffectParams()
         params.eq_coeffs[:] = eq
         params.sh_coeffs = sh
-        self.lib.iplPathEffectReset(self.handle)
         emission = np.zeros(self.frame, np.float32)
 
         def render():
@@ -192,7 +189,7 @@ class RouteFilter:
             inp, keep = audio_buffer(emission)
             out, out_keep = audio_buffer(result)
             self.lib.iplPathEffectApply(
-                self.handle, C.byref(params), C.byref(inp), C.byref(out)
+                handle, C.byref(params), C.byref(inp), C.byref(out)
             )
             return result
 
@@ -208,83 +205,7 @@ class RouteFilter:
             1e-9, 1e-6 * np.max(abs(response))
         ):
             raise RuntimeError("Native path filter exceeds its settling horizon.")
-        if self.native_rate != self.rate:
-            divisor = math.gcd(self.rate, self.native_rate)
-            response = (
-                resample_poly(
-                    response, self.rate // divisor, self.native_rate // divisor
-                )
-                * self.native_rate
-                / self.rate
-            )
         return response
-
-    def impulse(self, route, *, gain=1.0, speed=343.0, max_delay_s=1.0):
-        """gain contains source/microphone directivity, without distance or weight.
-
-        Pressure convention matches Geometry: 1/(4*pi*r). Native probe deviation
-        EQ is an approximation to bending loss, not a calibrated diffraction law.
-        """
-        import math
-
-        import pyroomacoustics as pra
-        from scipy.signal import fftconvolve
-
-        if not self.handle:
-            raise RuntimeError("Native path filter is closed.")
-        if not np.isfinite((gain, speed, max_delay_s)).all() or speed <= 0:
-            raise ValueError("Finite gain and positive speed/horizon required.")
-        delay = route.length_m / speed
-        if not math.isfinite(delay) or not 0 < delay <= max_delay_s:
-            raise ValueError("Selected route exceeds its physical delay horizon.")
-        response = self.equalizer(route.eq)
-        sample = delay * self.rate
-        integer = math.floor(sample)
-        kernel = np.zeros((1, 81), np.float32)
-        pra.libroom.fractional_delay(
-            kernel, np.array([sample - integer], np.float32), 20, 1
-        )
-        response = np.pad(fftconvolve(response, kernel[0]), (integer, 0))[40:]
-        return response * (route.weight * gain / (4 * math.pi * route.length_m))
-
-
-class EmissionConvolution:
-    """Overlap-add native responses without retiming already emitted samples.
-
-    Responses describe the geometry at emission. Updating them affects only new
-    input; existing arrivals drain. This is exact for stationary paths. Motion
-    between updates and later interception by a moving obstacle are NOT solved.
-    """
-
-    def __init__(self, microphones, horizon_samples):
-        if microphones <= 0 or horizon_samples <= 0:
-            raise ValueError("Positive channel count and arrival horizon required.")
-        self.pending = np.zeros((microphones, horizon_samples), np.float32)
-
-    def reset(self):
-        self.pending.fill(0)
-
-    def process(self, emission, responses):
-        from scipy.signal import fftconvolve
-
-        values = np.asarray(emission, np.float32)
-        if values.ndim != 1 or not np.isfinite(values).all():
-            raise ValueError("Emission must be a finite mono signal.")
-        if len(responses) != len(self.pending):
-            raise ValueError("Response microphone count changed.")
-        length = max(map(len, responses))
-        if length > self.pending.shape[1]:
-            raise ValueError("Response exceeds the arrival horizon.")
-        if not len(values):
-            return np.zeros((len(responses), 0), np.float32)
-        impulse = np.array([np.pad(r, (0, length - len(r))) for r in responses])
-        future = fftconvolve(values[None], impulse, axes=-1).astype(np.float32)
-        size = max(future.shape[1], self.pending.shape[1] + len(values))
-        future = np.pad(future, ((0, 0), (0, size - future.shape[1])))
-        future[:, : self.pending.shape[1]] += self.pending
-        output = future[:, : len(values)].copy()
-        self.pending[:] = future[:, len(values) : len(values) + self.pending.shape[1]]
-        return output
 
 
 class ProbeRoutes:
@@ -293,8 +214,7 @@ class ProbeRoutes:
     def __init__(self, lib, scene, bounds, spacing, height, max_probes):
         import threading
 
-        if _require_abi(lib) != 2:
-            raise RuntimeError("Automatic NLOS requires selected-route ABI 2.")
+        _require_abi(lib)
         self.lib, self.handle = lib, Handle()
         self.lock = threading.Lock()
         try:
@@ -382,7 +302,7 @@ def canonical_routes(routes):
     for route in routes:
         geometry = tuple(tuple(p) for p in np.round(route.points[1:-1], 6))
         key = geometry, route.eq
-        record = route.interpolation_probes or route.probes, key
+        record = route.interpolation_probes, key
         if record in seen:
             raise RuntimeError("Steam exported a duplicate probe contribution.")
         seen.add(record)

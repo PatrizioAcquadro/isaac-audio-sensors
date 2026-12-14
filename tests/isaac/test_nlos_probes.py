@@ -12,7 +12,7 @@ from isaac_audio_sensors.isaac.acoustic_scene.steam import (
     MeshSettings,
     SceneSettings,
 )
-from tests.isaac.test_native_pathing import native_filter  # noqa: F401
+from tests.isaac.test_native_pathing import native_filter, render_route  # noqa: F401
 
 
 @pytest.fixture
@@ -102,7 +102,7 @@ def test_automatic_native_paths_visibility_timing_and_coverage(probe_scenes):
         lower_bound = 2 * np.sqrt(2**2 + 0.6**2)
         for route in routes:
             assert route.length_m >= lower_bound - 1e-5
-            impulse = renderer.impulse(route)
+            impulse = render_route(renderer, route)
             eq = renderer.equalizer(route.eq)
             expected = route.length_m / 343 * 16000 + np.argmax(abs(eq))
             assert abs(np.argmax(abs(impulse)) - expected) <= 1
