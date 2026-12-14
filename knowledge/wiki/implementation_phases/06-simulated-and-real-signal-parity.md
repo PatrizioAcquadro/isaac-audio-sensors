@@ -55,3 +55,9 @@ Strong-source directions are broadly consistent; weak-level activity differs mat
 ## Files
 
 `src/isaac_audio_sensors/core/types/_signal.py`, `core/perception.py`, `core/effects/electronics.py`, `tests/integration/test_signal_domain_parity.py`. Device code stays downstream.
+
+## Version Notes
+
+2026-12-14. The later [[experiments/sdk-paper-acoustics|systems paper study]]
+adds standalone paired WAV replay and capture checks. It leaves the original
+signal contract, raw recordings and device configuration unchanged.

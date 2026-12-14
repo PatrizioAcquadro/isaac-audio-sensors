@@ -101,3 +101,7 @@ Checked all 49 wiki pages, index coverage, internal links and headings, benchmar
 ## 2026-12-14 — update: Prepare development capture checks
 
 Linked the offline checker, playback recipe and lab handoff. Kept capture and hardware validation open.
+
+## 2026-12-14 — update: Add paired scalar replay
+
+Documented per-block masks, timing, the independent synthetic example and direct-path extraction.

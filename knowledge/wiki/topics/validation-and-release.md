@@ -57,6 +57,10 @@ planar array and deterministic inputs. They do not define a general recording
 format. See [[topics/public-contracts-and-recording|Recording contracts]] for
 the SDK session API.
 
+For paired offline WAVs, use the [[experiments/sdk-paper-acoustics|acoustic validation guide]] and its synthetic fixture. Its 50 ms historical detector
+is separate from the live 100 ms observation cadence. The indoor scorer also
+exposes `direct_pcm` for level controls without writing to a saved run.
+
 ## Version Authority
 
 `pyproject.toml` is authoritative for the package version.

@@ -29,7 +29,7 @@ from tools.validation.audio_runtime_performance import (
 POSITIONS = np.array([mic.relative_position_m for mic in NOMINAL_SQUARE])
 
 
-def received_reference(directory, report):
+def direct_pcm(directory, report):
     """Same producer's order-zero LoS component, with unchanged motion cadence.
 
     This tests single-voice direct/specular rooms, not physical truth or NLOS.
@@ -134,7 +134,13 @@ def received_reference(directory, report):
     finally:
         producer.close()
         sessions[0].close()
-    direct = np.concatenate(chunks, axis=-1)
+    return np.concatenate(chunks, axis=-1)
+
+
+def received_reference(directory, report):
+    """Save power and truth for scoring, separate from the inference input."""
+    args = SimpleNamespace(**report["args"])
+    direct = direct_pcm(directory, report)
     samples = np.load(directory / "received-pcm.npz")["samples"]
     emitted = np.load(directory / "source-pcm.npz")["samples"]
     if direct.shape != samples.shape or emitted.shape != samples.shape:
