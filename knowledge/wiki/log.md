@@ -148,3 +148,16 @@ experimental. The production profiles retain their original settings.
 Verified 52 pages, 388 local links, headings, index coverage, source and
 test references, scoring denominators and Markdown whitespace. Checked
 reproduction command syntax and preserved raw inputs.
+
+## 2026-12-14 — experiment: Separate motion, onset and delivery errors
+
+Recorded the [[experiments/sdk-paper-motion|2C and 2D development study]],
+updated the roadmap, status, index and earlier baseline, and extended the
+indoor guide. Recorded the nominal-coordinate replay discrepancy and the
+exact Lab replay. The original SDK settings and perception code are unchanged.
+
+## 2026-12-14 — lint: Check the motion study and benchmark guide
+
+Checked 53 pages and 397 local links, index coverage, command syntax,
+evidence paths, timing and accuracy gates, profile tables, burst counts
+and whitespace. No raw source or implementation phase changed.

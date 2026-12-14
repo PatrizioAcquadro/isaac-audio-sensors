@@ -64,6 +64,13 @@ recurred on three more speech schedules. Level-matched direct audio removed
 them but added quiet events. A separate CUDA peak exclusion discrepancy
 at 20° prompted a correction to match Core.
 
+The [2C and 2D motion study](experiments/sdk-paper-motion.md) separated
+source motion, receiver yaw, translation, combined paths and abrupt turns.
+Nine of fourteen runs passed both gates. All met delivery targets.
+Stationary controls produced extra opposite bearings, and abrupt turns
+left estimates near earlier directions. The live profile answered all
+nine bursts on each path but stayed active across a 100 ms pause.
+
 The [SDK paper runtime study](experiments/sdk-paper-runtime.md) established
 a short 3A baseline at both camera rates. All 12 perception launches met the
 existing timing and quality gates on one repeated signal. Acquisition led
