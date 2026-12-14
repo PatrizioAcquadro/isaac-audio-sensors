@@ -216,9 +216,7 @@ def test_rig_profile_validation_rejects_bad_inputs():
     with pytest.raises(ValueError, match="match microphone_ids length"):
         MicrophoneRigProfile(**{**base, "microphone_gains_db": (1.0,)})
     with pytest.raises(ValueError, match="microphone_gains_db"):
-        MicrophoneRigProfile(
-            **{**base, "microphone_gains_db": (True, 0.0)}
-        )
+        MicrophoneRigProfile(**{**base, "microphone_gains_db": (True, 0.0)})
     with pytest.raises(ValueError, match="sample_rate_hz"):
         MicrophoneRigProfile(**{**base, "sample_rate_hz": 0})
     with pytest.raises(ValueError, match="absolute USD prim path"):

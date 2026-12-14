@@ -14,9 +14,7 @@ def db_to_amplitude_gain(value: Real, field_name: str = "gain_db") -> float:
     """Convert a finite amplitude gain in dB to a positive finite scalar."""
 
     if isinstance(value, bool) or not isinstance(value, Real):
-        raise GainValidationError(
-            f"{field_name} must be a real number, not a boolean."
-        )
+        raise GainValidationError(f"{field_name} must be a real number, not a boolean.")
     gain_db = float(value)
     if not math.isfinite(gain_db):
         raise GainValidationError(f"{field_name} must be finite.")

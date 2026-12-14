@@ -51,9 +51,7 @@ def estimate_doa_from_delays(
             ambiguity_class="degenerate_solution",
             ambiguity_reason="Least-squares direction has zero horizontal norm.",
         )
-    elevation = (
-        None if uz is None else math.degrees(math.asin(clamp(uz, -1.0, 1.0)))
-    )
+    elevation = None if uz is None else math.degrees(math.asin(clamp(uz, -1.0, 1.0)))
     confidence = 0.95 / (1.0 + residual * 40.0)
     return DoaEstimate(
         estimated_bearing_deg=bearing,

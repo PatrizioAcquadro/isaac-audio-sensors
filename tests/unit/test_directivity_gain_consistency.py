@@ -287,9 +287,7 @@ def test_nominal_and_delta_gains_combine_once_with_distinct_diagnostics(
         array.array_id,
         _window(),
     )
-    repeated, _ = run_frame_pipeline(
-        backend, scene, array.array_id, _window()
-    )
+    repeated, _ = run_frame_pipeline(backend, scene, array.array_id, _window())
     assert frame == repeated
     baseline_scene = replace(
         _scene(_source(), base_array),
@@ -301,15 +299,9 @@ def test_nominal_and_delta_gains_combine_once_with_distinct_diagnostics(
         base_array.array_id,
         _window(),
     )
-    expected_ratio = (
-        2.0
-        * 10.0 ** (-4.0 / 20.0)
-        * 2.0
-        * 10.0 ** (-3.0 / 20.0)
-    )
+    expected_ratio = 2.0 * 10.0 ** (-4.0 / 20.0) * 2.0 * 10.0 ** (-3.0 / 20.0)
     observed_ratio = (
-        frame.aggregate_per_mic_rms["front"]
-        / baseline.aggregate_per_mic_rms["front"]
+        frame.aggregate_per_mic_rms["front"] / baseline.aggregate_per_mic_rms["front"]
     )
     assert observed_ratio == pytest.approx(expected_ratio)
     assert frame.observations == ()

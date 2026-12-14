@@ -83,9 +83,7 @@ def _record(root: Path) -> SessionRecorder:
         frame = _frame(index, timestamp)
         assert recorder.append_frame(
             frame,
-            signal_block_for_frame(
-                frame, np.ones((1, 6), dtype=np.float32)
-            ),
+            signal_block_for_frame(frame, np.ones((1, 6), dtype=np.float32)),
             is_reset=index == 0,
         ).accepted
     recorder.end_episode()

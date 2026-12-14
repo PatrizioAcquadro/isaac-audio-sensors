@@ -82,13 +82,17 @@ def test_current_payloads_conform_to_generated_schemas():
 
 def test_superseded_schemas_are_not_packaged() -> None:
     for version in ("v1", "v2", "v3"):
-        assert not files("isaac_audio_sensors.schemas").joinpath(
-            f"audio_sensor_frame.{version}.schema.json"
-        ).is_file()
+        assert (
+            not files("isaac_audio_sensors.schemas")
+            .joinpath(f"audio_sensor_frame.{version}.schema.json")
+            .is_file()
+        )
     for version in ("v1", "v2", "v3"):
-        assert not files("isaac_audio_sensors.schemas").joinpath(
-            f"audio_dataset_manifest.{version}.schema.json"
-        ).is_file()
+        assert (
+            not files("isaac_audio_sensors.schemas")
+            .joinpath(f"audio_dataset_manifest.{version}.schema.json")
+            .is_file()
+        )
 
 
 def _schema_text(schema: dict[str, Any]) -> str:

@@ -54,9 +54,10 @@ def test_analytic_off_state_matches_pristine_reference(monkeypatch) -> None:
     )
 
     assert _serialized_frame_bytes(baseline) == _serialized_frame_bytes(disabled)
-    assert baseline_sink.calls[0]["mixture"].tobytes() == disabled_sink.calls[0][
-        "mixture"
-    ].tobytes()
+    assert (
+        baseline_sink.calls[0]["mixture"].tobytes()
+        == disabled_sink.calls[0]["mixture"].tobytes()
+    )
     assert baseline.diagnostics["analytic_solver"]["provider"] == "pyroomacoustics"
     assert "channel_response" not in disabled.diagnostics["effect_stages"]
 

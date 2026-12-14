@@ -162,9 +162,7 @@ def test_room_occlusion_replaces_only_affected_source_stem(monkeypatch) -> None:
     direct_first, full_first, full_second, baseline, observed = map(
         pad, (direct_first, full_first, full_second, baseline, observed)
     )
-    np.testing.assert_allclose(
-        baseline, full_first + full_second, rtol=1e-6, atol=1e-8
-    )
+    np.testing.assert_allclose(baseline, full_first + full_second, rtol=1e-6, atol=1e-8)
     np.testing.assert_allclose(
         observed,
         0.1 * direct_first + (full_first - direct_first) + full_second,

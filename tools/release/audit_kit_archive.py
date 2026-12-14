@@ -117,9 +117,7 @@ def required_bundled_members(
     for name, templates in _REQUIRED_BUNDLED_TEMPLATES.items():
         dependency = by_name[name]
         dist_info = f"{dependency.normalized_name}-{dependency.version}.dist-info"
-        members.update(
-            template.format(dist_info=dist_info) for template in templates
-        )
+        members.update(template.format(dist_info=dist_info) for template in templates)
     return frozenset(members)
 
 
@@ -137,9 +135,7 @@ def audit_kit_archive(
     actual_first_party = {
         name for name in entries if not name.startswith(_BUNDLE_PREFIX)
     }
-    actual_bundled = {
-        name for name in entries if name.startswith(_BUNDLE_PREFIX)
-    }
+    actual_bundled = {name for name in entries if name.startswith(_BUNDLE_PREFIX)}
     _append_inventory_findings(
         findings,
         actual_first_party,
@@ -169,15 +165,13 @@ def audit_kit_archive(
     native_requirements = {
         "CFFI": any(name.startswith("_cffi_backend.") for name in bundle_entries),
         "libsndfile": any(
-            name.startswith("_soundfile_data/libsndfile_")
-            for name in bundle_entries
+            name.startswith("_soundfile_data/libsndfile_") for name in bundle_entries
         ),
         "pyroomacoustics": any(
             name.startswith("pyroomacoustics/libroom.") for name in bundle_entries
         ),
         "SciPy": any(
-            name.startswith("scipy.libs/libscipy_openblas-")
-            for name in bundle_entries
+            name.startswith("scipy.libs/libscipy_openblas-") for name in bundle_entries
         ),
     }
     missing_native = sorted(

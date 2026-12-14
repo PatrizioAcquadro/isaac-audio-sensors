@@ -35,9 +35,7 @@ def _available_backend_ids(report: CapabilityReport) -> tuple[str, ...]:
         if capability.kind == "backend"
     }
     return tuple(
-        backend_id
-        for backend_id in BACKEND_CHOICES
-        if optional.get(backend_id, True)
+        backend_id for backend_id in BACKEND_CHOICES if optional.get(backend_id, True)
     )
 
 

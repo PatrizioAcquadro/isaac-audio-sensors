@@ -195,8 +195,7 @@ class ContinuousWaveformWriter:
             return
         if sample_rate_hz != self._sample_rate_hz or mic_ids != self._mic_ids:
             raise ValueError(
-                "ContinuousWaveformWriter session parameters changed "
-                "between frames."
+                "ContinuousWaveformWriter session parameters changed between frames."
             )
 
 

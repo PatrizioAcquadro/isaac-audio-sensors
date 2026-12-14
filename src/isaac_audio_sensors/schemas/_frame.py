@@ -92,9 +92,7 @@ def audio_sensor_frame_json_schema() -> dict[str, Any]:
             },
             "timestamp_ms": {
                 "type": "integer",
-                "description": (
-                    "Derived frame timestamp: round(start_time_s * 1000)."
-                ),
+                "description": ("Derived frame timestamp: round(start_time_s * 1000)."),
             },
             "start_time_s": {
                 "type": "number",
@@ -194,18 +192,19 @@ def audio_sensor_frame_json_schema() -> dict[str, Any]:
                                             "type": ["number", "null"]
                                         },
                                         "candidate_bearing_deg": {
-                            "type": "array",
-                            "description": (
-                                "Candidate bearings in degrees "
-                                "clockwise from array forward."
+                                            "type": "array",
+                                            "description": (
+                                                "Candidate bearings in degrees "
+                                                "clockwise from array forward."
                                             ),
                                             "items": {"type": "number"},
                                         },
                                         "bearing_sector": {
-                            "type": ["string", "null"],
-                            "description": (
-                                "Canonical 8-sector label using "
-                                "corrected half-open v1 sector semantics."
+                                            "type": ["string", "null"],
+                                            "description": (
+                                                "Canonical 8-sector label using "
+                                                "corrected half-open v1 "
+                                                "sector semantics."
                                             ),
                                         },
                                         "bearing_confidence": {
@@ -237,10 +236,11 @@ def audio_sensor_frame_json_schema() -> dict[str, Any]:
                                         "estimated_elevation_deg": {
                                             "type": ["number", "null"],
                                             "minimum": -90.0,
-                            "maximum": 90.0,
-                            "description": (
-                                "Elevation in degrees up from the "
-                                "array's forward/right plane when resolvable."
+                                            "maximum": 90.0,
+                                            "description": (
+                                                "Elevation in degrees up from the "
+                                                "array's forward/right plane "
+                                                "when resolvable."
                                             ),
                                         },
                                         "candidate_elevation_deg": {
@@ -249,10 +249,10 @@ def audio_sensor_frame_json_schema() -> dict[str, Any]:
                                                 "type": "number",
                                                 "minimum": -90.0,
                                                 "maximum": 90.0,
-                            },
-                            "description": (
-                                "Candidate elevations in degrees up "
-                                "from the array's forward/right plane."
+                                            },
+                                            "description": (
+                                                "Candidate elevations in degrees up "
+                                                "from the array's forward/right plane."
                                             ),
                                         },
                                     },

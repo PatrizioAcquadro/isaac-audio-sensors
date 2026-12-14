@@ -342,16 +342,13 @@ def audio_sensor_frame_replicator_payload(
             "producer_id": frame.producer_id,
             "array_id": frame.array_id,
             "observation_count": len(frame.observations),
-            "observation_ids": [
-                item["observation_id"] for item in observations
-            ],
+            "observation_ids": [item["observation_id"] for item in observations],
             "bearing_deg": [
                 (item.get("doa") or {}).get("estimated_bearing_deg")
                 for item in observations
             ],
             "bearing_sectors": [
-                (item.get("doa") or {}).get("bearing_sector")
-                for item in observations
+                (item.get("doa") or {}).get("bearing_sector") for item in observations
             ],
             "diagnostics_namespaces": sorted(frame.diagnostics),
         },

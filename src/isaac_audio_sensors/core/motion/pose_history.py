@@ -203,9 +203,7 @@ class PoseHistory:
         target = _finite_number(time_s, f"entity {entity_id!r} time_s")
         samples = self.samples(entity_id)
         if len(samples) != 2:
-            raise ValueError(
-                f"entity {entity_id!r} has no two-sample pose bracket"
-            )
+            raise ValueError(f"entity {entity_id!r} has no two-sample pose bracket")
         older, newer = samples
         bracket_tolerance_s = 1e-9 * max(1.0, abs(target))
         if (
@@ -219,8 +217,7 @@ class PoseHistory:
         weight = min(1.0, max(0.0, weight))
         return tuple(
             older.position_world_m[index]
-            + weight
-            * (newer.position_world_m[index] - older.position_world_m[index])
+            + weight * (newer.position_world_m[index] - older.position_world_m[index])
             for index in range(3)
         )
 

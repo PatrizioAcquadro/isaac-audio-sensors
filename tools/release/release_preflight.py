@@ -44,9 +44,7 @@ def require_clean_source(repo_root: Path) -> str:
     repo_root = repo_root.resolve()
     revision = _git(repo_root, "rev-parse", "--verify", "HEAD^{commit}").strip()
     if _FULL_REVISION_RE.fullmatch(revision) is None:
-        raise ReleasePreflightError(
-            f"HEAD is not a full Git commit id: {revision!r}"
-        )
+        raise ReleasePreflightError(f"HEAD is not a full Git commit id: {revision!r}")
 
     status = tuple(
         line

@@ -100,9 +100,7 @@ def _occlusion(
             else {}
         ),
         band_centers_hz=(
-            OCCLUSION_BAND_CENTERS_HZ
-            if band_attenuation_db is not None
-            else ()
+            OCCLUSION_BAND_CENTERS_HZ if band_attenuation_db is not None else ()
         ),
     )
 
@@ -240,12 +238,8 @@ def test_free_field_uses_core_without_importing_pyroom(monkeypatch) -> None:
     sink = CaptureSink()
     backend = AnalyticAcoustics()
 
-    first, _ = run_frame_pipeline(
-        backend, scene, "rig", WINDOW, waveform_sink=sink
-    )
-    second, _ = run_frame_pipeline(
-        backend, scene, "rig", WINDOW, waveform_sink=sink
-    )
+    first, _ = run_frame_pipeline(backend, scene, "rig", WINDOW, waveform_sink=sink)
+    second, _ = run_frame_pipeline(backend, scene, "rig", WINDOW, waveform_sink=sink)
 
     assert first == second
     assert first.producer_id == "analytic_acoustics"
@@ -280,9 +274,7 @@ def test_half_space_uses_rotated_local_plane_and_one_floor_reflection() -> None:
     source = _source(environment_to_world_point(environment, (3.0, 2.0, 1.0)))
     scene = _scene(environment, array=array, source=source)
 
-    direct, _ = run_frame_pipeline(
-        AnalyticAcoustics(max_order=0), scene, "rig", WINDOW
-    )
+    direct, _ = run_frame_pipeline(AnalyticAcoustics(max_order=0), scene, "rig", WINDOW)
     reflected, _ = run_frame_pipeline(
         AnalyticAcoustics(max_order=1), scene, "rig", WINDOW
     )
@@ -290,8 +282,9 @@ def test_half_space_uses_rotated_local_plane_and_one_floor_reflection() -> None:
     assert reflected.diagnostics["analytic_solver"]["solver_id"] == (
         "half_space_image_source"
     )
-    assert reflected.aggregate_per_mic_rms["front"] > (
-        direct.aggregate_per_mic_rms["front"]
+    assert (
+        reflected.aggregate_per_mic_rms["front"]
+        > (direct.aggregate_per_mic_rms["front"])
     )
     assert direct.observations == reflected.observations == ()
 
@@ -302,9 +295,7 @@ def test_half_space_material_and_containment_are_fail_closed() -> None:
         absorption=1.0,
     )
     scene = _scene(fully_absorbing)
-    direct, _ = run_frame_pipeline(
-        AnalyticAcoustics(max_order=0), scene, "rig", WINDOW
-    )
+    direct, _ = run_frame_pipeline(AnalyticAcoustics(max_order=0), scene, "rig", WINDOW)
     reflected, _ = run_frame_pipeline(
         AnalyticAcoustics(max_order=1), scene, "rig", WINDOW
     )
@@ -636,13 +627,9 @@ def test_concave_polygon_routes_through_from_corners_and_checks_containment(
     array = _array((1.0, 1.0, 1.0))
     scene = _scene(environment, array=array, source=_source((3.0, 1.0, 1.0)))
 
-    frame, _ = run_frame_pipeline(
-        AnalyticAcoustics(max_order=1), scene, "rig", WINDOW
-    )
+    frame, _ = run_frame_pipeline(AnalyticAcoustics(max_order=1), scene, "rig", WINDOW)
 
-    assert frame.diagnostics["analytic_solver"]["solver_id"] == (
-        "pyroom_polygon_prism"
-    )
+    assert frame.diagnostics["analytic_solver"]["solver_id"] == ("pyroom_polygon_prism")
     assert frame.observations == ()
     assert all(value > 0.0 for value in frame.aggregate_per_mic_rms.values())
     room = module.Room.instances[-1]

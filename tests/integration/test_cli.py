@@ -166,6 +166,7 @@ def test_simulate_enable_doa_routes_the_two_microphone_array(capsys):
         "selected_estimator_id": "tdoa_least_squares",
     }
 
+
 @pytest.mark.parametrize("command", ["validate", "stats"])
 def test_dataset_json_file_preserves_summary(command, tmp_path, capsys):
     out = tmp_path / "report.json"

@@ -128,9 +128,7 @@ def validate_microphone_rig_profile(profile: MicrophoneRigProfile) -> None:
         )
     _require_rig_text(profile.display_label, "display_label")
     if profile.layout_name not in RIG_LAYOUT_CHOICES:
-        raise ValueError(
-            f"layout_name must be one of {', '.join(RIG_LAYOUT_CHOICES)}."
-        )
+        raise ValueError(f"layout_name must be one of {', '.join(RIG_LAYOUT_CHOICES)}.")
     if not profile.microphone_ids:
         raise ValueError("microphone_ids must include at least one microphone.")
     for mic_id in profile.microphone_ids:
@@ -183,9 +181,7 @@ def microphone_rig_profile_from_mapping(
         profile_id=str(value.get("profile_id", "")),
         display_label=str(value.get("display_label", "")),
         layout_name=str(value.get("layout_name", "")),
-        microphone_ids=tuple(
-            str(mic_id) for mic_id in value.get("microphone_ids", ())
-        ),
+        microphone_ids=tuple(str(mic_id) for mic_id in value.get("microphone_ids", ())),
         microphone_relative_offsets_m=tuple(
             tuple(float(component) for component in offset)
             for offset in value.get("microphone_relative_offsets_m", ())

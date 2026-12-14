@@ -204,10 +204,10 @@ def _validate_mic_config(
         except ValueError as exc:
             raise ConfigValidationError(str(exc)) from exc
     if config.delay_s is not None and not math.isfinite(float(config.delay_s)):
-            raise ConfigValidationError(
-                f"{table}.delay_s must be finite; received {config.delay_s!r}, "
-                f"backend={backend_id!r}, profile={runtime_profile!r}."
-            )
+        raise ConfigValidationError(
+            f"{table}.delay_s must be finite; received {config.delay_s!r}, "
+            f"backend={backend_id!r}, profile={runtime_profile!r}."
+        )
     if config.polarity is not None and (
         type(config.polarity) is not int or config.polarity not in {-1, 1}
     ):

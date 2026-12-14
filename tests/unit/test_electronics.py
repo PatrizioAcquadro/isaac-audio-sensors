@@ -571,7 +571,8 @@ def test_room_electronics_once_on_mixture_rms_export_and_seed_replay(monkeypatch
     from isaac_audio_sensors.core.backends._analytic import rendering
 
     monkeypatch.setattr(
-        rendering, "_simulate_premix",
+        rendering,
+        "_simulate_premix",
         lambda room, **kwargs: _primary_premix(
             room, source_count=len(room.sources), mic_count=room.mic_array.R.shape[1]
         ),

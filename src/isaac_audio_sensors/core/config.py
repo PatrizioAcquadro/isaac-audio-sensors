@@ -90,8 +90,7 @@ def validate_audio_config(raw: dict[str, Any]) -> AudioSensorConfig:
             )
         if "sample_rate_hz" in audio:
             raise ConfigValidationError(
-                "audio.sample_rate_hz was removed; configure "
-                "arrays.*.sample_rate_hz."
+                "audio.sample_rate_hz was removed; configure arrays.*.sample_rate_hz."
             )
         if "tdoa_ambiguity_policy" in audio:
             raise ConfigValidationError(

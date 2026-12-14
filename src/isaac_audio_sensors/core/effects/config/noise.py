@@ -389,9 +389,7 @@ def _parse_noise_spectrum(
     return tuple(points)
 
 
-def _parse_number_mapping(
-    raw: Mapping[Any, Any], table: str
-) -> Mapping[str, float]:
+def _parse_number_mapping(raw: Mapping[Any, Any], table: str) -> Mapping[str, float]:
     return _parse_mic_mapping(raw, table=table, value_parser=number)
 
 

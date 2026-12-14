@@ -165,9 +165,7 @@ def _frequency_response_from_dict(payload: dict[str, Any]) -> FrequencyResponse:
                 frequency_hz=float(item["frequency_hz"]),
                 magnitude_db=float(item["magnitude_db"]),
                 phase_deg=(
-                    None
-                    if item.get("phase_deg") is None
-                    else float(item["phase_deg"])
+                    None if item.get("phase_deg") is None else float(item["phase_deg"])
                 ),
             )
             for item in payload.get("points", ())
@@ -198,9 +196,7 @@ def _channel_from_dict(payload: dict[str, Any]) -> ChannelCalibration:
         gain_db=_scalar_from_dict(payload["gain_db"]),
         delay_s=_scalar_from_dict(payload["delay_s"]),
         polarity=_scalar_from_dict(payload["polarity"]),
-        frequency_response=_frequency_response_from_dict(
-            payload["frequency_response"]
-        ),
+        frequency_response=_frequency_response_from_dict(payload["frequency_response"]),
         self_noise_db_spl=_scalar_from_dict(payload["self_noise_db_spl"]),
         usable_frequency_range=_range_from_dict(payload["usable_frequency_range"]),
     )

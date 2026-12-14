@@ -283,17 +283,13 @@ def _load_public_waveform(
     sample_rate_hz: int,
 ) -> tuple[np.ndarray, str]:
     if path.is_absolute() or ".." in path.parts:
-        raise ValueError(
-            "audio_asset_path must be a relative public "
-            "package path."
-        )
+        raise ValueError("audio_asset_path must be a relative public package path.")
     resolved = path.resolve()
     try:
         resolved.relative_to(Path.cwd().resolve())
     except ValueError as exc:
         raise ValueError(
-            "audio_asset_path must stay under the current "
-            "package checkout."
+            "audio_asset_path must stay under the current package checkout."
         ) from exc
     if not path.exists():
         raise ValueError(f"Audio asset {str(path)!r} does not exist.")

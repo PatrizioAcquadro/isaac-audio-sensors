@@ -129,9 +129,7 @@ def _observation_from_dict(payload: dict[str, Any]) -> AudioObservation:
         doa_payload = dict(doa_payload)
         _require_exact_fields(doa_payload, DOA_FIELDS, "DoaEstimate")
         doa = DoaEstimate(
-            estimated_bearing_deg=_optional_float(
-                doa_payload["estimated_bearing_deg"]
-            ),
+            estimated_bearing_deg=_optional_float(doa_payload["estimated_bearing_deg"]),
             candidate_bearing_deg=tuple(
                 float(value) for value in doa_payload["candidate_bearing_deg"]
             ),
@@ -143,8 +141,7 @@ def _observation_from_dict(payload: dict[str, Any]) -> AudioObservation:
                 doa_payload["estimated_elevation_deg"]
             ),
             candidate_elevation_deg=tuple(
-                float(value)
-                for value in doa_payload["candidate_elevation_deg"]
+                float(value) for value in doa_payload["candidate_elevation_deg"]
             ),
         )
     return AudioObservation(

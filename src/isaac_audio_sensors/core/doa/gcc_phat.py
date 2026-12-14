@@ -119,9 +119,7 @@ def _pairwise_gcc_phat(
         delays[f"{left}->{left}"] = 0.0
         peaks[f"{left}->{left}"] = 1.0
         for right in mic_ids[index + 1 :]:
-            n_fft = _next_power_of_two(
-                demeaned[left].size + demeaned[right].size - 1
-            )
+            n_fft = _next_power_of_two(demeaned[left].size + demeaned[right].size - 1)
             result = _gcc_phat_from_spectra(
                 _cached_rfft(left, n_fft),
                 _cached_rfft(right, n_fft),

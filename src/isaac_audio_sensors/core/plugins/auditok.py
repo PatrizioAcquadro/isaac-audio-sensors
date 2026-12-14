@@ -62,8 +62,7 @@ class AuditokActivityDetector:
         analysis_window_samples = int(self.analysis_window_s * rate)
         if analysis_window_samples < 1:
             raise ValueError(
-                "analysis_window_s must cover at least one sample at "
-                "sample_rate_hz."
+                "analysis_window_s must cover at least one sample at sample_rate_hz."
             )
         self._validate_layout(rate, channel_count)
 
@@ -252,9 +251,10 @@ def _history_start(
     max_silence_s: float,
     sample_rate_hz: int,
 ) -> int:
-    context_samples = math.ceil(
-        (min_activity_s + max_silence_s) * sample_rate_hz
-    ) + analysis_window_samples
+    context_samples = (
+        math.ceil((min_activity_s + max_silence_s) * sample_rate_hz)
+        + analysis_window_samples
+    )
     desired_start = max(0, stream_end - context_samples)
     return (desired_start // analysis_window_samples) * analysis_window_samples
 

@@ -575,14 +575,18 @@ def test_confidence_missing_and_zero_survive_recording_replay_and_learning(tmp_p
     from isaac_audio_sensors.recording import replay_session
 
     def observations(frame, index):
-        return replace(frame, observations=tuple(
-            AudioObservation(
-                observation_id=f"event-{i}",
-                origin=ObservationOrigin.SIGNAL_DERIVED,
-                detector_id="observed",
-                doa=DoaEstimate(estimated_bearing_deg=20, bearing_confidence=c),
-            ) for i, c in enumerate((None, 0.0, 0.7))
-        ))
+        return replace(
+            frame,
+            observations=tuple(
+                AudioObservation(
+                    observation_id=f"event-{i}",
+                    origin=ObservationOrigin.SIGNAL_DERIVED,
+                    detector_id="observed",
+                    doa=DoaEstimate(estimated_bearing_deg=20, bearing_confidence=c),
+                )
+                for i, c in enumerate((None, 0.0, 0.7))
+            ),
+        )
 
     root = write_session(tmp_path / "confidence", change_frame=observations)
     for event in replay_session(root):

@@ -107,9 +107,7 @@ def test_scene_rejects_duplicate_occlusion_records_and_resolves_valid_pair():
 
 def test_analytic_backend_applies_per_mic_attenuation_independently():
     array = quad_array()
-    baseline = AnalyticAcoustics().propagate(
-        _scene(), array.array_id, time_window()
-    )
+    baseline = AnalyticAcoustics().propagate(_scene(), array.array_id, time_window())
     attenuated = AnalyticAcoustics().propagate(
         _scene(occlusion=(_record(),)), array.array_id, time_window()
     )
@@ -130,12 +128,9 @@ def test_analytic_backend_applies_per_mic_attenuation_independently():
 def test_analytic_backend_attenuates_rms_without_oracle_observations():
     array = quad_array()
     backend = AnalyticAcoustics()
-    baseline, _ = run_frame_pipeline(
-        backend, _scene(), array.array_id, time_window()
-    )
+    baseline, _ = run_frame_pipeline(backend, _scene(), array.array_id, time_window())
     attenuated, _ = run_frame_pipeline(
-        backend,
-        _scene(occlusion=(_record(),)), array.array_id, time_window()
+        backend, _scene(occlusion=(_record(),)), array.array_id, time_window()
     )
 
     assert attenuated.aggregate_per_mic_rms["front"] == pytest.approx(

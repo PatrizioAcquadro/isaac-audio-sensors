@@ -50,9 +50,7 @@ def read_wav(path: str | Path) -> WaveData:
         import soundfile  # type: ignore
     except ImportError:
         return _read_wav_stdlib(wav_path)
-    data, sample_rate = soundfile.read(
-        str(wav_path), always_2d=True, dtype="float32"
-    )
+    data, sample_rate = soundfile.read(str(wav_path), always_2d=True, dtype="float32")
     return WaveData(
         samples=np.ascontiguousarray(data.T),
         sample_rate_hz=int(sample_rate),

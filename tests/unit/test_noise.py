@@ -684,7 +684,8 @@ def test_room_noise_is_dispatched_once_on_equal_summed_mixtures(monkeypatch):
     from isaac_audio_sensors.core.backends._analytic import rendering
 
     monkeypatch.setattr(
-        rendering, "_simulate_premix",
+        rendering,
+        "_simulate_premix",
         lambda room, **kwargs: _controlled_premix(
             room, source_count=len(room.sources), mic_count=room.mic_array.R.shape[1]
         ),

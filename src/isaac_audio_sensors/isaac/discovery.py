@@ -156,9 +156,10 @@ class _IsaacAudioDiscoveryFields:
             or self.default_source_duration_s <= 0.0
         ):
             raise ValueError("default_source_duration_s must be positive.")
-        if set(self.metadata_precedence) != {"ias", "usd", "defaults"} or len(
-            self.metadata_precedence
-        ) != 3:
+        if (
+            set(self.metadata_precedence) != {"ias", "usd", "defaults"}
+            or len(self.metadata_precedence) != 3
+        ):
             raise ValueError(
                 "metadata_precedence must contain ias, usd, and defaults exactly once."
             )
@@ -603,9 +604,7 @@ def _source_spec_from_prim(
     start_value, start_provenance = _metadata_value(
         cfg,
         ias=lambda: _float_candidate(attrs, "ias:start_time_s"),
-        usd=lambda: _time_code_candidate(
-            attrs, "startTime", stage=resolver.stage
-        ),
+        usd=lambda: _time_code_candidate(attrs, "startTime", stage=resolver.stage),
         defaults=(float(cfg.default_source_start_time_s), "default"),
     )
     start_time_s = float(start_value)

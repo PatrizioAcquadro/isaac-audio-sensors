@@ -260,9 +260,7 @@ class AudioSensorFrame:
                 )
             channel_validity[microphone_id] = valid
         if not channel_validity:
-            raise ValueError(
-                "AudioSensorFrame.channel_validity must not be empty."
-            )
+            raise ValueError("AudioSensorFrame.channel_validity must not be empty.")
         object.__setattr__(self, "channel_validity", channel_validity)
         if self.max_observations is not None and (
             type(self.max_observations) is not int or self.max_observations < 0

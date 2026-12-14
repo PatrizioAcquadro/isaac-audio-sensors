@@ -77,8 +77,7 @@ def read_dependency_lock(path: Path = DEPENDENCY_LOCK) -> tuple[LockedDependency
         raise ValueError(f"{path}: duplicate locked distributions")
     if set(names) != EXPECTED_DISTRIBUTIONS:
         raise ValueError(
-            f"{path}: locked distributions must equal "
-            f"{sorted(EXPECTED_DISTRIBUTIONS)}"
+            f"{path}: locked distributions must equal {sorted(EXPECTED_DISTRIBUTIONS)}"
         )
     return tuple(entries)
 
@@ -138,8 +137,7 @@ def validate_wheelhouse(
         actual = sha256_file(wheel)
         if actual != dependency.sha256:
             raise ValueError(
-                f"wheel hash mismatch for {wheel.name}: "
-                f"{actual} != {dependency.sha256}"
+                f"wheel hash mismatch for {wheel.name}: {actual} != {dependency.sha256}"
             )
         resolved.append((dependency, wheel))
     selected = {wheel for _, wheel in resolved}
@@ -151,8 +149,10 @@ def validate_wheelhouse(
 
 def _installed_wheel_path(name: str) -> PurePosixPath | None:
     path = PurePosixPath(name)
-    if path.is_absolute() or "\\" in name or any(
-        part in {"", ".", ".."} for part in path.parts
+    if (
+        path.is_absolute()
+        or "\\" in name
+        or any(part in {"", ".", ".."} for part in path.parts)
     ):
         raise ValueError(f"unsafe wheel member: {name}")
     if len(path.parts) >= 2 and path.parts[0].endswith(".data"):
@@ -210,9 +210,7 @@ def stage_locked_dependencies(*, wheelhouse: Path, destination: Path) -> None:
         _extract_wheel(wheel, destination, installed_paths=installed)
 
 
-def build_kit_extension(
-    *, repo_root: Path, output_dir: Path, wheelhouse: Path
-) -> Path:
+def build_kit_extension(*, repo_root: Path, output_dir: Path, wheelhouse: Path) -> Path:
     """Build one self-contained Kit archive and return its path."""
 
     repo_root = repo_root.resolve()

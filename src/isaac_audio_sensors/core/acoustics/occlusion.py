@@ -21,8 +21,7 @@ def occlusion_per_mic_extra_gain_db(
             "SourceOcclusion microphone ids do not match the selected array."
         )
     return {
-        mic_id: -float(occlusion.per_mic_attenuation_db[mic_id])
-        for mic_id in mic_ids
+        mic_id: -float(occlusion.per_mic_attenuation_db[mic_id]) for mic_id in mic_ids
     }
 
 
@@ -42,6 +41,8 @@ def occlusion_band_attenuation_db(
         occlusion.band_centers_hz,
         occlusion.per_mic_band_attenuation_db[mic_id],
     )
+
+
 __all__ = [
     "occlusion_band_attenuation_db",
     "occlusion_per_mic_extra_gain_db",
