@@ -46,8 +46,11 @@ Six of seven eight-second runs met both criteria. The first wheel run missed
 its delivery target after a long simulation step. The reverse-order repeat
 passed. Both SDKs returned 34/36 complete active sets on the same speech
 input at 15 Hz RGB-D. The source also passed a synthetic 30 Hz probe.
-Sustained performance and a version effect remain unresolved. The next
-scientific priority is to isolate the physical activity mismatch.
+Sustained performance and a version effect remain unresolved. The [Phase 1 development study](experiments/sdk-paper-acoustics.md)
+reproduced the −3 dB activity gap and isolated a level and ambient interaction.
+The −6 dB result and transfer across placements remain unresolved. Next,
+measure placement repeatability and a second distance. Independent installation
+of the qualified Steam library is still open.
 
 ## Distribution
 

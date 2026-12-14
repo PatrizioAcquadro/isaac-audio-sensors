@@ -105,3 +105,11 @@ Linked the offline checker, playback recipe and lab handoff. Kept capture and ha
 ## 2026-12-14 — update: Add paired scalar replay
 
 Documented per-block masks, timing, the independent synthetic example and direct-path extraction.
+
+## 2026-12-14 — experiment: Measure the development acoustic mismatch
+
+Recorded the paired interventions, disjoint angle checks, speech and geometric controls, native rebuild failure and lab handoff. Updated current status without changing operating thresholds or opening evaluation.
+
+## 2026-12-14 — lint: Verify Phase 1 evidence and navigation
+
+Checked all 50 wiki pages, index coverage, headings, local links, version sync, primary counts, archived commands, kit contents and whitespace. Raw material and evaluation inputs are unchanged.

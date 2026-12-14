@@ -256,7 +256,9 @@ has measured ambient energy while nominal simulation has digital silence.
 First compare the unchanged simulation with an ambient-only addition at
 measured levels, including the silent controls. Keep gain and geometry fixed.
 Gain, source directivity, placement and reflections remain possible contributors.
-No correction was fitted and no new hardware was used.
+No correction was fitted and no new hardware was used in Phase 0.
+The [[experiments/sdk-paper-acoustics|subsequent acoustic study]] reports
+the ambient and gain controls and the level-matched speech comparison.
 
 ## Initial comparison with related systems
 
