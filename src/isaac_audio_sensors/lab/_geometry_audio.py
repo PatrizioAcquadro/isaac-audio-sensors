@@ -129,9 +129,11 @@ class GeometryEntityAudio:
                             ),
                         )
                     if block.discontinuity:
+                        # A gap already cleared history and advanced the cursor.
+                        # The producer flags its first returning block as well.
+                        if starts[i] == 0 or self.perception.samples[i] > 0:
+                            self.discontinuity_count[i] += 1
                         self.perception.reset(self.ids[i : i + 1])
-                        self.perception.discontinuity[i] = True
-                        self.discontinuity_count[i] += 1
                     values[i, :, : ends[i] - starts[i]] = block.samples
             with torch.profiler.record_function("audio.transfer_and_ingest"):
                 self.perception.ingest(

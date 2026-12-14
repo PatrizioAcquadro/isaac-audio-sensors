@@ -121,6 +121,21 @@ def test_geometry_entity_noise_matches_core_and_partial_reset(tmp_path, monkeypa
             backend.perception.history[1], neighbor, atol=0, rtol=0
         )
         assert backend.cursor.tolist() == [1600, 1600]
+
+        # One missing pose interval. Its restart block also carries a notice.
+        times = torch.tensor([3201, 3200], dtype=torch.float64, device="cuda:0") / 16000
+        backend.acquire(times)
+        assert backend.perception.discontinuity.tolist() == [True, False]
+        assert backend.discontinuity_count.tolist() == [2, 0]
+        assert backend.perception.samples.tolist() == [0, 3200]
+        backend.acquire(times)  # no new samples
+        backend.acquire(times + 1 / 60)
+        assert backend.perception.discontinuity.tolist() == [True, False]
+        assert backend.discontinuity_count.tolist() == [2, 0]
+        assert backend.perception.samples.tolist() == [266, 3466]
+        backend.acquire(times + 2 / 60)
+        assert not backend.perception.discontinuity.any()
+        assert backend.discontinuity_count.tolist() == [2, 0]
     finally:
         expected.close()
         backend.close()
