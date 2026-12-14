@@ -85,3 +85,7 @@ The [[experiments/geometry-acoustics-admission#Two-source screen check (2026-12-
 ## 2026-12-14 — lint: Check the evidence and build instructions
 
 Verified the screen report, native build inputs, wiki navigation, release tests and version references.
+
+## 2026-12-14 — update: Add a portable indoor replay workflow
+
+Linked the generated probe and matched-run recipe from [[topics/validation-and-release|validation]]. The benchmark checks camera output during measurement, isolates SDK imports and compares saved observations with scalar replay.

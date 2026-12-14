@@ -41,6 +41,22 @@ fails because Kit cannot initialize its shader cache.
 
 For a custom `--out` with generated audio, put the report **inside the working directory** or one of its subdirectories. The smoke writes its signal files beside the report and records their paths relative to the working directory. The Kit application output root is a separate setting, `ISAAC_AUDIO_SENSORS_OUTPUT_ROOT`. For packaged validation use the extracted extension as the import source.
 
+## Indoor benchmark
+
+The [moving array example](../../../examples/isaac_lab/indoor_benchmark.md)
+generates a deterministic test signal and measures loaded delivery and direction
+quality together. The live runner checks the selected SDK import, usable RGB-D
+frames and the process in GPU samples. Its report separates startup, paced
+capture, file export and reset. Check the report even when Kit exits normally.
+
+After the native reference pass, use `indoor_runtime_quality.py --replay` with
+the saved directory and the SDK's `room` extra. Replay verifies the recorded
+clocks, mixture, planar masks and deterministic reset prefix before comparing
+scalar directions to saved CUDA results. These checks apply to this benchmark's
+planar array and deterministic inputs. They do not define a general recording
+format. See [[topics/public-contracts-and-recording|Recording contracts]] for
+the SDK session API.
+
 ## Version Authority
 
 `pyproject.toml` is authoritative for the package version.

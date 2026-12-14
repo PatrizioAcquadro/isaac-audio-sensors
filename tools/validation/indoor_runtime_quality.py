@@ -1,6 +1,7 @@
 """Score actual loaded single-voice PCM and outputs, including misses and extras.
 
 Run after audio_runtime_performance.py with Isaac's Python (USD/native producer).
+Use --replay with ordinary Python to rescore a saved run without Isaac or USD.
 Scalar replay is a CPU reference; the CUDA lane is the saved live observation.
 Reference rendering/scoring is outside the measured loop and never enters inference.
 """
@@ -16,6 +17,7 @@ from types import SimpleNamespace
 
 import numpy as np
 
+from examples.isaac_lab.indoor_single_voice import NOMINAL_SQUARE
 from tools.validation import lab_perception as evaluation
 from tools.validation.audio_runtime_performance import (
     acoustic_rooms,
@@ -24,9 +26,7 @@ from tools.validation.audio_runtime_performance import (
     window_work,
 )
 
-POSITIONS = np.array(
-    [(-0.033, -0.033, 0), (-0.033, 0.033, 0), (0.033, 0.033, 0), (0.033, -0.033, 0)]
-)
+POSITIONS = np.array([mic.relative_position_m for mic in NOMINAL_SQUARE])
 
 
 def received_reference(directory, report):
@@ -43,7 +43,6 @@ def received_reference(directory, report):
         AudioSourceSpec,
         AudioTimeWindow,
         MicrophoneArraySpec,
-        MicrophoneSpec,
     )
     from isaac_audio_sensors.isaac.acoustic_scene import GeometryAcoustics
 
@@ -67,10 +66,7 @@ def received_reference(directory, report):
         sample_rate_hz=16000,
         position_world=tuple(args.array_position),
         orientation_world_quat=(0, 0, 0, 1),
-        microphones=tuple(
-            MicrophoneSpec(mic_id=str(i), relative_position_m=tuple(p))
-            for i, p in enumerate(POSITIONS)
-        ),
+        microphones=NOMINAL_SQUARE,
     )
     source = AudioSourceSpec(
         source_id="speaker",
@@ -188,13 +184,109 @@ def score_live(data, report, outputs):
     return rows
 
 
+def check_capture(measurement, samples, outputs, seconds):
+    """Check the single-array planar profile against the recorded acquisition."""
+    count = round(seconds * 10)
+    rows = measurement["rows"]
+    if (
+        measurement["updates"] != count
+        or len(rows) != count * 6
+        or samples.shape != (4, count * evaluation.HOP)
+        or measurement["audio_clock_samples"] != [samples.shape[1]]
+        or not np.isfinite(samples).all()
+    ):
+        raise ValueError("PCM length or acquisition clock mismatch")
+    mask = outputs["bearing_deg_mask"]
+    if (
+        mask.dtype != bool
+        or mask.shape != (count, 1, 32)
+        or not np.array_equal(mask, outputs["observation_mask"])
+        or not np.array_equal(mask, outputs["doa_mask"])
+        or any(
+            v.any()
+            for k, v in outputs.items()
+            if k.endswith("_mask")
+            and k not in ("observation_mask", "doa_mask", "bearing_deg_mask")
+        )
+        or any(
+            v.shape[:2] != (count, 1) or not np.isfinite(v).all()
+            for v in outputs.values()
+        )
+    ):
+        raise ValueError("Invalid planar observations or masks")
+    for i, row in enumerate(rows):
+        due = (i + 1) % 6 == 0
+        if (
+            row["tick"] != i
+            or row["audio_s"] != (i + 1) / 60
+            or ("sdk_ready_ms" in row) != due
+        ):
+            raise ValueError("Acquisition or observation timestamp mismatch")
+        if due:
+            step = i // 6
+            end = (step + 1) * evaluation.HOP
+            bearings = outputs["bearing_deg"][step, 0, mask[step, 0]]
+            if (
+                row.get("processed_samples", end) != end
+                or row["unprocessed_samples"]
+                or row["events"] != len(bearings)
+                or bearings.tolist() != row["bearings"]
+            ):
+                raise ValueError(
+                    "Observation and live sample clock or bearings disagree"
+                )
+
+
+def load_capture(directory, report, data):
+    """Check replay inputs and compare the reset prefix before inference."""
+    if (
+        data["sample_rate_hz"] != evaluation.FS
+        or not np.array_equal(data["positions"], POSITIONS)
+        or not data["azimuth_only"]
+    ):
+        raise ValueError("Reference does not match the indoor array")
+    with np.load(directory / "received-pcm.npz") as pcm:
+        if not np.array_equal(data["samples"], pcm["samples"]):
+            raise ValueError("Reference and live PCM differ")
+    with np.load(directory / "observations.npz") as archive:
+        outputs = dict(archive)
+    check_capture(
+        report["measurement"], data["samples"], outputs, report["args"]["seconds"]
+    )
+    with (
+        np.load(directory / "reset-pcm.npz") as pcm,
+        np.load(directory / "reset-observations.npz") as reset,
+    ):
+        samples = pcm["samples"]
+        fields = dict(reset)
+    check_capture(
+        report["after_reset"], samples, fields, report["args"]["reset_seconds"]
+    )
+    n = min(samples.shape[1], data["samples"].shape[1])
+    if (
+        not np.array_equal(samples[:, :n], data["samples"][:, :n])
+        or fields.keys() != outputs.keys()
+        or any(
+            not np.array_equal(
+                fields[k][: n // evaluation.HOP], v[: n // evaluation.HOP]
+            )
+            for k, v in outputs.items()
+        )
+    ):
+        raise ValueError("Reset PCM or observations differ from the original prefix")
+    return outputs
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--run", type=Path, required=True)
+    parser.add_argument(
+        "--replay", action="store_true", help="Use saved reference, read only"
+    )
     args = parser.parse_args()
     directory = args.run
     destination = directory / "quality.json"
-    if destination.exists():
+    if not args.replay and destination.exists():
         raise FileExistsError(destination)
     report = json.loads((directory / "report.json").read_text())
     if (
@@ -205,14 +297,19 @@ def main():
         raise ValueError(
             "A completed single-environment native Geometry run is required"
         )
-    data = received_reference(directory, report)
+    data = (
+        evaluation.load_input(directory / "received-reference.npz")
+        if args.replay
+        else received_reference(directory, report)
+    )
+    outputs = load_capture(directory, report, data)
     scalar = evaluation.run_stream(
         data,
         localization_context_s=report["args"]["context_s"],
         localization_dereverberation=report["args"]["wpe"],
         localization_spatial_coherence=report["args"]["spatial_coherence"],
     )
-    live = score_live(data, report, np.load(directory / "observations.npz"))
+    live = score_live(data, report, outputs)
     comparisons = [
         evaluation.score(a["directions"], b["directions"])
         for a, b in zip(live, scalar, strict=True)
@@ -267,13 +364,31 @@ def main():
         and report["measurement"]["interactive_timing_pass"]
         and report["measurement"]["gpu_load"]["clean"]
     )
-    destination.write_text(json.dumps(result, indent=2) + "\n")
-    print(
-        json.dumps(
-            {k: v for k, v in result.items() if k not in ("rows", "live", "scalar")},
-            indent=2,
-        )
+    if not args.replay:
+        destination.write_text(json.dumps(result, indent=2) + "\n")
+    measurement = report["measurement"]
+    summary = {k: v for k, v in result.items() if k not in ("rows", "live", "scalar")}
+    summary.update(
+        run=directory.name,
+        backend=report["workload"]["backend"],
+        active_complete_sets=sum(
+            r["exact"] is True and r["received_count"] > 0 for r in live[7:]
+        ),
+        camera_hz=report["args"]["camera_hz"]
+        if report["args"]["workload"] == "render"
+        else None,
+        live_after_750ms=gate,
+        all_windows=result["live"]["including_warmup"],
+        onset=result["live"]["direction_onset_responses"],
+        updates_per_wall_s=measurement["updates_per_wall_s"],
+        lost_windows=measurement["missed_audio_updates"],
+        gpu_clean=measurement["gpu_load"]["clean"],
+        processing_ms=measurement["steady"]["sdk_ready_ms"],
+        scheduled_delay_ms=measurement["steady"]["deadline_to_sdk_ms"]
+        if report["args"]["paced"]
+        else None,
     )
+    print(json.dumps(summary, indent=2))
 
 
 if __name__ == "__main__":

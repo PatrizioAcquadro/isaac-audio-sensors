@@ -226,7 +226,11 @@ class GpuMonitor:
                 ),
                 default=None,
             ),
-            clean=bool(selected)
+            clean=any(
+                p["pid"] == os.getpid()
+                for s in selected
+                for p in s.get("processes", [])
+            )
             and not external
             and not any("error" in s for s in selected),
         )
@@ -482,6 +486,7 @@ def run(sensor, sim, camera, args, monitor, *, reset=False):
     chunks = []
     source_chunks = []
     observation_frames = []
+    render_stats = []
     ingest = backend.perception.ingest
 
     def capture(ids, values, counts):
@@ -516,7 +521,13 @@ def run(sensor, sim, camera, args, monitor, *, reset=False):
         sim.step(render=camera_due)
         if camera_due:
             camera.update(1 / args.camera_hz)
-            _ = camera.data.output["rgb"]
+            outputs = camera.data.output
+            rgb = outputs["rgb"].torch[..., :3].float()
+            stats = [rgb.mean(), rgb.var()]
+            if args.camera_depth:
+                depth = outputs["distance_to_image_plane"].torch
+                stats.append((torch.isfinite(depth) & (depth > 0)).float().mean())
+            render_stats.append(torch.stack(stats))
         # A moving source and rotating receiver expose stale direction information.
         audio_s = (tick + 1) / 60
         move(audio_s)
@@ -560,6 +571,7 @@ def run(sensor, sim, camera, args, monitor, *, reset=False):
             errors = [abs((b - truth + 180) % 360 - 180) for b in bearings]
             sample = int(backend.perception.last_processed[0])
             row.update(
+                processed_samples=sample,
                 ready_wall=ready,
                 sdk_ready_ms=(ready - window_end) * 1000,
                 pcm_to_sdk_gpu_ms=acquired_event.elapsed_time(ready_event),
@@ -604,7 +616,9 @@ def run(sensor, sim, camera, args, monitor, *, reset=False):
             for name in observation_frames[0]
         },
     )
+    export_s = time.perf_counter() - end
     result = summarize(rows, args.envs, end - origin, paced=args.paced)
+    result["export_s"] = export_s
     if camera is not None:
         frames = [
             c - s
@@ -612,11 +626,23 @@ def run(sensor, sim, camera, args, monitor, *, reset=False):
                 camera.frame.torch.cpu().tolist(), camera_start, strict=True
             )
         ]
-        expected_frames = round(seconds * args.camera_hz)
+        expected_frames = len(rows) // (60 // args.camera_hz)
         result["camera_frames"] = frames
         result["expected_camera_frames"] = expected_frames
-        if any(c < expected_frames for c in frames):
-            raise RuntimeError("Camera produced fewer frames than the declared load")
+        if frames != [expected_frames] or len(render_stats) != expected_frames:
+            raise RuntimeError("Camera frame count differs from the declared load")
+        minima = torch.stack(render_stats).amin(dim=0).tolist()
+        result["camera_minima"] = dict(
+            zip(
+                ["rgb_mean", "rgb_variance", "valid_depth_fraction"],
+                minima,
+                strict=False,
+            )
+        )
+        if not all(map(math.isfinite, minima)) or minima[0] < 30 or minima[1] < 15:
+            raise RuntimeError(f"Black or flat measured RGB frame: {minima}")
+        if args.camera_depth and minima[2] < 0.1:
+            raise RuntimeError(f"Invalid measured depth frame: {minima}")
     expected_samples = round(len(rows) / 60 * 16000)
     clock_samples = backend.cursor.cpu().tolist()
     result["audio_clock_samples"] = clock_samples
@@ -769,6 +795,11 @@ def diagnostics(sensor, sim, camera, args):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--sdk-root",
+        type=Path,
+        help="Expected SDK import directory (default: checkout src)",
+    )
     parser.add_argument("--asset", type=Path, required=True)
     parser.add_argument(
         "--out", type=Path, required=True, help="New directory; never overwritten"
@@ -896,10 +927,11 @@ def main():
                 raise RuntimeError("Actual CUDA GPU required; no CPU fallback")
             root = Path(__file__).resolve().parents[2]
             module = Path(isaac_audio_sensors.__file__).resolve()
-            if not module.is_relative_to(root / "src"):
+            if module.parent.parent != (args.sdk_root or root / "src").resolve():
                 raise RuntimeError(f"Wrong SDK import: {module}")
             evidence.update(
                 sdk_import=str(module),
+                sdk_version=isaac_audio_sensors.__version__,
                 branch=subprocess.check_output(
                     ["git", "branch", "--show-current"], text=True
                 ).strip(),
@@ -1116,6 +1148,7 @@ def main():
                 ):
                     raise RuntimeError("Rendering load produced black/flat frames")
             torch.cuda.reset_peak_memory_stats()
+            evidence["startup_to_measurement_s"] = time.perf_counter() - started
             evidence["measurement"] = run(sensor, sim, camera, args, monitor)
             write(output, evidence)
             start = time.perf_counter()
@@ -1175,7 +1208,8 @@ def main():
                     sim.stop()
                     sim.clear_instance()
             if app is not None:
-                app.close()
+                # Fast shutdown may terminate Python before it can re-raise.
+                app.close(exit_code=int(evidence["status"] == "failed"))
     return 0
 
 

@@ -12,7 +12,7 @@
 | Review demonstrations and remaining work | [ONR videos](topics/onr-video-production.md) · [Physical comparison](experiments/physical-signal-comparison.md) · [Open issues](status.md#open-issues) |
 | Assess the indoor listening result | [Quality and timing together](experiments/consumer-audio-runtime-performance.md) · [Failure cases](experiments/consumer-audio-indoor-quality.md) |
 | Upgrade an integration | [Migration guide](decisions/product-boundary-and-compatibility.md#consumer-readiness-migration) · [Release status](status.md#distribution) |
-| Prepare the SDK systems paper | [Publication roadmap](decisions/publication-roadmap.md) · [Current evidence](status.md) |
+| Prepare the SDK systems paper | [Publication roadmap](decisions/publication-roadmap.md) · [Run the indoor benchmark](../../examples/isaac_lab/indoor_benchmark.md) · [Current evidence](status.md) |
 
 ## Topics
 

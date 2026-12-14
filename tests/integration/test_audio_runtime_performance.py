@@ -101,6 +101,8 @@ def test_missing_onset_cannot_match_a_later_speech_segment():
 def test_external_activity_and_missing_monitoring_prevent_qualification(kind, sm):
     monitor = GpuMonitor()
     assert not monitor.assessment(0, 2)["clean"]
+    monitor.samples = [dict(wall=1, processes=[])]
+    assert not monitor.assessment(0, 2)["clean"]
     own = dict(pid=os.getpid(), kind="C+G", sm=80, framebuffer_mb=1000)
     monitor.samples = [dict(wall=1, processes=[own])]
     assert monitor.assessment(0, 2)["clean"]

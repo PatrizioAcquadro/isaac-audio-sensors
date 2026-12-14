@@ -1,0 +1,140 @@
+# Moving indoor array benchmark
+
+Use this development probe to measure direction accuracy and delivery on the
+same audio. It uses two noise bursts, silence and a level change. Speech needs
+a separate run with a licensed mono WAV and a new output directory. Keep future
+evaluation clips and placements separate.
+
+## Start with a saved run
+
+Run commands from the source checkout on Linux. A completed run directory
+contains `report.json`, `received-reference.npz`, `received-pcm.npz`,
+`observations.npz`, `reset-pcm.npz` and `reset-observations.npz`. Keep them
+together. No simulator, GPU, native libraries or original absolute paths are
+needed for this step. Use the benchmark tools from this checkout for both SDKs.
+
+```bash
+export B=build/indoor-dev
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
+python3.12 -m venv "$B/offline"
+py="$B/offline/bin/python"
+"$py" -m pip install 'isaac-audio-sensors[room]==3.0.0' \
+  numpy==2.4.6 scipy==1.17.0 auditok==0.5.2 pyroomacoustics==0.10.1
+# Set run to an existing directory, or acquire one below.
+run="$B/v3-15"
+PYTHONPATH="$PWD" "$py" tools/validation/indoor_runtime_quality.py \
+  --run "$run" --replay > "$run.replay.json"
+```
+
+For checkout replay, use `PYTHONPATH="$PWD/src:$PWD"`. The wheel and development
+tree both say 3.0.0. Identify them by the actual import location, wheel hash and
+source revision. The replay checks PCM against the scoring archive, array order,
+60 Hz ticks, 10 Hz readouts, planar masks, returned bearings and the reset
+prefix. It repeats scalar inference on the mixture, compares it to saved CUDA
+observations and recalculates quality. Timing comes from the live report.
+A discrepancy above 0.1° or a count/activity difference is listed separately
+from the 20° accuracy test.
+
+## Acquire a new run
+
+Use a fresh relative directory below the checkout. The pilot used Isaac Sim
+6.2.0, Isaac Lab with its Python 3.12 launcher, CUDA and one available RTX GPU.
+Use a writable Kit cache. Honor the host scheduler and GPU locks. Set
+`ISAAC_SHARED_KIT_ROOT` if the launcher does not provide it. Use your Lab
+launcher in place of `isaaclab -p` and set `LAB_PY` to its Python interpreter.
+The latter needs USD Python bindings for the reference pass.
+
+1. Obtain the [qualified Steam Audio build](../../knowledge/wiki/topics/geometry-acoustics.md#native-build-and-reproduction)
+   and set `STEAM` to the absolute path of its `libphonon.so`. The tested SHA-256 is
+   `eaf2a6420d8c8e7822795a79dab455df70512e367a70d2d0d53ffc32dd0fd445`.
+   The SDK enforces binary qualification. An arbitrary build of the same tag
+   can fail. The library is outside the Python package.
+2. Install a C++ compiler, Eigen and nanoflann headers. Set `NANOFLANN` to
+   the directory containing `nanoflann.hpp`. Build the bridge once for both
+   lanes. Use the clean environment above to supply the PRA sources.
+3. Provide the optional audio packages to Lab without replacing Lab's NumPy,
+   SciPy, Torch or USD. The following uses isolated import directories for Lab
+   with NumPy, SciPy, Click and typing_extensions already available.
+
+```bash
+"$py" -m pip install --no-deps --target "$B/deps" auditok==0.5.2 \
+  pyroomacoustics==0.10.1 soundfile==0.14.0 cffi==2.1.1 pycparser==3.0 nara-wpe==0.0.11
+"$py" -m pip install --no-deps --target "$B/v3" isaac-audio-sensors==3.0.0
+"$py" tools/native/build_specular.py \
+  --source "$B/deps/pyroomacoustics/libroom_src" --eigen /usr/include/eigen3 \
+  --nanoflann "${NANOFLANN:?}" --output "$B/libias_specular.so"
+"$py" examples/isaac_lab/indoor_probe.py "$B/probe.wav"
+# Pin only the SDK under test. Keep the same benchmark and native builds.
+git archive 60a1d03 src/isaac_audio_sensors | tar -xC "$B"
+```
+
+The [example room](indoor_single_voice_room.usda) supplies 12 acoustic triangles.
+Its six visual boxes are acoustically disabled. A separate live scene has
+64 moving rigid cubes, ground, lights and a shared 640 × 480 RGB-D camera.
+The array matches [the nominal binding](indoor_single_voice.py). Here the
+robot root is a scripted pose tensor. No robot asset or head articulation is
+needed. The array center stays at (0, 0, 1.2) m and yaw is 90 sin(t) degrees.
+At a radius of 2.25 m the source sweeps ±35° with peak speed 1 m/s.
+
+```bash
+run_indoor() (
+  set -eu
+  sdk="$PWD/$B/$1"
+  run="$B/$2"
+  export PYTHONPATH="$sdk:$PWD/$B/deps:$PWD"
+  export CUDA_VISIBLE_DEVICES=0
+  isaaclab -p tools/validation/audio_runtime_performance.py \
+    --sdk-root "$sdk" --asset "$B/probe.wav" --out "$run" \
+    --seconds 8 --reset-seconds 3 --paced --camera-hz "$3" --camera-depth \
+    --camera-eye 0 -2.2 1.8 --camera-target .3 .6 1.3 --camera-aperture-mm 32 \
+    --distance-m 2.25 --head-speed-deg-s 90 --source-speed-m-s 1 \
+    --context-s .2 --spatial-coherence .98 --noise-dbfs -65 \
+    --geometry-library "${STEAM:?}" --specular-library "$PWD/$B/libias_specular.so" \
+    --acoustic-stage examples/isaac_lab/indoor_single_voice_room.usda \
+    --diagnostic-updates 0
+  "${LAB_PY:?}" tools/validation/indoor_runtime_quality.py --run "$run"
+  PYTHONPATH="$sdk:$PWD" "$py" tools/validation/indoor_runtime_quality.py \
+    --run "$run" --replay > "$run.replay.json"
+)
+run_indoor v3 v3-15 15
+run_indoor src dev-15 15
+run_indoor src dev-30 30
+```
+
+The acquisition writes raw tensors and PCM after the paced loop. Its timing
+includes in-memory capture, fences and per-frame RGB-D checks. It excludes file
+export, reset, order-zero reference synthesis and scalar scoring. These are
+benchmark archives, separate from SDK dataset sessions. Inspect `status`,
+`error`, `sdk_import`, `render.png`, `camera_minima`, actual frame counts and
+`gpu_load`. Preserve every attempt. Use a new name for a retry. A measured
+run can fail the timing or quality criteria.
+
+## Rebuild the quality versus latency table
+
+```bash
+"$py" - "$B"/*.replay.json <<'PY'
+import csv, json, sys
+out = csv.writer(sys.stdout)
+out.writerow(["run", "backend", "RGB-D Hz", "complete", "active", "misses", "extras",
+              "scheduled p95 ms", "processing p95 ms", "updates/s", "lost", "clean", "pass"])
+for name in sys.argv[1:]:
+    with open(name) as file:
+        r = json.load(file)
+    a = r["live_after_750ms"]
+    out.writerow([r["run"], r["backend"], r["camera_hz"], r["active_complete_sets"],
+                  a["active_resolvable_updates"], a["misses"], a["extras"],
+                  (r["scheduled_delay_ms"] or {}).get("p95"), r["processing_ms"].get("p95"),
+                  r["updates_per_wall_s"], r["lost_windows"], r["gpu_clean"], r["combined_pass"]])
+PY
+```
+
+Quality uses the first endpoint after 750 ms onward. Count every resolvable
+active window with exactly one direction within 20°. Misses and extras use
+all resolvable windows, including quiet intervals. Received energy above the
+noise floor defines presence. If only reverberation remains, report that window
+as unresolved. The order-zero reference uses the same native producer and
+commanded motion. It cannot validate physical propagation. See `all_windows`
+and `onset` for startup and first correct responses. Steady timing excludes the
+first second. Scheduled delay starts at the intended endpoint and includes
+lateness. Processing starts after the last simulation step, before acquiring
+the final chunk. Neither is onset latency.

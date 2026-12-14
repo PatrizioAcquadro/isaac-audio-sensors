@@ -1,4 +1,4 @@
-"""Opt-in nominal indoor trial configuration; start AppLauncher before importing.
+"""Opt-in nominal indoor trial configuration; start AppLauncher before binding.
 
 16 kHz; causal 200 ms context; no WPE; coherence .98; azimuth only.
 Use exactly one active voice with a visible direct path. Runtime qualification
@@ -14,12 +14,6 @@ from isaac_audio_sensors.core.effects import (
     SelfNoiseConfig,
 )
 from isaac_audio_sensors.core.types import MicrophoneSpec
-from isaac_audio_sensors.lab import (
-    AudioArraySensor,
-    AudioArraySensorCfg,
-    EntityBindingCfg,
-    SourceEntityCfg,
-)
 
 NOMINAL_SQUARE = tuple(
     MicrophoneSpec(mic_id=str(i), relative_position_m=position)
@@ -63,6 +57,13 @@ def bind_indoor_single_voice(
     Call sensor.update(dt) on EVERY 60 Hz physics step; read sensor.data at 10 Hz.
     Preserve masks, ambiguity and truncation; confidence is unavailable.
     """
+    from isaac_audio_sensors.lab import (
+        AudioArraySensor,
+        AudioArraySensorCfg,
+        EntityBindingCfg,
+        SourceEntityCfg,
+    )
+
     return AudioArraySensor(
         AudioArraySensorCfg(
             prim_path=prim_path,
