@@ -29,6 +29,7 @@
 
 ## Experiments
 
+- [[experiments/sdk-paper-baseline|SDK paper baseline]] — Phase 0 audit, reproducible indoor workflow, comparison scope and failure diagnosis.
 - [[experiments/acoustic-provider-evaluation|Provider Evaluation]] — selection evidence and alternatives inspected.
 - [[experiments/geometry-acoustics-trial-protocol|Geometry Trial Protocol]] — fixtures, controlled references, and preparation limits.
 - [[experiments/geometry-acoustics-admission|Geometry Admission]] — native and RTX results, motion controls, two-source screen limits and room equivalence.

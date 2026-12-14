@@ -39,9 +39,15 @@ come from a tagged revision. Later changes on `main` require a source checkout.
 ## Next milestone
 
 The [publication roadmap](decisions/publication-roadmap.md) targets January 4, 2027
-for a first submission. The first deliverable is a public example that measures
-localization quality and delivery on the same microphone samples through live Lab
-observations and replay. The planned comparisons are pending.
+for a first submission. The [Phase 0 audit](experiments/sdk-paper-baseline.md)
+and [reproducible indoor example](../../examples/isaac_lab/indoor_benchmark.md)
+now cover simultaneous live quality and delivery, reset and offline replay.
+Six of seven eight-second runs met both criteria. The first wheel run missed
+its delivery target after a long simulation step. The reverse-order repeat
+passed. Both SDKs returned 34/36 complete active sets on the same speech
+input at 15 Hz RGB-D. The source also passed a synthetic 30 Hz probe.
+Sustained performance and a version effect remain unresolved. The next
+scientific priority is to isolate the physical activity mismatch.
 
 ## Distribution
 

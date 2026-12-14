@@ -6,6 +6,11 @@
 paper. The checkboxes describe proposed work. [[status|Current status]] records
 the evidence already available. Peer review and publication follow submission.
 
+**Schedule update, December 14.** Use the accelerated schedule in
+`output/pdf/isaac-audio-sensors-research-roadmap-en-US.pdf` for execution.
+The dates below describe the earlier plan. The technical criteria remain
+the reference. See [[experiments/sdk-paper-baseline|Phase 0 evidence and audit]].
+
 ## What the paper must establish
 
 **Under which conditions can an Isaac user turn a moving microphone array into

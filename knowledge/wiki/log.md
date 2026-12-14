@@ -89,3 +89,11 @@ Verified the screen report, native build inputs, wiki navigation, release tests 
 ## 2026-12-14 — update: Add a portable indoor replay workflow
 
 Linked the generated probe and matched-run recipe from [[topics/validation-and-release|validation]]. The benchmark checks camera output during measurement, isolates SDK imports and compares saved observations with scalar replay.
+
+## 2026-12-14 — experiment: Audit the SDK paper baseline
+
+Added [[experiments/sdk-paper-baseline|Phase 0]] with ten priorities, primary-source comparisons, matched measurements, deterministic replay, resource estimates and the first diagnoses. Marked the older roadmap dates as superseded.
+
+## 2026-12-14 — lint: Verify Phase 0 references and results
+
+Checked all 49 wiki pages, index coverage, internal links and headings, benchmark references, retained measurements, Markdown whitespace and version sync. Raw material is unchanged.
