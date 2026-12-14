@@ -110,3 +110,73 @@ def test_external_activity_and_missing_monitoring_prevent_qualification(kind, sm
         dict(pid=os.getpid() + 1, kind=kind, sm=sm, framebuffer_mb=100)
     )
     assert not monitor.assessment(0, 2)["clean"]
+
+
+def test_clock_check_rejects_corruption_inside_a_complete_window():
+    from tools.validation.indoor_capture import check_timeline
+
+    ticks = []
+    for i in range(1, 7):
+        end = i * 16000 // 60
+        tick = dict(
+            tick=i - 1,
+            physics_step=180 + i,
+            simulated_s=(180 + i) / 60,
+            sensor_s=i / 60,
+            sample_count=end - (i - 1) * 16000 // 60,
+            acquired_samples=end,
+            written_samples=end,
+        )
+        if i % 2 == 0:
+            tick.update(
+                camera_frame=1 + i // 2,
+                render_generation=180 + i // 2,
+                rgb_mean=150,
+                rgb_variance=100,
+                valid_depth_fraction=0.8,
+            )
+        ticks.append(tick)
+    ticks[-1].update(sdk_ready_ms=10, processed_samples=1600, observation_s=0.1)
+    trace = dict(rows=ticks, physics_start=180, frame_start=1, render_start=180)
+    check_timeline(trace, mode="record", camera_hz=30, depth=True)
+    for index, key, value in (
+        (0, "sample_count", 267),
+        (2, "acquired_samples", 799),
+        (3, "physics_step", 183),
+        (5, "simulated_s", 3.10001),
+        (3, "camera_frame", 2),
+        (3, "render_generation", 181),
+        (1, "valid_depth_fraction", 0),
+        (1, "rgb_variance", 0),
+        (5, "processed_samples", 1599),
+        (5, "observation_s", 0),
+        (1, "written_samples", 266),
+        (2, "sensor_s", 0.049),
+        (4, "sdk_ready_ms", 10),
+    ):
+        corrupt = deepcopy(trace)
+        corrupt["rows"][index][key] = value
+        with pytest.raises(ValueError, match=f"step {index + 1}"):
+            check_timeline(corrupt, mode="record", camera_hz=30, depth=True)
+
+
+def test_live_recording_reopens_fractional_blocks_exactly(tmp_path):
+    import numpy as np
+
+    sf = pytest.importorskip("soundfile")
+    from examples.isaac_lab.indoor_single_voice import NOMINAL_SQUARE
+    from tools.validation.indoor_capture import LiveWaveform
+
+    path = tmp_path / "live.wav"
+    recorder = LiveWaveform(path, NOMINAL_SQUARE)
+    pcm = np.random.default_rng(11700).normal(size=(4, 1600)).astype("float32")
+    for i in range(6):
+        row = dict(tick=i)
+        end = (i + 1) * 16000 // 60
+        recorder.append(row, pcm[:, i * 16000 // 60 : end])
+        assert row["written_samples"] == end
+    recorder.writer.close()
+    assert recorder.verify(pcm)["exact"]
+    sf.write(path, pcm.T[:-1], 16000, subtype="FLOAT")
+    with pytest.raises(ValueError, match="Reopened"):
+        recorder.verify(pcm)

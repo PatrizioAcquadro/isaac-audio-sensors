@@ -14,7 +14,7 @@ import subprocess
 import threading
 import time
 import traceback
-from contextlib import contextmanager, suppress
+from contextlib import ExitStack, contextmanager, suppress
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -447,7 +447,7 @@ def acoustic_rooms(
     return config, sessions
 
 
-def motion_driver(binding, args):
+def motion_driver(entities, args):
     import torch
 
     radii = torch.linspace(1.5, 3.0, args.envs, device="cuda:0")
@@ -468,50 +468,81 @@ def motion_driver(binding, args):
             angles.zero_()
         if args.motion in ("static", "source"):
             yaws.zero_()
-        state = binding._robot.data.root_state_w
+        state = entities["robot"].data.root_state_w
         state[:, 3] = torch.cos(yaws / 2)
         state[:, 6] = torch.sin(yaws / 2)
-        source = binding._sources[0].data.root_state_w
+        source = entities["speaker"].data.root_state_w
         source[:, 0] = state[:, 0] + radii * torch.cos(angles)
         source[:, 1] = state[:, 1] + radii * torch.sin(angles)
 
     return move
 
 
-def run(sensor, sim, camera, args, monitor, *, reset=False):
+def run(sensor, sim, camera, args, monitor, move, *, reset=False):
+    with ExitStack() as cleanup:
+        return _measure(sensor, sim, camera, args, monitor, move, reset, cleanup)
+
+
+def _measure(sensor, sim, camera, args, monitor, move, reset, cleanup):
     import numpy as np
     import torch
 
-    backend = sensor._entity_backend
+    from tools.validation.indoor_capture import LiveWaveform, check_timeline
+
+    backend = sensor._entity_backend if sensor else None
+    perceive = args.audio_mode in ("full", "record")
+    recorder = None
+    if args.audio_mode == "record":
+        recorder = LiveWaveform(
+            args.out / ("reset.wav" if reset else "received.wav"),
+            backend.binding.cfg.microphones,
+        )
+        cleanup.callback(recorder.writer.close)
     chunks = []
     source_chunks = []
     observation_frames = []
     render_stats = []
-    ingest = backend.perception.ingest
+    capture_times = []
+    valid_counts = []
+    clock_trace = []
+    frame_trace = []
+    previous_rgb = None
+    ingest = backend.perception.ingest if backend else None
 
     def capture(ids, values, counts):
         # All environments share acquisition clocks; row zero has no padded samples.
+        started = time.perf_counter()
         chunks.append(values[:1].clone())
-        return ingest(ids, values, counts)
+        valid_counts.append(counts[0].clone())
+        capture_times.append((time.perf_counter() - started) * 1000)
+        if perceive:
+            return ingest(ids, values, counts)
 
-    backend.perception.ingest = capture
+    if backend:
+        cleanup.callback(setattr, backend.perception, "ingest", ingest)
+        backend.perception.ingest = capture
     # One-voice native reference before noise/electronics, never inference input.
     chain = backend.producers[0].chain if hasattr(backend, "producers") else None
+    source_capture_times = []
     if chain is not None:
         apply_mixture = chain.apply_mixture
 
         def capture_source(values, **kwargs):
+            started = time.perf_counter()
             source_chunks.append(values.copy())
+            source_capture_times.append((time.perf_counter() - started) * 1000)
             return apply_mixture(values, **kwargs)
 
+        cleanup.callback(setattr, chain, "apply_mixture", apply_mixture)
         chain.apply_mixture = capture_source
     seconds = args.reset_seconds if reset else args.seconds
     rows = []
     camera_start = camera.frame.torch.cpu().tolist() if camera is not None else None
+    physics_start = sim.get_physics_step_count()
+    render_start = sim.render_generation if camera is not None else None
     torch.cuda.synchronize()
     origin = time.perf_counter()
     previous_sample = 0
-    move = motion_driver(backend.binding, args)
     for tick in range(round(seconds * 60)):
         deadline = origin + (tick + 1) / 60
         if args.paced:
@@ -519,6 +550,7 @@ def run(sensor, sim, camera, args, monitor, *, reset=False):
         before_sim = time.perf_counter()
         camera_due = camera is not None and (tick + 1) % (60 // args.camera_hz) == 0
         sim.step(render=camera_due)
+        stepped = time.perf_counter()
         if camera_due:
             camera.update(1 / args.camera_hz)
             outputs = camera.data.output
@@ -527,35 +559,65 @@ def run(sensor, sim, camera, args, monitor, *, reset=False):
             if args.camera_depth:
                 depth = outputs["distance_to_image_plane"].torch
                 stats.append((torch.isfinite(depth) & (depth > 0)).float().mean())
+            if previous_rgb is not None:
+                stats.append((rgb != previous_rgb).any().float())
+            else:
+                stats.append(rgb.new_ones(()))
+            previous_rgb = rgb.clone()
+            frame_trace.append(camera.frame.torch.clone())
             render_stats.append(torch.stack(stats))
+        readback = time.perf_counter()
         # A moving source and rotating receiver expose stale direction information.
         audio_s = (tick + 1) / 60
         move(audio_s)
+        moved = time.perf_counter()
         torch.cuda.synchronize()
         window_end = time.perf_counter()
-        sensor.update(1 / 60)
-        acquired_event = torch.cuda.Event(enable_timing=True)
-        acquired_event.record()
-        # Complete acquisition before marking PCM availability (conservative fence).
-        torch.cuda.synchronize()
-        acquired = time.perf_counter()
+        due = (tick + 1) % 6 == 0
+        if sensor is not None:
+            sensor.update(1 / 60)
+            acquired_event = torch.cuda.Event(enable_timing=True)
+            acquired_event.record()
+            submitted = time.perf_counter()
+            torch.cuda.synchronize()
+            acquired = time.perf_counter()
+        step = sim.get_physics_step_count()
         row = dict(
             tick=tick,
             audio_s=audio_s,
-            simulated_s=sim.get_physics_step_count() * sim.get_physics_dt(),
+            physics_step=step,
+            simulated_s=step * sim.get_physics_dt(),
             phase="reset" if reset else "startup" if audio_s <= 1 else "steady",
             simulation_ms=(window_end - before_sim) * 1000,
+            step_ms=(stepped - before_sim) * 1000,
+            pose_ms=(moved - readback) * 1000,
+            simulation_fence_ms=(window_end - moved) * 1000,
             window_end_wall=window_end,
-            acquired_wall=acquired,
-            acquire_wall_ms=(acquired - window_end) * 1000,
-            unprocessed_samples=int(
-                backend.perception.samples[0] - backend.perception.last_processed[0]
-            ),
         )
-        if (tick + 1) % 6 == 0:
+        if camera_due:
+            row.update(
+                camera_ms=(readback - stepped) * 1000,
+                render_generation=sim.render_generation,
+            )
+        if backend:
+            row.update(
+                acquired_wall=acquired,
+                acquire_wall_ms=(acquired - window_end) * 1000,
+                acquire_fence_ms=(acquired - submitted) * 1000,
+                pcm_capture_submit_ms=capture_times[-1],
+                source_capture_ms=source_capture_times[-1]
+                if chain is not None
+                else 0.0,
+            )
+        if perceive:
+            row["unprocessed_samples"] = int(
+                backend.perception.samples[0] - backend.perception.last_processed[0]
+            )
+        if perceive and due:
             data = sensor.data
             ready_event = torch.cuda.Event(enable_timing=True)
             ready_event.record()
+            dispatched = time.perf_counter()
             torch.cuda.synchronize()
             ready = time.perf_counter()
             cpu_start = time.perf_counter()
@@ -572,6 +634,8 @@ def run(sensor, sim, camera, args, monitor, *, reset=False):
             sample = int(backend.perception.last_processed[0])
             row.update(
                 processed_samples=sample,
+                perception_fence_ms=(ready - dispatched) * 1000,
+                observation_s=float(sensor._audio_last_update[0]),
                 ready_wall=ready,
                 sdk_ready_ms=(ready - window_end) * 1000,
                 pcm_to_sdk_gpu_ms=acquired_event.elapsed_time(ready_event),
@@ -596,29 +660,107 @@ def run(sensor, sim, camera, args, monitor, *, reset=False):
                 ),
             )
             previous_sample = sample
+        if backend:
+            clock_trace.append(
+                (backend.cursor[0].clone(), sensor._audio_time[0].clone())
+            )
+        if recorder:
+            start = time.perf_counter()
+            samples = chunks[-1][0].cpu().numpy()
+            row["writer_d2h_ms"] = (time.perf_counter() - start) * 1000
+            recorder.append(row, samples)
+            row["writer_ms"] = (time.perf_counter() - start) * 1000
+        finished = time.perf_counter()
+        row.update(
+            tick_work_ms=(finished - before_sim) * 1000,
+            tick_delay_ms=(finished - deadline) * 1000,
+        )
         row["overdue_ticks"] = max(0, math.floor((time.perf_counter() - deadline) * 60))
         rows.append(row)
     torch.cuda.synchronize()
     end = time.perf_counter()
-    backend.perception.ingest = ingest
-    if chain is not None:
-        chain.apply_mixture = apply_mixture
-        np.savez(
-            args.out / ("reset-source-pcm.npz" if reset else "source-pcm.npz"),
-            samples=np.concatenate(source_chunks, axis=-1),
-        )
-    pcm = torch.cat(chunks, dim=-1)[0].cpu().numpy()
-    np.savez(args.out / ("reset-pcm.npz" if reset else "received-pcm.npz"), samples=pcm)
-    np.savez(
-        args.out / ("reset-observations.npz" if reset else "observations.npz"),
-        **{
-            name: np.stack([frame[name] for frame in observation_frames])
-            for name in observation_frames[0]
-        },
+    result = dict(
+        physics_start=physics_start,
+        frame_start=camera_start[0] if camera_start else None,
+        render_start=render_start,
+        rows=rows,
+        wall_elapsed_s=end - origin,
+        simulated_s=len(rows) / 60,
+        ticks_per_wall_s=len(rows) / (end - origin),
+        max_tick_backlog=max(r["overdue_ticks"] for r in rows),
+        last_tick_backlog=rows[-1]["overdue_ticks"],
+        updates=0,
+        interactive_timing_pass=None,
+        gpu_load=monitor.assessment(origin, end),
     )
-    export_s = time.perf_counter() - end
-    result = summarize(rows, args.envs, end - origin, paced=args.paced)
-    result["export_s"] = export_s
+    if recorder:
+        start = time.perf_counter()
+        recorder.writer.close()
+        result["writer_close_ms"] = (time.perf_counter() - start) * 1000
+    if backend:
+        start = time.perf_counter()
+        if chain is not None:
+            np.savez(
+                args.out / ("reset-source-pcm.npz" if reset else "source-pcm.npz"),
+                samples=np.concatenate(source_chunks, axis=-1),
+            )
+        pcm = torch.cat(chunks, dim=-1)[0].cpu().numpy()
+        np.savez(
+            args.out / ("reset-pcm.npz" if reset else "received-pcm.npz"), samples=pcm
+        )
+        if perceive:
+            np.savez(
+                args.out / ("reset-observations.npz" if reset else "observations.npz"),
+                **{
+                    name: np.stack([frame[name] for frame in observation_frames])
+                    for name in observation_frames[0]
+                },
+            )
+        result["export_s"] = time.perf_counter() - start
+        if recorder:
+            result["recording"] = recorder.verify(pcm)
+        cursors, times = (
+            torch.stack(v).tolist() for v in zip(*clock_trace, strict=True)
+        )
+        for row, cursor, timestamp, count, chunk in zip(
+            rows,
+            cursors,
+            times,
+            torch.stack(valid_counts).tolist(),
+            chunks,
+            strict=True,
+        ):
+            if chunk.shape[-1] != count:
+                raise ValueError(f"Padded capture at tick {row['tick']}")
+            row.update(acquired_samples=cursor, sensor_s=timestamp, sample_count=count)
+        expected_samples = len(rows) * 16000 // 60
+        clock_samples = backend.cursor.cpu().tolist()
+        result["audio_clock_samples"] = clock_samples
+        result["expected_audio_clock_samples"] = expected_samples
+        result["discontinuities"] = int(backend.discontinuity_count.max())
+        if (
+            any(c != expected_samples for c in clock_samples)
+            or pcm.shape != (4, expected_samples)
+            or not np.isfinite(pcm).all()
+        ):
+            raise RuntimeError("Acquired samples disagree with elapsed audio time")
+    if camera is not None:
+        counters = torch.stack(frame_trace).flatten().tolist()
+        stats = torch.stack(render_stats).tolist()
+        for row, counter, values in zip(
+            (r for r in rows if "camera_ms" in r), counters, stats, strict=True
+        ):
+            row.update(
+                camera_frame=counter,
+                rgb_mean=values[0],
+                rgb_variance=values[1],
+                rgb_changed=bool(values[-1]),
+            )
+            if args.camera_depth:
+                row["valid_depth_fraction"] = values[2]
+        result["adjacent_identical_rgb"] = [
+            r["tick"] for r in rows if r.get("rgb_changed") is False
+        ]
     if camera is not None:
         frames = [
             c - s
@@ -631,7 +773,7 @@ def run(sensor, sim, camera, args, monitor, *, reset=False):
         result["expected_camera_frames"] = expected_frames
         if frames != [expected_frames] or len(render_stats) != expected_frames:
             raise RuntimeError("Camera frame count differs from the declared load")
-        minima = torch.stack(render_stats).amin(dim=0).tolist()
+        minima = torch.stack(render_stats).amin(dim=0).tolist()[:-1]
         result["camera_minima"] = dict(
             zip(
                 ["rgb_mean", "rgb_variance", "valid_depth_fraction"],
@@ -643,12 +785,15 @@ def run(sensor, sim, camera, args, monitor, *, reset=False):
             raise RuntimeError(f"Black or flat measured RGB frame: {minima}")
         if args.camera_depth and minima[2] < 0.1:
             raise RuntimeError(f"Invalid measured depth frame: {minima}")
-    expected_samples = round(len(rows) / 60 * 16000)
-    clock_samples = backend.cursor.cpu().tolist()
-    result["audio_clock_samples"] = clock_samples
-    result["expected_audio_clock_samples"] = expected_samples
-    if any(c != expected_samples for c in clock_samples):
-        raise RuntimeError("Acquired sample clocks disagree with elapsed audio time")
+    check_timeline(
+        result,
+        mode=args.audio_mode,
+        camera_hz=args.camera_hz if camera is not None else None,
+        depth=args.camera_depth,
+    )
+    if not perceive:
+        return result
+    result.update(summarize(rows, args.envs, end - origin, paced=args.paced))
     active_rows = [r for r in rows if r.get("events", 0) > 0]
     result["returned_event_complete_set_rate"] = (
         sum(r["complete_set"] for r in active_rows) / len(active_rows)
@@ -662,12 +807,11 @@ def run(sensor, sim, camera, args, monitor, *, reset=False):
         rows=rows,
         onsets=onsets(pcm, rows, origin, paced=args.paced),
         directional_lag=direction_lag(rows, args),
-        gpu_load=monitor.assessment(origin, end),
     )
     return result
 
 
-def diagnostics(sensor, sim, camera, args):
+def diagnostics(sensor, sim, camera, args, move):
     """Separate synchronized stage attribution; never mix into latency gates."""
     import torch
 
@@ -675,9 +819,11 @@ def diagnostics(sensor, sim, camera, args):
 
     sensor.reset()
     # Leading silence must not turn an inference profile into a silence profile.
-    for _ in range(120):
+    for tick in range(60):
+        move((tick + 1) / 60)
         sensor.update(1 / 60)
-        _ = sensor.data
+        if (tick + 1) % 6 == 0:
+            _ = sensor.data
     stages = {}
     scope_times, exclusive_times, stack = {}, {}, []
     patches = []
@@ -743,9 +889,14 @@ def diagnostics(sensor, sim, camera, args):
                 and str(k.get("device")) == backend.device
             ),
         )
+    wrap(sim.backend_manager, "step", "physics")
+    wrap(sim, "render", "render")
+    if camera is not None:
+        wrap(camera, "_update_buffers_impl", "camera_capture")
     wrap(backend.perception, "ingest", "buffering")
     wrap(backend, "acquire", "acquisition_including_buffering")
     wrap(backend.perception, "observations", "perception_including_projection")
+    wrap(backend.perception.localizer, "localize", "localization")
     wrap(AudioArraySensorData, "write", "sdk_write")
     # Existing record_function scopes identify propagation, activity and sparse fit.
     try:
@@ -755,7 +906,7 @@ def diagnostics(sensor, sim, camera, args):
                 torch.profiler.ProfilerActivity.CUDA,
             ]
         ) as profiler:
-            move = motion_driver(backend.binding, args)
+            active = 0
             for tick in range(args.diagnostic_updates * 6):
                 camera_due = (
                     camera is not None and (tick + 1) % (60 // args.camera_hz) == 0
@@ -764,10 +915,12 @@ def diagnostics(sensor, sim, camera, args):
                 if camera_due:
                     camera.update(1 / args.camera_hz)
                     _ = camera.data.output["rgb"]
-                move(2 + (tick + 1) / 60)
+                move(1 + (tick + 1) / 60)
                 sensor.update(1 / 60)
-                _ = sensor.data
-        profiler.export_chrome_trace(str(sensor.cfg._performance_trace))
+                if (tick + 1) % 6 == 0:
+                    active += int(sensor.data.observation_mask.any())
+        if args.export_trace:
+            profiler.export_chrome_trace(str(args.out / "trace.json"))
         events = [
             dict(
                 name=e.key,
@@ -782,6 +935,7 @@ def diagnostics(sensor, sim, camera, args):
         for obj, name, original in reversed(patches):
             setattr(obj, name, original)
     return dict(
+        updates_with_events=active,
         stage_wall_ms={k: distribution(v) for k, v in stages.items()},
         profiler_scopes=events,
         fenced_scopes_ms={k: distribution(v) for k, v in scope_times.items()},
@@ -803,6 +957,17 @@ def main():
     parser.add_argument("--asset", type=Path, required=True)
     parser.add_argument(
         "--out", type=Path, required=True, help="New directory; never overwritten"
+    )
+    parser.add_argument(
+        "--audio-mode",
+        choices=("off", "acquire", "full", "record"),
+        default="full",
+        help="Benchmark control. Record appends received PCM to a live WAV.",
+    )
+    parser.add_argument(
+        "--export-trace",
+        action="store_true",
+        help="Save the optional large diagnostic trace",
     )
     parser.add_argument("--envs", type=int, default=1)
     parser.add_argument("--seconds", type=float, default=30)
@@ -874,6 +1039,8 @@ def main():
         abs(s * 10 - round(s * 10)) > 1e-8 for s in (args.seconds, args.reset_seconds)
     ):
         parser.error("Measurement durations must end on a 100 ms observation boundary")
+    if args.audio_mode != "full" and args.envs != 1:
+        parser.error("Matched controls require one environment")
     args.asset = args.asset.resolve(strict=True)
     args.out.mkdir(parents=True, exist_ok=False)
     # Public source paths must stay inside this checkout. Preserve the input bytes.
@@ -965,7 +1132,7 @@ def main():
             )
             entities = scene(sim_utils, args.envs, args.workload, args.array_position)
             geometry_config = None
-            if args.geometry_library:
+            if args.geometry_library and args.audio_mode != "off":
                 geometry_config, sessions = acoustic_rooms(
                     args.envs,
                     args.geometry_library,
@@ -1002,59 +1169,74 @@ def main():
                         ),
                     )
                 )
-            sensor = AudioArraySensor(
-                AudioArraySensorCfg(
-                    prim_path="/World/Benchmark/env_[0-9]+/Audio",
-                    update_period=0.1,
-                    energy_threshold_dbfs=-60.0,
-                    doa_enabled=True,
-                    max_observations=32,
-                    max_doa_candidates=2,
-                    localization_context_s=args.context_s,
-                    localization_dereverberation=args.wpe,
-                    localization_spatial_coherence=args.spatial_coherence,
-                    backend="geometry_acoustics"
-                    if geometry_config
-                    else "analytic_acoustics",
-                    geometry_config=geometry_config,
-                    effects=EffectsConfig(
-                        noise=NoiseConfig(
-                            enabled=True,
-                            seed=11700,
-                            self_noise=SelfNoiseConfig(
-                                default=NoiseLevelSpecConfig(level_db=args.noise_dbfs)
-                            ),
-                        )
-                    )
-                    if args.noise_dbfs is not None
-                    else EffectsConfig(),
-                )
-            ).bind_entities(
-                entities,
-                EntityBindingCfg(
-                    environment=free_field_environment(environment_id="performance"),
-                    microphones=tuple(
-                        MicrophoneSpec(mic_id=str(i), relative_position_m=p)
-                        for i, p in enumerate(
-                            (
-                                (-0.033, -0.033, 0),
-                                (-0.033, 0.033, 0),
-                                (0.033, 0.033, 0),
-                                (0.033, -0.033, 0),
+            if args.audio_mode == "off":
+                evidence["workload"]["backend"] = "disabled"
+            else:
+                sensor = AudioArraySensor(
+                    AudioArraySensorCfg(
+                        prim_path="/World/Benchmark/env_[0-9]+/Audio",
+                        update_period=0.1,
+                        energy_threshold_dbfs=-60.0,
+                        doa_enabled=True,
+                        max_observations=32,
+                        max_doa_candidates=2,
+                        localization_context_s=args.context_s,
+                        localization_dereverberation=args.wpe,
+                        localization_spatial_coherence=args.spatial_coherence,
+                        backend="geometry_acoustics"
+                        if geometry_config
+                        else "analytic_acoustics",
+                        geometry_config=geometry_config,
+                        effects=EffectsConfig(
+                            noise=NoiseConfig(
+                                enabled=True,
+                                seed=11700,
+                                self_noise=SelfNoiseConfig(
+                                    default=NoiseLevelSpecConfig(
+                                        level_db=args.noise_dbfs
+                                    )
+                                ),
                             )
                         )
-                    ),
-                    source_entities=(
-                        SourceEntityCfg(
-                            entity_name="speaker",
-                            audio_asset_path=str(public_asset),
-                            duration_s=None,
-                            loop_count=-1,
+                        if args.noise_dbfs is not None
+                        else EffectsConfig(),
+                    )
+                ).bind_entities(
+                    entities,
+                    EntityBindingCfg(
+                        environment=free_field_environment(
+                            environment_id="performance"
+                        ),
+                        microphones=tuple(
+                            MicrophoneSpec(mic_id=str(i), relative_position_m=p)
+                            for i, p in enumerate(
+                                (
+                                    (-0.033, -0.033, 0),
+                                    (-0.033, 0.033, 0),
+                                    (0.033, 0.033, 0),
+                                    (0.033, -0.033, 0),
+                                )
+                            )
+                        ),
+                        source_entities=(
+                            SourceEntityCfg(
+                                entity_name="speaker",
+                                audio_asset_path=str(public_asset),
+                                duration_s=None,
+                                loop_count=-1,
+                            ),
                         ),
                     ),
-                ),
-                acoustic_scenes=sessions or None,
-            )
+                    acoustic_scenes=sessions or None,
+                )
+            if args.audio_mode in ("off", "acquire"):
+                evidence["workload"]["observation_hz"] = None
+            if args.audio_mode == "acquire":
+                evidence["workload"]["backend"] = (
+                    evidence["workload"]["backend"].split(";")[0]
+                    + "; received CUDA PCM only"
+                )
+            move = motion_driver(entities, args)
             start = time.perf_counter()
             if args.profile_initialization:
                 import numpy as np
@@ -1149,15 +1331,16 @@ def main():
                     raise RuntimeError("Rendering load produced black/flat frames")
             torch.cuda.reset_peak_memory_stats()
             evidence["startup_to_measurement_s"] = time.perf_counter() - started
-            evidence["measurement"] = run(sensor, sim, camera, args, monitor)
+            evidence["measurement"] = run(sensor, sim, camera, args, monitor, move)
             write(output, evidence)
-            start = time.perf_counter()
-            sensor.reset()
-            torch.cuda.synchronize()
-            evidence["reset_ms"] = (time.perf_counter() - start) * 1000
-            evidence["after_reset"] = run(
-                sensor, sim, camera, args, monitor, reset=True
-            )
+            if sensor:
+                start = time.perf_counter()
+                sensor.reset()
+                torch.cuda.synchronize()
+                evidence["reset_ms"] = (time.perf_counter() - start) * 1000
+                evidence["after_reset"] = run(
+                    sensor, sim, camera, args, monitor, move, reset=True
+                )
             evidence["torch_peak_allocated_mb"] = (
                 torch.cuda.max_memory_allocated() / 1e6
             )
@@ -1165,9 +1348,8 @@ def main():
             evidence["process_peak_rss_mb"] = (
                 resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024
             )
-            if args.diagnostic_updates:
-                sensor.cfg._performance_trace = args.out / "trace.json"
-                evidence["diagnostics"] = diagnostics(sensor, sim, camera, args)
+            if args.diagnostic_updates and args.audio_mode == "full":
+                evidence["diagnostics"] = diagnostics(sensor, sim, camera, args, move)
             clean = evidence["measurement"]["gpu_load"]["clean"]
             evidence.update(
                 status="measured",

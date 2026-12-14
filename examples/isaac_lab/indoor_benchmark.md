@@ -138,3 +138,39 @@ and `onset` for startup and first correct responses. Steady timing excludes the
 first second. Scheduled delay starts at the intended endpoint and includes
 lateness. Processing starts after the last simulation step, before acquiring
 the final chunk. Neither is onset latency.
+
+## Matched controls and clock checks
+
+For a short checkout pilot, use the same `isaaclab -p` invocation above with
+`--sdk-root "$PWD/src"` and put that directory first on `PYTHONPATH`. Set
+`--seconds 4 --reset-seconds 1 --diagnostic-updates 0`. Use a new output
+directory per launch. Keep the entire motion and camera command in every arm.
+Run one job at a time on a free GPU. Run the four modes in the following order
+at 15 and then 30 Hz. Reverse both orders in the second block.
+
+| `--audio-mode` | Work inside the paced loop |
+| --- | --- |
+| `off` | Physics, RGB-D checks and scripted poses. No audio sensor, acquisition or policy read. |
+| `acquire` | Add native propagation, pose transfers, effects, transfer to CUDA and in-memory copies. The benchmark intercepts the mixture at ingest and skips the perception history and all reads. Startup still initializes the sensor. |
+| `full` (default) | Add history, detection, localization, projection and copying all Lab fields to the host. |
+| `record` | Also copy each received block from CUDA, construct the signal block and append to a continuous float WAV using the SDK writer. The writer follows any observation read on the tick. |
+
+Use the quality and replay commands only for `full` and `record`. Check the
+actual latest-sample and observation timestamps, physics steps, render generations,
+camera frame numbers and valid pixels in `report.json`. Adjacent identical RGB
+images are flagged for review. These are Lab readout checks. They cannot establish
+the optical exposure time. For this fixture compare every audio arm's
+`received-pcm.npz` with the full arm and compare reset prefixes exactly.
+The writer checks every returned sample range and reopens both `received.wav`
+and `reset.wav` for exact comparison. Its cost includes the first file open.
+The timed loop ends before writer close and NPZ export. File close flushes
+library buffers. No durable-storage barrier or dataset session is measured.
+
+`tick_work_ms` includes the consumer and writer. Sum it over six ticks to
+compare total work. `sdk_ready_ms` and `deadline_to_sdk_ms` end at CUDA readiness
+before the last consumer copy and append. Fence times are included in their
+parent stages. The PCM capture submission is asynchronous. Use a separate
+`full` launch with `--diagnostic-updates 4` for synchronized stage attribution.
+It profiles active windows starting at 1 s after a separate sensor reset.
+Use `--export-trace` only when the large profiler timeline is needed. Do not
+add nested costs or substitute profiled times for paced times.

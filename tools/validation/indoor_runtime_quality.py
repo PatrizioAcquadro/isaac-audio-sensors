@@ -29,6 +29,62 @@ from tools.validation.audio_runtime_performance import (
 POSITIONS = np.array([mic.relative_position_m for mic in NOMINAL_SQUARE])
 
 
+def check_live_trace(report, measurement, outputs):
+    """New matched pilots retain independent counters and all Lab fields."""
+    from tools.validation.indoor_capture import check_timeline
+
+    args = report["args"]
+    mode = args.get("audio_mode")
+    if mode is None:  # Pre-counter captures retain the original checks.
+        return
+    if mode not in ("full", "record"):
+        raise ValueError("Quality scoring requires live perception")
+    check_timeline(
+        measurement,
+        mode=mode,
+        camera_hz=args["camera_hz"] if args["workload"] == "render" else None,
+        depth=args["camera_depth"],
+    )
+    shape = outputs["observation_mask"].shape
+    expected = {
+        "observation_mask": shape,
+        "doa_mask": shape,
+        "ambiguity_mask": shape,
+        "observations_truncated": shape[:2],
+        "candidate_bearings_truncated": shape,
+        "candidate_elevations_truncated": shape,
+    }
+    for name in (
+        "detection_score",
+        "bearing_deg",
+        "elevation_deg",
+        "bearing_confidence",
+        "candidate_bearing_deg",
+        "candidate_elevation_deg",
+    ):
+        expected[name] = expected[name + "_mask"] = (
+            shape + (2,) if name.startswith("candidate") else shape
+        )
+    if outputs.keys() != expected.keys():
+        raise ValueError("Missing or unexpected Lab observation fields")
+    for name, dims in expected.items():
+        values = outputs[name]
+        dtype = (
+            bool
+            if name.endswith("_mask")
+            else np.int64
+            if name.endswith("_truncated")
+            else np.float32
+        )
+        if (
+            values.shape != dims
+            or values.dtype != dtype
+            or (dtype is np.int64 and (values < 0).any())
+            or (dtype is np.float32 and values[~outputs[name + "_mask"]].any())
+        ):
+            raise ValueError(f"Invalid Lab field or unavailable value: {name}")
+
+
 def direct_pcm(directory, report):
     """Same producer's order-zero LoS component, with unchanged motion cadence.
 
@@ -268,6 +324,18 @@ def load_capture(directory, report, data):
     check_capture(
         report["after_reset"], samples, fields, report["args"]["reset_seconds"]
     )
+    check_live_trace(report, report["measurement"], outputs)
+    check_live_trace(report, report["after_reset"], fields)
+    if report["args"].get("audio_mode") == "record":
+        import soundfile as sf
+
+        for name, expected in (
+            ("received.wav", data["samples"]),
+            ("reset.wav", samples),
+        ):
+            audio, rate = sf.read(directory / name, dtype="float32", always_2d=True)
+            if rate != evaluation.FS or not np.array_equal(audio.T, expected):
+                raise ValueError(f"Recording differs from live capture: {name}")
     n = min(samples.shape[1], data["samples"].shape[1])
     if (
         not np.array_equal(samples[:, :n], data["samples"][:, :n])
@@ -296,7 +364,8 @@ def main():
         raise FileExistsError(destination)
     report = json.loads((directory / "report.json").read_text())
     if (
-        not report["args"]["geometry_library"]
+        report["args"].get("audio_mode", "full") not in ("full", "record")
+        or not report["args"]["geometry_library"]
         or report["status"] != "measured"
         or report["args"]["envs"] != 1
     ):
