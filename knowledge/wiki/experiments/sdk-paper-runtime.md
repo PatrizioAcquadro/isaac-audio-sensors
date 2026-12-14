@@ -1,0 +1,175 @@
+# SDK paper | Profiling, isolation and synchronization
+
+December 14, 2026. Development checks on the [[experiments/sdk-paper-baseline|Phase 0]]
+probe. The baseline used the unchanged SDK at `d6d5b73`. The [benchmark guide](../../../examples/isaac_lab/indoor_benchmark.md)
+gives the commands and timing boundaries. The local evidence is under
+`build/validation/sdk-3a-4a-4c-20261214/`. See `WORKLOG.md` for the advance
+criteria, `COMMANDS.md` for reproduction and `REPORT.md` for the handoff.
+
+## 3A | Matched cost
+
+Each launch used the same RTX 4090, 64 rigid cubes, scripted poses, shared
+640 × 480 RGB-D camera and one moving voice in the public room. The qualified
+Steam Audio library and Phase 0 specular bridge rendered third-order reflections.
+The workload used four channels at 16 kHz, 60 Hz physics, a 200 ms context,
+coherence 0.98 and 10 Hz reads. The no-audio control retained pose updates.
+The acquisition control stopped at the CUDA mixture. The recording control
+added the SDK's synchronous float WAV writer after each tick's consumer work.
+All audio modes kept the same in-memory waveform capture.
+
+Four seconds per launch cover the probe once. The first second contributes
+to wall rate and startup, leaving 30 steady six-tick intervals per launch.
+The second block reversed both camera and mode order. The 1 s reset
+prefix is separate. These measurements reuse one signal. Sparse tails
+describe the observed launches only.
+
+Two further pairs at 30 Hz reversed full and record order to investigate
+the tail. The table gives ranges across launches. Work is mean time spent in
+six ticks, including all checks and copies, excluding pacing. The last block
+starts immediately before acquisition on the sixth tick. Scheduled delay
+starts at the intended endpoint. Both end at CUDA readiness.
+
+| Camera | Mode | Runs | Work, ms | Last block p95, ms | Scheduled p95, ms |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 15 Hz | Off | 2 | 23.4–26.3 | n/a | n/a |
+| 15 Hz | Acquire | 2 | 41.3–48.0 | n/a | n/a |
+| 15 Hz | Full | 2 | 49.2–55.5 | 11.4–12.8 | 21.5–24.1 |
+| 15 Hz | Record | 2 | 49.1–54.3 | 11.6–11.9 | 21.3–23.2 |
+| 30 Hz | Off | 2 | 34.4–38.9 | n/a | n/a |
+| 30 Hz | Acquire | 2 | 52.5–57.5 | n/a | n/a |
+| 30 Hz | Full | 4 | 61.5–70.4 | 12.4–19.0 | 24.7–33.1 |
+| 30 Hz | Record | 4 | 60.9–70.2 | 11.8–15.0 | 22.8–25.8 |
+
+All 20 paced launches passed the sampled load check. All 12 perception
+launches passed both original short gates. Across them, 480/480 observations
+arrived at 9.95–9.96 Hz. No windows were lost and none of the 360 steady
+deliveries exceeded 100 ms late. Of 3,600 steady physics ticks, 358 finished over one tick late.
+Backlog peaked at two ticks. The worst steady delivery took 34.8 ms.
+That tick started 0.06 ms late, spent 14.1 ms in simulation and camera work,
+6.4 ms acquiring and 14.2 ms between acquisition and readiness. The other
+repeats did not isolate a cause for simultaneous slow stages.
+
+**Attribution.** At 15 Hz, acquisition dominated full-mode work (19–22 ms
+per interval), followed by the camera (12–13 ms), the simulation step (10–11 ms)
+and work after acquisition (6–7 ms). At 30 Hz the camera cost 23–27 ms,
+ahead of acquisition at 20–23 ms. Two separate synchronized diagnostic
+passes measured four active windows each. Per window the native producer
+took 14.6–14.9 ms, pose preparation and readback 2.3–2.4 ms, host-to-CUDA
+mixture transfer about 0.37 ms, history insertion 1.4–1.5 ms, localization
+5.3–5.4 ms and detection about 2.5 ms. Physics took 10.4–10.9 ms. Lab
+did most rendering work when fetching camera data. The camera capture took
+12.6/24.9 ms at 15/30 Hz. Nested costs overlap. A CUPTI subscriber conflict
+prevented kernel-level timing.
+
+**Recording.** Live writing added 0.65–0.80 ms of measured work per six
+ticks including device readback, block construction and append. This cost
+is smaller than run-to-run variation. The six main WAV closes took
+0.82–14.74 ms outside the loop, with the two longest in 30 Hz runs.
+Full and record archive export took 2.5–2.8 ms separately. Library close
+does not measure durable storage. These measurements cover the continuous
+waveform writer only. No speed advantage follows from the lower recorded
+tail in some pairs.
+
+**Quality.** Each run repeated the same 22/22 complete active sets after
+startup (24/24 overall), one quiet extra, one unresolved tail, one unavailable
+first read and no misses. Both onsets took one 100 ms bin on the scoring grid.
+The separate 10 ms energy diagnostic gave 90 and 80 ms to the corresponding
+audio endpoints, with scheduled wall responses of 100–124 ms. All matching
+PCM and Lab tensors were identical to the original four-second prefix. Scalar
+counts and activity agreed throughout, with direction differences below
+0.00006°. This supports regression comparisons on the same fixture. It
+establishes neither speech accuracy nor sustained delivery.
+
+## 4A | Independent environments
+
+The [isolation probe](../../../tools/validation/lab_isolation.py) exercised
+analytic CUDA, third-order native Geometry with the original seeded self-noise,
+and the same native room without noise. These are three treatments of the
+same development inputs. Each used three distinct source positions. After
+49 ticks in mid-burst B moved and C reset. A used its uninterrupted
+solo trajectory as a reference. B used the same pose change in isolation.
+C used a fresh prefix. Each native row owns its own acoustic session.
+
+Two issues affected the first comparison (`iso-before/`).
+
+- Native B and C differed from a naive solo reference at channel 0, sample 0,
+  during leading silence. Reversing rows exchanged the noise. The effects
+  stream includes the stage key `geometry-env-{slot}`. A one-row run normally
+  gets slot zero. Matching only the seed failed to reproduce slots one and
+  two. The corrected solo reference uses the target slot's stage ID. No
+  production random stream changed. The independent no-noise control also
+  checks exact reordering without any slot substitution.
+- When C restarted, the number of rows ready for localization changed.
+  Exact comparison first detected a bearing difference in analytic A at
+  step 102 and native A/B at steps 54/66. The largest change was 0.000016°.
+  The cross-shape replay criterion is 0.1° on valid bearings only. Samples,
+  clocks, flags, unavailable values and counts still require exact agreement.
+  The 20° quality gate is unrelated.
+
+With matched inputs (`iso-matched/`), all isolation comparisons passed.
+Saved blocks replayed in isolation preserved all 18 observation fields within
+those criteria. Source-ID changes at fixed slots left both PCM and policy
+outputs unchanged. Separately reversing scoring directions and removing
+direct-path power each changed 24 reference windows in a 40-window replay.
+Zeroing the scheduled count changed the annotation on every row. None changed
+observations. The live square had no ambiguous or truncated directions.
+Separate projection and capacity tests cover nonzero ambiguity and truncation.
+
+## 4C | Acquisition and delivery
+
+All 1,920 main RGB-D reads had advancing frame and render counters, valid
+color and depth, and no adjacent identical RGB frames. Their timestamps are
+the Lab readout steps. Exposure time remains unknown. In 16 audio launches
+the 240 ticks per launch produced 64,000 samples per channel in the repeating
+266, 267, 267 pattern. Every 10 Hz endpoint consumed another 1,600 samples.
+The loaded runs exercised 4 s of drift per launch, with a separate 1 s reset.
+Checks for damaged archives cover duplicate frame indices, omitted data,
+incorrect timing, invalid masks and one-sample shifts.
+
+In the separate 108-tick isolation probe, A and B each accumulated 28,800
+samples and 18 fresh reads. C had 28,799 and 17. Its two episode clocks
+floor the 49- and 59-tick intervals separately. A deferred read at tick 60
+returned the current window after skipping delivery at ticks 48 and 54.
+Its entire PCM stream matched normal polling. Repeated reads consumed nothing.
+
+**Confirmed defects.** The auxiliary 10 ms onset diagnostic could count the
+previous window's exclusive end as a response to its next sample. A constructed
+case reported 0 ms and a negative wall bracket. The corrected check starts at
+the tick containing that first sample, returning 100 ms in the example.
+Recomputing all 78 retained onset entries from the original and Phase 0
+captures changed none. The 100 ms scorer and predictions stayed unchanged.
+
+A 1,601-sample pose gap cleared context on both paths. Geometry also marked
+the first returning block discontinuous, counting the same gap twice.
+Both native controls reproduced this at cursor 15,467. With one earlier
+explicit reset the counter rose from 1 to 2 to 3. The [component regression](../../../tests/isaac/test_geometry_entity_effects.py)
+reproduced it on one row with the neighbor at zero. See
+[[topics/isaac-lab-integration|Lab integration]] for counter semantics.
+
+## Checks after the corrections
+
+After `7d000fc` the two native counters stayed at 2 across recovery.
+Both acquisition flags remained. Neither path reused a stale direction.
+The first valid return came at 18,401 samples, one full context after the
+gap. Each of three configurations passed its 23 checks. These comparisons
+share traces. All nine saved streams matched their pre-fix captures exactly.
+Only the native counts changed in the boundary sequences.
+
+The six separate audio reruns preserved clocks, PCM and outputs, including
+the reset prefixes. The four perception runs passed with 160/160 updates.
+Scheduled p95 rose to 27.5–36.1 ms. The 15 Hz acquisition-only control
+briefly accumulated ten ticks of backlog. Its camera, physics and native
+acquisition all slowed. It ended at one tick with no sample loss.
+
+Eight further launches reversed the perception pairs and placed two
+15 Hz acquisition repeats next to audio-off controls. The two acquisition
+runs took 44.7 and 44.8 ms per six ticks and ended with no backlog. The
+four perception runs passed with 160/160 updates and scheduled p95 between
+22.5 and 23.5 ms. The ten-tick excursion did not repeat. Its cause remains
+unknown. Neither the paced runs nor the controls crossed a pose gap in steady
+operation. These timings cannot establish a speed change.
+
+Use the saved inputs, original masks and per-step traces for matched
+development comparisons. Phase 1C reference settings remain unchanged.
+The [roadmap](../decisions/publication-roadmap.md) separates the remaining
+perception, endurance and independent installation work.

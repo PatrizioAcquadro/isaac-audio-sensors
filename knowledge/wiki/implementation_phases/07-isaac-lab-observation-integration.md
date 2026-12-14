@@ -34,6 +34,13 @@ Float64 WPE retained: float32 improved speed but failed raised-array count parit
 
 CUDA propagation uses quasi-static pose interpolation, not Core retarded trajectories. Physics gaps >100 ms clear unavailable history explicitly. Indoor supplied-PCM parity does not qualify GPU indoor propagation; weak speech and 1–1.5 s response remain.
 
+#### Later clock maintenance (2026-12-14)
+
+The [[experiments/sdk-paper-runtime|SDK paper checks]] identified a second
+count on the native producer's return after a pose gap. The Lab bridge now
+counts the missing interval once and retains both boundary flags. Explicit
+reset, acquisition, context warm-up and observation semantics remain unchanged.
+
 #### Practical Baseline Closeout
 
 07.2 closes with measured active-audio limits, not 4096-copy real-time operation.

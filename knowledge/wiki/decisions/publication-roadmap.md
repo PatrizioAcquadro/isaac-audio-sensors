@@ -135,6 +135,10 @@ regressions even when an aggregate score improves.
 
 ## Phase 3. Measure performance and scale
 
+The [3A baseline and early 4A/4C checks](../experiments/sdk-paper-runtime.md)
+cover short development runs on one workstation. Keep the original measurements
+separate from the reruns after the clock corrections.
+
 | Step | Development work and decision |
 | --- | --- |
 | 3A · Profile | Compare audio off, acquisition only, full perception and recording enabled on the [same workload](../experiments/consumer-audio-runtime-performance.md). Measure propagation, copies, localization, rendering and writing. Count valid camera frames. |

@@ -160,6 +160,18 @@ Downstream learners must keep statistical normalization and observation modifier
 
 `processing_status` exposes copies of elapsed and last-processed times and the execution path separately from policy tensors. CUDA additionally reports acquired context samples, detected activity, and whether the latest acquisition/reset declared a discontinuity, plus an episode-local discontinuity count that survives deferred reads; scalar mode exposes the common perception diagnostics. These diagnostics do not become policy features automatically. Context length and frame freshness are not a claim of immediate perceptual response.
 
+A pose gap advances the episode cursor but discards the missing interval.
+An explicit reset clears the episode count. Geometry marks the first block
+after explicit reset as a new discontinuity. After a gap the first returning
+native block also carries a boundary flag, while the count retains the single
+break already reported at the gap. Use the cumulative count across deferred
+reads. The current context length measures only the contiguous segment.
+
+For seeded Geometry effects, the stage ID includes the physical environment
+slot. Match that key in solo references. Reordering inputs alone can change
+the received noise. See the [[experiments/sdk-paper-runtime|isolation and clock study]]
+and [benchmark guide](../../../examples/isaac_lab/indoor_benchmark.md).
+
 ## Validation
 
 `make test-isaac` covers projection semantics, capacities, truncation, finite values, metadata isolation, scalar projection parity, sample-clock continuity, consumer masking, independent reference pipelines, selective reset, and existing binding failures.
@@ -188,6 +200,9 @@ Subphase 07.3 keeps the scalar reference and CUDA paths behind the existing sens
 The live smoke defaults to 16 active environments on a supported CUDA GPU; larger `--perf-envs` values remain explicit exploratory measurements. Paired received-PCM validation is consolidated in `tools/validation/lab_perception.py`, with 36 maintained stationary inputs under `local/lab/received_stationary/`. The retired temporal campaign loaders and streaming-candidate interface are not compatibility paths.
 
 ## Version Notes
+
+2026-12-14: Count a native pose gap once across recovery. The first
+returning block retains its boundary flag. No policy field changed.
 
 2026-10-14: Native Geometry effects and execution diagnostics, stateless startup,
 single-array captured solver dispatch and reference centroid boundaries. Public

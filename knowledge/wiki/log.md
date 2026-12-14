@@ -121,3 +121,17 @@ Updated the [[decisions/publication-roadmap|SDK product and publication roadmap]
 ## 2026-12-14 — lint: Check roadmap consistency and navigation
 
 Verified headings and index coverage across 50 pages, 361 local links, schedule dates, all 24 Phase 2–4 items, development counts, evaluation targets and Markdown whitespace. Reviewed all six PDF pages and their navigation. Raw material and implementation pages are unchanged.
+
+## 2026-12-14 — experiment: Profile Lab delivery and verify independent streams
+
+Added the [[experiments/sdk-paper-runtime|SDK paper runtime study]] and
+linked the 3A, 4A and 4C results from status, the roadmap and the index.
+Updated [[topics/isaac-lab-integration|Lab integration]] and Phase 07 for
+native gap counting. Retained original timings, comparison failures, the
+onset correction, reruns and the unexplained scheduling excursion separately.
+
+## 2026-12-14 — lint: Check runtime evidence and wiki navigation
+
+Verified the index, headings, 374 local links across 51 pages, source and
+test references, measurement groups, before/after evidence and Markdown
+whitespace. Only Phase 07 needed a maintenance note. Raw material is unchanged.

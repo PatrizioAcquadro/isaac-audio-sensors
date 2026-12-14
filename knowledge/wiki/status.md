@@ -54,8 +54,19 @@ of the qualified Steam library is still open.
 
 The [researcher workflow](decisions/publication-roadmap.md#what-a-researcher-should-be-able-to-do)
 calls for opt-in live multichannel samples alongside Isaac Lab observations.
-This is a planned addition to the public Lab interface. Weak-source diagnosis,
-runtime profiling and isolation checks can proceed on existing development data.
+This is a planned addition to the public Lab interface.
+
+The [SDK paper runtime study](experiments/sdk-paper-runtime.md) established
+a short 3A baseline at both camera rates. All 12 perception launches met the
+existing timing and quality gates on one repeated signal. Acquisition led
+at 15 Hz and camera work at 30 Hz. The 4A checks found no interference
+across three matched environments. Native self-noise depends on the physical
+slot. The 4C checks identified an onset boundary error in the timing tool
+and a double count on recovery from a native pose gap. Both corrections
+passed replay and live checks. A rerun briefly accumulated ten ticks of
+backlog without losing samples. Two matched repeats ended with no backlog.
+These results cover development regression checks only. Sustained timing,
+exposure timestamps and generalization remain open.
 
 ## Distribution
 
