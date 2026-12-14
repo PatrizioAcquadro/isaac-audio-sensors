@@ -77,9 +77,11 @@ def test_core_commands_render_service_results(tmp_path, capsys):
 
 
 @pytest.mark.parametrize("removed", ("--max-events", "--timestamp-ms"))
-def test_simulate_rejects_removed_cli_arguments(removed):
-    with pytest.raises(SystemExit):
-        main(["simulate", str(CONFIG), removed, "0"])
+def test_simulate_rejects_removed_cli_arguments(removed, capsys):
+    with pytest.raises(SystemExit) as error:
+        main(["simulate", str(CONFIG), "--energy-threshold-dbfs", "-60", removed, "0"])
+    assert error.value.code == 2
+    assert removed in capsys.readouterr().err
 
 
 def test_zero_observation_cap_keeps_active_soundscape(capsys):
@@ -164,6 +166,18 @@ def test_simulate_enable_doa_routes_the_two_microphone_array(capsys):
         "selected_estimator_id": "tdoa_least_squares",
     }
 
+@pytest.mark.parametrize("command", ["validate", "stats"])
+def test_dataset_json_file_preserves_summary(command, tmp_path, capsys):
+    out = tmp_path / "report.json"
+    args = ["dataset", command, str(REFERENCE)]
+    if command == "validate":
+        args.append("--deep-audio")
+    assert main([*args, "--json", str(out)]) == 0
+    assert "frames=" in capsys.readouterr().out
+    assert main([*args, "--json", "-"]) == 0
+    assert json.loads(capsys.readouterr().out) == json.loads(out.read_text())
+
+
 def test_dataset_commands_delegate_to_recording_services(tmp_path, capsys):
     assert main(["dataset", "validate", str(REFERENCE), "--json", "-"]) == 0
     assert json.loads(capsys.readouterr().out) == validate_dataset(REFERENCE).to_dict()
@@ -219,25 +233,25 @@ def test_dataset_commands_delegate_to_recording_services(tmp_path, capsys):
 
 def test_guided_command_renders_expected_failure(tmp_path, capsys):
     config = tmp_path / "missing.json"
-    assert (
-        main(
-            [
-                "guided",
-                "run-headless",
-                str(config),
-                "--session-dir",
-                str(tmp_path / "session"),
-                "--export-dir",
-                str(tmp_path / "export"),
-                "--frames",
-                "1",
-                "--json",
-                "-",
-            ]
-        )
-        == 1
-    )
+    args = [
+        "guided",
+        "run-headless",
+        str(config),
+        "--session-dir",
+        str(tmp_path / "session"),
+        "--export-dir",
+        str(tmp_path / "export"),
+        "--frames",
+        "1",
+        "--json",
+    ]
+    assert main([*args, "-"]) == 1
     payload = json.loads(capsys.readouterr().out)
     assert payload["status"] == "failed"
     assert payload["error_type"] == "HeadlessWorkflowError"
     assert payload["error"].startswith("setup:")
+
+    assert main([*args, str(tmp_path / "missing" / "report.json")]) == 1
+    errors = capsys.readouterr().err
+    assert "guided headless run failed" in errors
+    assert "writing guided report failed" in errors

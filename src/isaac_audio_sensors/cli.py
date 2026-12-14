@@ -14,9 +14,8 @@ from isaac_audio_sensors._cli.commands import (
     _validate_config,
 )
 from isaac_audio_sensors._cli.dataset import (
+    _dataset_report,
     _dataset_split,
-    _dataset_stats,
-    _dataset_validate,
 )
 from isaac_audio_sensors._cli.guided import _guided_run_headless
 
@@ -63,18 +62,16 @@ def _build_parser() -> argparse.ArgumentParser:
     dataset = commands.add_parser("dataset")
     dataset_commands = dataset.add_subparsers(dest="dataset_command", required=True)
 
-    dataset_validate = dataset_commands.add_parser("validate")
-    dataset_validate.add_argument("session_root", type=Path)
-    dataset_validate.add_argument("--allow-incomplete", action="store_true")
-    dataset_validate.add_argument("--deep-audio", action="store_true")
-    dataset_validate.add_argument("--json", dest="json_path", default=None)
-    dataset_validate.set_defaults(handler=_dataset_validate)
-
-    dataset_stats = dataset_commands.add_parser("stats")
-    dataset_stats.add_argument("session_root", type=Path)
-    dataset_stats.add_argument("--allow-incomplete", action="store_true")
-    dataset_stats.add_argument("--json", dest="json_path", default=None)
-    dataset_stats.set_defaults(handler=_dataset_stats)
+    for name in ("validate", "stats"):
+        report = dataset_commands.add_parser(name)
+        report.add_argument("session_root", type=Path)
+        report.add_argument("--allow-incomplete", action="store_true")
+        if name == "validate":
+            report.add_argument("--deep-audio", action="store_true")
+        report.add_argument(
+            "--json", dest="json_path", default="-" if name == "stats" else None
+        )
+        report.set_defaults(handler=_dataset_report, deep_audio=False)
 
     dataset_split = dataset_commands.add_parser("split")
     dataset_split.add_argument("session_root", type=Path)

@@ -313,7 +313,7 @@ def verify_shard_completion(
     if scan.producer_error is not None:
         raise scan.producer_error
     if manifest is not None:
-        _verify_manifest_marker_agreement(manifest, payload, directory)
+        _verify_manifest_marker_agreement(manifest, payload)
         if audio_meta["channels"] != len(manifest.channel_order):
             raise DatasetLayoutError(
                 f"shard {shard_label} file {audio_meta['path']}: channel count "
@@ -655,7 +655,6 @@ def classify_session_lifecycle(session_root: str | Path) -> str:
 def _verify_manifest_marker_agreement(
     manifest: AudioDatasetManifest,
     marker: Mapping[str, Any],
-    directory: Path,
 ) -> None:
     shard_value = marker["shard_id"]
     matches = [shard for shard in manifest.shards if shard.shard_id == shard_value]

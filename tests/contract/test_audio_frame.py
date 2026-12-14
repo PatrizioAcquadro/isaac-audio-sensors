@@ -14,8 +14,10 @@ from isaac_audio_sensors.core.constants import (
     POSE3D_FIELDS,
 )
 from isaac_audio_sensors.core.io.traces import (
+    append_frame_jsonl,
     frame_from_trace_dict,
     frame_to_trace_dict,
+    write_frame_trace,
 )
 from isaac_audio_sensors.core.types import (
     AudioObservation,
@@ -28,7 +30,7 @@ from isaac_audio_sensors.core.types import (
 TRACE_DIR = Path("examples/traces")
 
 
-def test_serialized_fields_match_v3_dataclass_contracts() -> None:
+def test_serialized_fields_match_frame_dataclasses() -> None:
     payload = frame_to_trace_dict(_contract_frame())
 
     assert set(payload) == set(FRAME_TOP_LEVEL_FIELDS)
@@ -43,18 +45,21 @@ def test_serialized_fields_match_v3_dataclass_contracts() -> None:
     )
 
 
-def test_json_and_ndjson_trace_corpus_round_trips_byte_for_byte() -> None:
-    payloads = list(_iter_corpus_payloads())
-
-    assert payloads
-    assert any(path.suffix == ".json" for path, _ in payloads)
-    assert any(path.suffix == ".ndjson" for path, _ in payloads)
-    for path, payload in payloads:
-        assert frame_to_trace_dict(frame_from_trace_dict(payload)) == payload, path
-
-
-def test_trace_corpus_has_v3_observation_cases_only() -> None:
-    payloads = [payload for _, payload in _iter_corpus_payloads()]
+def test_v4_examples_round_trip_through_trace_writers(tmp_path: Path) -> None:
+    payloads = []
+    paths = [*TRACE_DIR.glob("*.json"), *TRACE_DIR.glob("*.ndjson")]
+    assert {path.suffix for path in paths} == {".json", ".ndjson"}
+    for path in paths:
+        output = tmp_path / path.name
+        text = path.read_text(encoding="utf-8")
+        multiline = path.suffix == ".ndjson"
+        write = append_frame_jsonl if multiline else write_frame_trace
+        for record in text.splitlines() if multiline else [text]:
+            payload = json.loads(record)
+            assert payload["schema_version"] == "ias.audio_sensor_frame.v4"
+            write(frame_from_trace_dict(payload), output)
+            payloads.append(payload)
+        assert output.read_bytes() == path.read_bytes()
 
     assert any(not payload["observations"] for payload in payloads)
     assert any(
@@ -68,20 +73,6 @@ def test_trace_corpus_has_v3_observation_cases_only() -> None:
         for payload in payloads
         for observation in payload["observations"]
     )
-    assert not tuple(TRACE_DIR.glob("*.v2.json"))
-    assert not tuple(TRACE_DIR.glob("*.v2.ndjson"))
-
-
-def test_trace_corpus_files_are_deterministically_formatted() -> None:
-    for path in TRACE_DIR.glob("*.json"):
-        payload = json.loads(path.read_text(encoding="utf-8"))
-        assert path.read_text(encoding="utf-8") == (
-            json.dumps(payload, indent=2, sort_keys=True) + "\n"
-        )
-    for path in TRACE_DIR.glob("*.ndjson"):
-        for line in path.read_text(encoding="utf-8").splitlines():
-            payload = json.loads(line)
-            assert line == json.dumps(payload, separators=(",", ":"), sort_keys=True)
 
 
 def test_observation_origin_and_score_validation() -> None:
@@ -236,17 +227,6 @@ def _minimal_frame(**overrides: object) -> AudioSensorFrame:
     }
     values.update(overrides)
     return AudioSensorFrame(**values)
-
-
-def _iter_corpus_payloads():
-    for path in sorted(TRACE_DIR.glob("*.json")):
-        yield path, json.loads(path.read_text(encoding="utf-8"))
-    for path in sorted(TRACE_DIR.glob("*.ndjson")):
-        for line_number, line in enumerate(
-            path.read_text(encoding="utf-8").splitlines(), start=1
-        ):
-            assert line.strip(), (path, line_number)
-            yield path, json.loads(line)
 
 
 @pytest.mark.parametrize("confidence", [None, 0.0, 0.7])

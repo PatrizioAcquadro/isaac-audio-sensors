@@ -27,6 +27,7 @@ from isaac_audio_sensors.recording.manifest import (
 from isaac_audio_sensors.recording.serialization import (
     read_dataset_manifest,
 )
+from tests.helpers import tree_bytes
 
 REFERENCE = Path("tests/fixtures/recording/session")
 TVT_RATIOS = {"train": 0.6, "validation": 0.2, "test": 0.2}
@@ -82,14 +83,6 @@ def _write_pretty_json(path: Path, payload: dict) -> None:
     path.write_text(
         json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8"
     )
-
-
-def _tree_bytes(root: Path) -> dict[str, bytes]:
-    return {
-        path.relative_to(root).as_posix(): path.read_bytes()
-        for path in sorted(root.rglob("*"))
-        if path.is_file()
-    }
 
 
 def test_same_seed_is_identical_and_different_seed_reshuffles_groups():
@@ -274,7 +267,7 @@ def test_fit_holdout_round_trip_refuses_apply_and_detects_tamper(tmp_path):
 def test_apply_reference_copy_revalidates_and_only_changes_manifest(tmp_path):
     root = tmp_path / "reference"
     shutil.copytree(REFERENCE, root)
-    before = _tree_bytes(root)
+    before = tree_bytes(root)
     manifest = read_dataset_manifest(root / "manifest.json")
     plan = build_split_plan(
         root,
@@ -286,7 +279,7 @@ def test_apply_reference_copy_revalidates_and_only_changes_manifest(tmp_path):
     write_dataset_manifest(updated, root / "manifest.json")
 
     report = validate_dataset(root)
-    after = _tree_bytes(root)
+    after = tree_bytes(root)
     assert report.status == "passed"
     assert report.error_count == 0
     assert {split.name for split in updated.splits} == {"train", "test"}

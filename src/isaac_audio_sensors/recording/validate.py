@@ -181,9 +181,7 @@ def validate_dataset(
         dataset = SessionDataset.open(root, allow_incomplete=allow_incomplete)
     except DatasetLayoutError as exc:
         return _report(
-            _FindingAccumulator(
-                (_error_finding(exc, time_gap_mode=preserve_time_gaps),)
-            ),
+            _FindingAccumulator((_error_finding(exc),)),
             Statistics.empty(),
         )
 
@@ -205,7 +203,7 @@ def validate_dataset(
             marker = verified.marker
             dataset._verified_markers[shard.shard_id] = marker
         except DatasetLayoutError as exc:
-            findings.add(_error_finding(exc, time_gap_mode=preserve_time_gaps))
+            findings.add(_error_finding(exc))
             builder.add_skipped_shard()
             continue
         verified_markers[shard.shard_id] = marker
@@ -222,7 +220,7 @@ def validate_dataset(
         try:
             findings.extend(_time_gap_findings(root, dataset, verified_markers))
         except DatasetLayoutError as exc:
-            findings.add(_error_finding(exc, time_gap_mode=True))
+            findings.add(_error_finding(exc))
             time_gap_layout_error = True
 
     if len(verified_markers) == len(loadable_shards) and not time_gap_layout_error:
@@ -230,7 +228,7 @@ def validate_dataset(
             for item in dataset.iter_records():
                 builder.add_frame(item)
         except DatasetLayoutError as exc:
-            findings.add(_error_finding(exc, time_gap_mode=preserve_time_gaps))
+            findings.add(_error_finding(exc))
     else:
         # Bad shards are isolated; records from independently verified shards
         # remain useful and are streamed without attempting cross-shard claims.
@@ -533,12 +531,7 @@ def _check_wav_finiteness(
         )
 
 
-def _error_finding(
-    error: DatasetLayoutError,
-    *,
-    time_gap_mode: bool = False,
-) -> Finding:
-    del time_gap_mode
+def _error_finding(error: DatasetLayoutError) -> Finding:
     return Finding(
         code=error.code,
         severity="error",

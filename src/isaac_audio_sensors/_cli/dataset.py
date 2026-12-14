@@ -3,59 +3,38 @@
 from __future__ import annotations
 
 import argparse
-from pathlib import Path
 
-from isaac_audio_sensors._cli.output import _fail, _print_json, _write_json_output
+from isaac_audio_sensors._cli.output import _emit_report, _fail
 
 
-def _dataset_validate(args: argparse.Namespace) -> int:
+def _dataset_report(args: argparse.Namespace) -> int:
     from isaac_audio_sensors.recording import DatasetLayoutError, validate_dataset
 
+    stats_only = args.dataset_command == "stats"
+    label = "dataset statistics" if stats_only else "dataset validation"
     try:
         report = validate_dataset(
             args.session_root,
             allow_incomplete=args.allow_incomplete,
             deep_audio=args.deep_audio,
         )
-        payload = report.to_dict()
-        if args.json_path == "-":
-            _print_json(payload)
+        stats = report.statistics
+        counts = (
+            f"episodes={stats.episode_count} shards={stats.shard_count} "
+            f"frames={stats.frame_count}"
+        )
+        if stats_only:
+            payload = stats.to_dict()
+            summary = f"{label}: {counts}"
         else:
-            print(
-                f"dataset validation {report.status}: "
-                f"episodes={report.statistics.episode_count} "
-                f"shards={report.statistics.shard_count} "
-                f"frames={report.statistics.frame_count} "
+            payload = report.to_dict()
+            summary = (
+                f"{label} {report.status}: {counts} "
                 f"errors={report.error_count} warnings={report.warning_count}"
             )
-            if args.json_path is not None:
-                _write_json_output(Path(args.json_path), payload)
+        _emit_report(payload, args.json_path, summary)
     except (DatasetLayoutError, OSError, ValueError) as exc:
-        return _fail("dataset validation", exc)
-    return 1 if report.status == "failed" else 0
-
-
-def _dataset_stats(args: argparse.Namespace) -> int:
-    from isaac_audio_sensors.recording import DatasetLayoutError, validate_dataset
-
-    try:
-        report = validate_dataset(
-            args.session_root,
-            allow_incomplete=args.allow_incomplete,
-        )
-        payload = report.statistics.to_dict()
-        if args.json_path in {None, "-"}:
-            _print_json(payload)
-        else:
-            print(
-                "dataset statistics: "
-                f"episodes={report.statistics.episode_count} "
-                f"shards={report.statistics.shard_count} "
-                f"frames={report.statistics.frame_count}"
-            )
-            _write_json_output(Path(args.json_path), payload)
-    except (DatasetLayoutError, OSError, ValueError) as exc:
-        return _fail("dataset statistics", exc)
+        return _fail(label, exc)
     return 1 if report.status == "failed" else 0
 
 

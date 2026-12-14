@@ -3,6 +3,7 @@ from __future__ import annotations
 import sys
 import types
 from collections.abc import Mapping
+from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -254,6 +255,14 @@ def run_frame_pipeline(
         perception=AudioPerceptionPipeline(max_observations=max_observations),
         waveform_sink=waveform_sink,
     )
+
+
+def tree_bytes(root: Path) -> dict[str, bytes]:
+    return {
+        path.relative_to(root).as_posix(): path.read_bytes()
+        for path in sorted(root.rglob("*"))
+        if path.is_file()
+    }
 
 
 def signal_block_for_frame(frame: AudioSensorFrame, samples) -> MicrophoneSignalBlock:

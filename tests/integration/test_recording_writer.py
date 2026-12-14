@@ -19,7 +19,7 @@ from isaac_audio_sensors.recording import (
     SessionRecorder,
     validate_dataset,
 )
-from tests.helpers import signal_block_for_frame
+from tests.helpers import signal_block_for_frame, tree_bytes
 
 
 def _configuration(*, aligned: bool, dataset_id: str = "recording_test") -> dict:
@@ -107,14 +107,7 @@ def test_recording_is_deterministic_and_loadable(tmp_path, aligned):
     _record(first, aligned=aligned)
     _record(second, aligned=aligned)
 
-    def files(root: Path) -> dict[str, bytes]:
-        return {
-            path.relative_to(root).as_posix(): path.read_bytes()
-            for path in sorted(root.rglob("*"))
-            if path.is_file()
-        }
-
-    assert files(first) == files(second)
+    assert tree_bytes(first) == tree_bytes(second)
     assert len(list(SessionDataset.open(first).iter_records())) == 7
     assert validate_dataset(first).status == "passed"
 
@@ -215,7 +208,7 @@ def test_resume_after_process_crash_matches_control(tmp_path):
         from tests.integration.test_recording_writer import (
             _audio, _configuration, _frame, _kwargs
         )
-        from tests.helpers import signal_block_for_frame
+        from tests.helpers import signal_block_for_frame, tree_bytes
         root = sys.argv[1]
         recorder = SessionRecorder(root, _configuration(aligned=False), **_kwargs())
         recorder.begin_episode('scene', 'env', 'scene')
