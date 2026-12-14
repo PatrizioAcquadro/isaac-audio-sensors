@@ -53,3 +53,11 @@ Added the [[decisions/publication-roadmap|publication roadmap]] and linked it fr
 ## 2026-12-14 — lint: Verify the publication roadmap
 
 Checked the wiki structure, page index, links, heading targets, version references, trial counts and Markdown whitespace. Cross-checked the proposed indoor criteria against the maintained quality and timing tools.
+
+## 2026-12-14 — update: Focus the paper on the SDK
+
+Revised the [[decisions/publication-roadmap|publication roadmap]] around a portable microphone-to-observation benchmark, seven SDK work areas and a joint quality and delivery comparison. Removed the planned robot task evaluation. No new experimental results are claimed.
+
+## 2026-12-14 — lint: Check the SDK paper plan
+
+Verified wiki navigation, reference files, release documentation and version checks, trial counts and Markdown whitespace. Checked the proposed criteria against the existing scoring tools and both saved indoor reports.

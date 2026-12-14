@@ -3,8 +3,10 @@
 Updated: 2026-12-14. Package version: `3.0.0`.
 
 The [publication roadmap](decisions/publication-roadmap.md) targets a first
-submission on January 4, 2027. It starts with a portable baseline and physical
-error diagnosis. The proposed comparisons have not yet been run.
+submission on January 4, 2027. The planned systems paper evaluates the SDK from
+microphone samples through live Lab observations and replay. The first milestone
+is a public example measuring localization quality and delivery together.
+The proposed comparisons have not yet been run.
 
 ## What can I run?
 

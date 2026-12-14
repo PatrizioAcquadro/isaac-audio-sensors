@@ -9,7 +9,7 @@
 | Attach a sensor in Isaac Sim or author a scene in Kit | [Sim and Kit](topics/isaac-sim-and-kit.md) · [Native Geometry setup](topics/geometry-acoustics.md) |
 | Use audio observations in Isaac Lab | [Lab integration](topics/isaac-lab-integration.md) |
 | Develop or validate a change | [System architecture](topics/system-architecture.md) · [Validation and release](topics/validation-and-release.md) |
-| Prepare the research paper | [Publication roadmap](decisions/publication-roadmap.md) · [Current evidence](status.md) |
+| Prepare the SDK systems paper | [Publication roadmap](decisions/publication-roadmap.md) · [Current evidence](status.md) |
 
 ## Topics
 
@@ -39,7 +39,7 @@
 
 ## Key Decisions
 
-- [[decisions/publication-roadmap|Publication Roadmap]] — three-week plan for SDK improvements, matched experiments, submission and publication.
+- [[decisions/publication-roadmap|Publication Roadmap]] — three-week plan for a systems paper on SDK design, sensor quality, runtime, scale and reproducibility.
 - [[decisions/product-boundary-and-compatibility|Product Boundary and Compatibility]] — supported interfaces and v3 migration.
 - [[decisions/robot-audition-fidelity|Robot-Audition Fidelity]] — supported domain, acceptance budgets, and provider limits.
 - [[decisions/continuous-acoustic-clock|Continuous Acoustic Clock]] — arrival timing, motion, and lifecycle assumptions.
