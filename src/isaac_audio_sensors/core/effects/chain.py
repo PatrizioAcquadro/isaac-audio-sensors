@@ -73,29 +73,15 @@ class ChannelEffectsChain:
             )
             if response_diagnostics:
                 diagnostics["channel_response"] = response_diagnostics
-        if self.config.noise.enabled:
-            output, noise_diagnostics = apply_noise(
-                output,
-                mic_ids=mic_ids,
-                sample_rate_hz=sample_rate_hz,
-                frame_id=frame_id,
-                nominal_window_start_sample=nominal_window_start_sample,
-                config=self.config.noise,
-                microphone_self_noise_db=microphone_self_noise_db,
-            )
-            if noise_diagnostics:
-                diagnostics["noise"] = noise_diagnostics
-        if self.config.electronics.enabled:
-            output, electronics_diagnostics = apply_electronics(
-                output,
-                mic_ids=mic_ids,
-                sample_rate_hz=sample_rate_hz,
-                frame_id=frame_id,
-                config=self.config.electronics,
-                seed=self.config.noise.seed,
-            )
-            diagnostics["electronics"] = electronics_diagnostics
-        return output, diagnostics
+        return self._finish_mixture(
+            output,
+            diagnostics,
+            mic_ids,
+            sample_rate_hz,
+            frame_id,
+            nominal_window_start_sample,
+            microphone_self_noise_db,
+        )
 
     def apply_premix(
         self,
@@ -154,8 +140,29 @@ class ChannelEffectsChain:
             runtime_profile=runtime_profile,
             microphone_self_noise_db=microphone_self_noise_db,
         )
-        output = samples
-        stage_diagnostics: dict[str, Any] = {}
+        return self._finish_mixture(
+            samples,
+            {},
+            mic_ids,
+            sample_rate_hz,
+            frame_id,
+            nominal_window_start_sample,
+            microphone_self_noise_db,
+            observed_sample_count,
+        )
+
+    def _finish_mixture(
+        self,
+        output: np.ndarray,
+        stage_diagnostics: dict[str, Any],
+        mic_ids: Sequence[str],
+        sample_rate_hz: int,
+        frame_id: str,
+        nominal_window_start_sample: int,
+        microphone_self_noise_db: dict[str, float | None] | None,
+        observed_sample_count: int | None = None,
+    ) -> tuple[np.ndarray, dict[str, Any]]:
+        """Apply noise and electronics once after input validation."""
         if self.config.noise.enabled:
             output, noise_diagnostics = apply_noise(
                 output,

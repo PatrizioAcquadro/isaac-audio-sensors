@@ -441,37 +441,23 @@ def apply_room_effects(
             rendered.mixture = summed
         else:
             rendered.mixture[:, : summed.shape[1]] = summed
-        if effects.noise.enabled or effects.electronics.enabled:
-            rendered.mixture, diagnostics = effects_chain.apply_mixture(
+    else:
+        if effects.channel_response.enabled:
+            rendered.mixture, diagnostics = effects_chain.apply_premix(
                 rendered.mixture,
                 mic_ids=prepared.mic_ids,
                 sample_rate_hz=prepared.sample_rate_hz,
                 frame_id=prepared.frame_id,
                 backend_id=backend_id,
                 runtime_profile=runtime_profile,
-                nominal_window_start_sample=prepared.nominal_window_start_sample,
-                observed_sample_count=prepared.window_sample_count,
                 microphone_self_noise_db=prepared.microphone_self_noise_db,
             )
             if diagnostics:
                 rendered.effect_diagnostics.update(diagnostics)
-        return
+        rendered.mixture = rendered.mixture[
+            :, crop_start : crop_start + prepared.window_sample_count
+        ]
 
-    if effects.channel_response.enabled:
-        rendered.mixture, diagnostics = effects_chain.apply_premix(
-            rendered.mixture,
-            mic_ids=prepared.mic_ids,
-            sample_rate_hz=prepared.sample_rate_hz,
-            frame_id=prepared.frame_id,
-            backend_id=backend_id,
-            runtime_profile=runtime_profile,
-            microphone_self_noise_db=prepared.microphone_self_noise_db,
-        )
-        if diagnostics:
-            rendered.effect_diagnostics.update(diagnostics)
-    rendered.mixture = rendered.mixture[
-        :, crop_start : crop_start + prepared.window_sample_count
-    ]
     if effects.noise.enabled or effects.electronics.enabled:
         rendered.mixture, diagnostics = effects_chain.apply_mixture(
             rendered.mixture,

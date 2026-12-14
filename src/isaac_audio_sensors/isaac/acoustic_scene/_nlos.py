@@ -188,30 +188,7 @@ class NLOSStream:
                 stream.cursor = stream.input_start = self.start
                 self.streams[source.source_id] = stream
         for entity_id, entity, trajectory in entities:
-            if window_motion is None:
-                trajectory.observe(
-                    time,
-                    entity.position_world,
-                    entity.velocity_world_mps,
-                    entity.orientation_world_quat,
-                )
-            else:
-                for segment in window_motion.segments:
-                    motion = segment.entities[entity_id]
-                    trajectory.observe(
-                        segment.start_time_s,
-                        motion.start_position_world_m,
-                        motion.velocity_world_mps,
-                        motion.start_orientation_world_xyzw
-                        or entity.orientation_world_quat,
-                    )
-                    trajectory.observe(
-                        segment.end_time_s,
-                        motion.end_position_world_m,
-                        motion.velocity_world_mps,
-                        motion.end_orientation_world_xyzw
-                        or entity.orientation_world_quat,
-                    )
+            trajectory.observe_window(entity_id, entity, time, window_motion)
 
     def process(self, scene, array, start, emissions, count):
         end = start + count

@@ -51,6 +51,31 @@ class Trajectory:
             self.velocities.insert(index, speed)
             self.orientations.insert(index, orientation)
 
+    def observe_window(self, entity_id, entity, start_time, plan):
+        """Record the supplied motion segments or the single observed pose."""
+        if plan is None:
+            self.observe(
+                start_time,
+                entity.position_world,
+                entity.velocity_world_mps,
+                entity.orientation_world_quat,
+            )
+            return
+        for segment in plan.segments:
+            motion = segment.entities[entity_id]
+            self.observe(
+                segment.start_time_s,
+                motion.start_position_world_m,
+                motion.velocity_world_mps,
+                motion.start_orientation_world_xyzw or entity.orientation_world_quat,
+            )
+            self.observe(
+                segment.end_time_s,
+                motion.end_position_world_m,
+                motion.velocity_world_mps,
+                motion.end_orientation_world_xyzw or entity.orientation_world_quat,
+            )
+
     def at(self, times):
         times = np.asarray(times, dtype=float)
         p = np.asarray(self.positions)
@@ -259,31 +284,7 @@ class ArrivalStream:
         entities.append((("array", array.array_id), array))
         for key, entity in entities:
             trajectory = self.trajectories.setdefault(key, Trajectory())
-            entity_id = key[1]
-            if plan is not None:
-                for segment in plan.segments:
-                    motion = segment.entities[entity_id]
-                    trajectory.observe(
-                        segment.start_time_s,
-                        motion.start_position_world_m,
-                        motion.velocity_world_mps,
-                        motion.start_orientation_world_xyzw
-                        or entity.orientation_world_quat,
-                    )
-                    trajectory.observe(
-                        segment.end_time_s,
-                        motion.end_position_world_m,
-                        motion.velocity_world_mps,
-                        motion.end_orientation_world_xyzw
-                        or entity.orientation_world_quat,
-                    )
-            else:
-                trajectory.observe(
-                    window.start_time_s,
-                    entity.position_world,
-                    entity.velocity_world_mps,
-                    entity.orientation_world_quat,
-                )
+            trajectory.observe_window(key[1], entity, window.start_time_s, plan)
         farthest = max(
             (
                 np.linalg.norm(np.asarray(s.position_world) - array.position_world)
