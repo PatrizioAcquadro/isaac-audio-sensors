@@ -119,3 +119,15 @@ warm-up, preparation and reset; host RSS and CUDA allocator peaks have distinct
 scopes. [[experiments/geometry-acoustics-admission#08.3 operating runtime and cost (2026-09-19)|The operating results]]
 own measured costs and limitations. There is no real-time threshold or inference
 to complex rooms, large batches or physical transfer.
+
+The Lab smoke reports two independent comparisons. `entity_reference_parity`
+compares scalar and CUDA perception on identical microphone samples.
+`entity_quality` compares a snapshot of observed directions with the directions
+from the array to the emitters. For the one- and two-source fixtures, a complete
+set requires the correct count and a distinct estimate within 20° of each
+source. The nearest-direction percentile alone cannot establish this.
+
+Earlier screen runs measured direction from the world origin and could count
+one estimate for two nearby emitters. Discard those screen accuracy scores
+when comparing profiles. The recorded samples, timings and same-signal parity
+measurements remain independent of this scoring change.

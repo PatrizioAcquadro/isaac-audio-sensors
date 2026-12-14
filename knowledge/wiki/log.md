@@ -69,3 +69,11 @@ Consolidated the [[decisions/product-boundary-and-compatibility|upgrade guide]],
 ## 2026-12-14 — lint: Check the maintained wiki
 
 Verified index coverage, internal links and headings, repository references, package version and Markdown whitespace. Checked recording contracts and ONR review status against the retained evidence.
+
+## 2026-12-14 — update: Correct the Lab screen comparison
+
+The [[topics/validation-and-release#Geometry operating gate|Lab smoke]] now uses the receiver position and distinct direction matches. Earlier screen accuracy scores are invalid. Timing and same-signal comparisons remain separate.
+
+## 2026-12-14 — lint: Verify scoring references
+
+Checked the documented metric against the scorer and translated-receiver regression. Wiki links, anchors and release documentation checks passed.

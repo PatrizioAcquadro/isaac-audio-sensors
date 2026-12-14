@@ -786,7 +786,9 @@ def _entity_quality(torch, sensor, scene, sources):
     positions = torch.stack(
         [scene[name].data.root_state_w[:, :3] for name in names], dim=1
     )
-    expected = torch.nn.functional.normalize(positions, dim=-1)
+    # This fixture mounts the array at the robot origin with identity rotation.
+    receiver = scene["robot"].data.root_state_w[:, None, :3]
+    expected = torch.nn.functional.normalize(positions - receiver, dim=-1)
     observed = sensor.data
     az, el = torch.deg2rad(observed.bearing_deg), torch.deg2rad(observed.elevation_deg)
     vectors = torch.stack(
@@ -796,11 +798,18 @@ def _entity_quality(torch, sensor, scene, sources):
     difference = torch.rad2deg(
         torch.acos((vectors @ expected.transpose(-1, -2)).clamp(-1, 1))
     )
-    errors = difference.masked_fill(
-        ~observed.bearing_deg_mask[..., None], torch.inf
-    ).amin(dim=1)
+    valid = observed.observation_mask & observed.bearing_deg_mask
+    difference = difference.masked_fill(~valid[..., None], torch.inf)
+    errors = difference.amin(dim=1)
     counts = observed.observation_mask.sum(dim=1)
-    complete = (counts == sources) & (errors <= 20).all(dim=1)
+    # For one or two sources, covering both sides guarantees a distinct match
+    # for every source. A single estimate between two nearby emitters cannot pass.
+    within = difference <= 20
+    complete = (
+        (counts == sources)
+        & within.any(dim=1).all(dim=1)
+        & (within.any(dim=2).sum(dim=1) == sources)
+    )
     finite = errors[torch.isfinite(errors)]
     return {
         "complete_sets_within_20deg": float(complete.float().mean()),

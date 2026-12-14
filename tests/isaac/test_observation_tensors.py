@@ -252,3 +252,30 @@ def test_confidence_availability_is_independent_of_direction(device):
     assert data.bearing_deg_mask.all()
     assert data.bearing_confidence_mask.tolist() == [[False, True, True]]
     assert data.bearing_confidence.tolist()[0] == pytest.approx([0, 0, 0.7])
+
+
+def test_screen_score_uses_receiver_origin_and_distinct_directions():
+    from types import SimpleNamespace
+
+    from tools.smoke.live_isaac_lab_audio_smoke import _entity_quality
+
+    def entity(x, y):
+        return SimpleNamespace(
+            data=SimpleNamespace(root_state_w=torch.tensor([[x, y, 1.2]]))
+        )
+
+    # The screen fixture has two emitters only 11.31 degrees apart. A single
+    # forward estimate lies inside both 20 degree tolerances.
+    scene = {
+        "robot": entity(-2, 0),
+        "speaker": entity(2, 0),
+        "second_speaker": entity(2, -0.8),
+    }
+    forward = _observation(doa=DoaEstimate(estimated_bearing_deg=0.0))
+    for angle, expected in [(348.69, 1.0), (130.0, 0.0)]:
+        second = _observation(doa=DoaEstimate(estimated_bearing_deg=angle))
+        data = AudioArraySensorData.from_observations(
+            [[forward, second]], max_observations=3, device="cpu"
+        )
+        score = _entity_quality(torch, SimpleNamespace(data=data), scene, 2)
+        assert score["complete_sets_within_20deg"] == expected
