@@ -1,9 +1,8 @@
 # Consumer Audio Indoor Quality
 
 Measured 2026-10-09 in the separate `PatrizioAcquadro/audio-indoor-quality`
-worktree, from common baseline `6c65a69`. The main checkout and parallel
-`audio-runtime-performance` checkout were not switched or modified. Historical
-[[experiments/consumer-audio-dynamic-quality|dynamic-quality evidence]] remains intact.
+worktree from baseline `6c65a69`, following the
+[[experiments/consumer-audio-dynamic-quality|dynamic-quality study]].
 
 **Outcome:** a bounded single-voice indoor profile exceeds 90% complete direction
 sets in every declared static/source-motion/receiver-rotation/joint condition and
@@ -270,8 +269,7 @@ fresh updates. Older count agreement is 2,080/2,080, fresh 2,879/2,880; directio
 difference p95 is .0000256/.0000204 degrees. One finite fresh count discrepancy
 is `room_receiver_1` at 1.9 s: scalar has one correct direction, CUDA adds one
 event. It remains within the existing >=97% gate; this is not exact identity.
-The other three fresh references also pass that gate. Every report identifies the SDK
-source path in this worktree.
+The other three fresh references also pass that gate.
 
 ### Replay requirements
 

@@ -252,20 +252,30 @@ results belong to [[experiments/geometry-acoustics-admission|the admission recor
 
 `GeometryAcousticsConfig.nlos=SteamNLOSConfig()` enables the native selected-route
 component; `None` preserves the intermediate. Use the checked extension binary
-as `library_path`, with the existing separate specular binary. Build it with:
+as `library_path` alongside the separate specular binary. The builder needs
+the original Steam CMake build tree, including its object files and link
+instructions. Keep that tree and the installed dependencies intact. Write
+a candidate to a separate path so a rebuild cannot displace a working provider.
 
 ```bash
 .venv/bin/python tools/native/build_pathing.py \
   --source build/qualification/r9/steam-audio/core \
   --build build/qualification/r9/steam-audio/core/build/r9-release \
-  --output build/native/libias_pathing.so
+  --output build/native/libias_pathing.candidate.so
+sha256sum build/native/libias_pathing.candidate.so
 ```
 
-The builder preserves the SDK and original provider; temporary debug paths are
-normalized so repeated builds against the same inputs are byte-identical. The
-binding accepts only the explicitly checked original/extension artifacts, then
-checks private route/probe/visibility ABIs. Selected routes require ABI 2, which retains original endpoint
-probe IDs separately from simplified topology. The probe and visibility interfaces
+Compare the full digest with `NLOS_LIBRARY_SHA256` in
+[the Steam binding](../../../src/isaac_audio_sensors/isaac/acoustic_scene/steam.py).
+A match permits use of the candidate. The live tests default to
+`build/native/libias_pathing.so`. If the digest differs, keep the qualified
+library and requalify the candidate separately. Even a compiler patch can
+change the binary identity. Repeating a build with the same toolchain only
+establishes repeatability.
+
+The binding also checks the private route, probe and visibility interfaces.
+Selected routes require ABI 2, which retains the original endpoint probe IDs
+separately from simplified topology. The probe and visibility interfaces
 each use ABI 1.
 
 Steam generates floor probes inside the prepared static bounds, with defaults

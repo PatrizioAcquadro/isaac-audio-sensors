@@ -1,6 +1,6 @@
 # Geometry Acoustics Admission Evidence
 
-Decisive results from 2026-09-10–19. [[decisions/robot-audition-fidelity|Robot-Audition Fidelity]] owns acceptance criteria; [[implementation_phases/08-geometry-acoustics-integration|Phase 08]] owns execution order; [[topics/geometry-acoustics|Geometry Acoustics]] owns interfaces and builds.
+September 2026 admission and subsequent checks. [[decisions/robot-audition-fidelity|Robot-Audition Fidelity]] owns acceptance criteria; [[implementation_phases/08-geometry-acoustics-integration|Phase 08]] owns execution order; [[topics/geometry-acoustics|Geometry Acoustics]] owns interfaces and builds.
 
 ## Admission summary
 
@@ -17,6 +17,31 @@ Decisive results from 2026-09-10–19. [[decisions/robot-audition-fidelity|Robot
 **08.2 (Milestone 2) is complete within the bounds above.** Step 4 passes combined
 streaming and integration. **08.3 and Phase 08 are complete within these bounds:**
 operating/runtime checks and clean-source distribution closeout pass.
+
+## Two-source screen check (2026-12-14)
+
+**The sensor detected two events but failed to localize both emitters.**
+The live Lab smoke used the scorer recorded in `fd37162`, the combined
+Geometry screen, a `quad_front` array, 750 ms context and two sources
+separated by 11.31°. The 16 environments repeated the same geometry and
+signals to check batch behavior. Together they represent one localization
+scenario.
+
+| Question | Observed result |
+| --- | --- |
+| Did CUDA and the scalar reference agree on the event count for identical samples? | 16/16 in the reference check |
+| How many observations were present at the scored instant? | Two in every environment |
+| Did each emitter have a distinct estimate within 20°? | 0/16 complete sets |
+| What was the 95th percentile of nearest-direction error? | 19.15°. One estimate can be nearest to both sources. |
+
+The test measures directions to emitters. Indirect sound may arrive from other
+directions. The result identifies a limit of source localization in this fixture.
+It cannot establish a general error rate or a defect in sound propagation.
+
+For reproduction use the [[topics/validation-and-release#Geometry operating gate|Lab smoke]]
+with both native libraries, `--geometry-combined --perf-reference-check
+--perf-envs 16 --perf-sources 2 --perf-steps 5`. The retained local report is
+`build/validation/maintenance-20261214/lab-scored.json`.
 
 ## 08.3 operating runtime and cost (2026-09-19)
 
@@ -117,14 +142,14 @@ partially advanced environment state and report discontinuity on restart.
   agreement (two environment observations), angular p95/max 0.00840/0.00854
   degrees and independent PCM error at most 2.80e-9. Both layouts preserve existing
   masks and 2D/3D observation shapes; reference agreement does not validate events.
-- **`make check` passes**: 668 unit/contract, 336 integration and 58 release tests;
-  lint, version synchronization and whitespace checks pass. No required native or
-  live check was skipped.
 
-These are structural/consumer-compatibility checks, not full-room physical or task
-qualification. The square scene's nearest-source direction diagnostic p95 is
-34.09 degrees (raised: 34.85 degrees, including one three-event result for two
-sources); indirect arrival direction is not necessarily source bearing.
+The original screen diagnostic reported 34.09° for the square layout and
+34.85° for the raised layout. Both used the world origin instead of the
+receiver, so those percentiles are invalid for accuracy comparisons.
+The raised case still contains a three-event result for two sources.
+See the [[experiments/geometry-acoustics-admission#Two-source screen check (2026-12-14)|corrected screen experiment]]
+for the revised method on a different layout.
+
 Neither parity nor finite PCM establishes application performance. Source-stop means
 silence in the retained source schedule; source-list reconfiguration intentionally
 starts a discontinuous stream. Identical dynamic subdivision comparisons require

@@ -31,7 +31,7 @@
 
 - [[experiments/acoustic-provider-evaluation|Provider Evaluation]] — selection evidence and alternatives inspected.
 - [[experiments/geometry-acoustics-trial-protocol|Geometry Trial Protocol]] — fixtures, controlled references, and preparation limits.
-- [[experiments/geometry-acoustics-admission|Geometry Admission]] — native and RTX results, motion controls, and unresolved room equivalence.
+- [[experiments/geometry-acoustics-admission|Geometry Admission]] — native and RTX results, motion controls, two-source screen limits and room equivalence.
 - [[experiments/04-4-multisource-localization|Multisource Localization]] — stable-source reference and failed temporal candidates.
 - [[experiments/lab-perception-runtime|Lab Perception Runtime]] — scalar/CUDA parity, numerical corrections, and batch cost.
 - [[experiments/consumer-audio-operating-envelope|Operating Envelope]] — baseline natural-speech quality under motion and competition.
