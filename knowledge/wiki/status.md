@@ -1,6 +1,10 @@
 # Current Status
 
-Updated: 2026-11-23. Package version: `3.0.0`.
+Updated: 2026-12-14. Package version: `3.0.0`.
+
+The [publication roadmap](decisions/publication-roadmap.md) targets a first
+submission on January 4, 2027. It starts with a portable baseline and physical
+error diagnosis. The proposed comparisons have not yet been run.
 
 ## What can I run?
 
@@ -29,6 +33,6 @@ Updated: 2026-11-23. Package version: `3.0.0`.
 
 ## Distribution
 
-The v3.0.0 GitHub release at `9aeaea4` includes the Linux x86_64 Kit archive for Kit 110.1 and Python 3.12. The extracted release passed 39 live Kit workflow checks. Native Geometry libraries require separate setup. NVIDIA Community Registry discovery and installation remain unverified. [GitHub release](https://github.com/PatrizioAcquadro/isaac-audio-sensors/releases/tag/v3.0.0) · [Release validation](topics/validation-and-release.md)
+The v3.0.0 GitHub release at `9aeaea4` includes the Linux x86_64 Kit archive for Kit 110.1 and Python 3.12. The extracted release passed 39 live Kit workflow checks. Native Geometry libraries require separate setup. The [NVIDIA Kit Community catalog](https://docs.omniverse.nvidia.com/kit/docs/kit-registry-reference/latest/community/extensions.html) lists `isaac_audio_sensors.omni` version 1.0.0. Discovery and installation of v3.0.0 through the registry remain unverified. [GitHub release](https://github.com/PatrizioAcquadro/isaac-audio-sensors/releases/tag/v3.0.0) · [Release validation](topics/validation-and-release.md)
 
 PyPI published the wheel and source distribution on October 22, 2026, with provenance for both. The release workflow also passed public-index installation checks on Python 3.10, 3.11, and 3.12 and the Python 3.12 room/FLAC check. [PyPI release files](https://pypi.org/project/isaac-audio-sensors/3.0.0/) · [Release workflow](https://github.com/PatrizioAcquadro/isaac-audio-sensors/actions/runs/39832955999)

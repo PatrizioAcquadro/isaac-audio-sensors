@@ -45,3 +45,11 @@ Reorganized current capabilities, evidence, open issues, and release status. Mov
 ## 2026-11-23 — lint: Verify wiki navigation and release references
 
 Checked page coverage, internal links and heading anchors, package-version synchronization, and the published release evidence.
+
+## 2026-12-14 — update: Plan the first research submission
+
+Added the [[decisions/publication-roadmap|publication roadmap]] and linked it from the index and status. Separated proposed comparisons from historical measurements and the listed Kit v1 extension from unverified v3 registry installation.
+
+## 2026-12-14 — lint: Verify the publication roadmap
+
+Checked the wiki structure, page index, links, heading targets, version references, trial counts and Markdown whitespace. Cross-checked the proposed indoor criteria against the maintained quality and timing tools.
