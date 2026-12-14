@@ -241,7 +241,7 @@ single-voice room quality. Small replay timing is a preliminary cost comparison,
 not a real-time or 7.2 pass. Startup and every serial replay completion value
 remain in the timing artifacts; no startup deadline is inferred.
 
-## Configuration, validation and 7.2 handoff
+## Configuration and validation
 
 For **bounded one-audible-voice trials in this LOS room/free-field fixture**:
 
@@ -273,60 +273,30 @@ event. It remains within the existing >=97% gate; this is not exact identity.
 The other three fresh references also pass that gate. Every report identifies the SDK
 source path in this worktree.
 
-Host checks pass 689 unit/contract, 360 integration and 56 release tests. CUDA
-mixture/contract tests pass 44 cases, including -9 dB independent spectral support,
-batch isolation, silence, partial reset, ordering and capacity. Supported live
-Lab initialization passes 46 configuration/observation/lifecycle tests. These
-contract gates do not substitute for acoustic or loaded-runtime qualification.
-No source changes are pushed or merged into the parallel branch.
+### Replay requirements
 
-Retained scripts, frozen configuration, new PCM and preparation data:
-`local/indoor-quality/`. Reports, per-window scalar/CUDA results, failed attempt,
-selection, timing and test logs: `build/validation/indoor-quality/`. New execution
-directories are distinct; main-checkout inputs, libraries and historical evidence
-were read only, and `knowledge/raw/` was untouched.
-
-From the original quality worktree, reproduce a **new** paired measurement:
+The original quality worktree stored the confirmation waveforms under
+`local/indoor-quality/confirmation-01/received/` and the per-window results
+under `build/validation/indoor-quality/`. These ignored inputs are absent
+from a public checkout. See [[implementation_phases/squadbot-audio-runtime-readiness#Artifacts|artifact locations]]
+for historical provenance. With the original PCM available, set
+`RECEIVED` to its directory and use the [[topics/validation-and-release#Live runtime gates|configured Lab runtime]].
 
 ```bash
-IAS_MAIN=/home/pacquadr/Desktop/isaac-audio-sensors
-IAS_QUALITY_PATH="$PWD/src:$PWD:$IAS_MAIN/build/validation/phase06_1/runtime_deps:$IAS_MAIN/build/validation/continuity_runtime_deps"
-IAS_QUALITY_RUN="build/validation/indoor-quality/replay-$(date +%Y%m%d-%H%M%S)"
-mkdir -p "$IAS_QUALITY_RUN"
-flock -x /tmp/isaac-audio-sensors-gpu.lock \
-  env OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 PYTHONPATH="$IAS_QUALITY_PATH" \
-  /home/pacquadr/isaacsim/python.sh tools/validation/lab_perception.py \
-  --inputs-dir local/indoor-quality/confirmation-01/received \
-  --layouts square --input-glob '*_{layout}_*.npz' --include-rows \
-  --localization-context-s .2 --no-localization-wpe \
-  --localization-spatial-coherence .98 --out "$IAS_QUALITY_RUN/report.json"
+PYTHONPATH="$PWD/src:$PYTHONPATH" OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 \
+  isaaclab -p tools/validation/lab_perception.py \
+  --inputs-dir "$RECEIVED" --layouts square --input-glob '*_{layout}_*.npz' \
+  --include-rows --localization-context-s .2 --no-localization-wpe \
+  --localization-spatial-coherence .98 \
+  --out "build/validation/indoor-quality-$(date +%Y%m%d-%H%M%S).json"
 ```
 
-Use `--input-glob '*_{layout}_room_joint_*.npz'` for a small one-voice indoor
-handoff; all-input replay intentionally retains the unsupported competing cases.
-From integrated `main`, pass the original quality worktree's absolute received
-directory as `--inputs-dir` and save the new output under main's `build/validation/`.
-[[implementation_phases/squadbot-audio-runtime-readiness#Artifacts|Artifact locations]]
-identify the preserved worktrees; the PCM is read without changing it.
-Omit coherence to reproduce direct 200 ms; omit coherence and no-WPE and set `.25`
-for WPE 250 ms; omit all three settings for the historical 750 ms reference.
-`--rescore-report` preserves saved profile metadata and recomputes metrics without
-inference. No private scoring reference is consumed by the sensor.
+The full replay includes competing voices. The narrower
+`*_{layout}_room_joint_*.npz` pattern covers a single moving voice.
+For direct 200 ms omit the coherence threshold. For 250 ms WPE also omit
+`--no-localization-wpe` and select `.25`. Omitting all three options restores
+the historical 750 ms profile.
 
-For a fresh preparation, run retained `prepare_confirmation.py` with a new
-`--out` directory, the same source path/dependencies and main-checkout
-`build/qualification/r9/steam-audio/core/build/r9-release/src/core/libphonon.so`
-and `build/native/libias_specular.so` arguments under the same lock. The script
-asserts the worktree import and refuses an existing output directory. The retained
-`timing_profile.py --profile filtered --out <new-directory>` reproduces isolated
-single-array cost; use `direct`, `wpe`, or `baseline` for references.
-
-7.2 can now measure this explicit SDK configuration for one-voice indoor tests:
-producer/acquisition, buffering, actual observation age, scheduling/queues,
-rendering/simulation load, wall-clock onset/direction age and environment scaling.
-It must preserve this quality and contract evidence while measuring or optimizing.
-Multisource overlap and weak-source recall need further perception work; no
-loaded runtime measurement is presented as resolving them.
-
-[[implementation_phases/squadbot-audio-runtime-readiness|Consumer readiness]] ·
-[[topics/isaac-lab-integration|Configuration contracts]] · [[index|Wiki index]]
+The [[experiments/consumer-audio-runtime-performance#Combined indoor qualification — 2026-10-14|subsequent loaded trial]]
+measured delivery and directional quality in one condition. Overlap and
+weak-source recall remain open.

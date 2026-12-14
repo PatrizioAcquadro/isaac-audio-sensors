@@ -1,21 +1,16 @@
 # Consumer Audio Runtime Performance
 
-Phase [[implementation_phases/squadbot-audio-runtime-readiness|7.2]] now includes
-combined indoor quality/delivery for the bounded first scene, alongside historical
-free-field timing and environment-scale evidence. This page owns the combined
-runtime qualification; [[experiments/consumer-audio-indoor-quality|indoor quality]]
-owns the wider earlier acoustic screen. A timing pass alone cannot qualify room
-accuracy or the consumer's policy.
+The [[implementation_phases/squadbot-audio-runtime-readiness|consumer trials]]
+measured delivery under simulated load. The indoor trial below also measures
+accuracy on the same samples. The [[experiments/consumer-audio-indoor-quality|wider indoor study]]
+covers competing voices and the limitations of the selected profile.
 
 ## Combined indoor qualification — 2026-10-14
 
-**The optional first-scene profile passes combined quality and sustained delivery
-in two fresh 30-second processes, using different speech clips.** This result is
-measured on live Geometry PCM and the CUDA observations returned under the full
-load. It does not transfer a quality result from one branch onto another timing
-result. SDK code is `914a43c` (including `212b10c`, `d86fcb3`, `0a45e43`);
-maintained validation/fixture files are delivered with this report. SDK 3.0.0
-remains unreleased; there is no push or downstream adoption in this pass.
+Two fresh 30-second processes with different speech clips met the delivery
+and quality criteria together on SDK revision `914a43c`. This experiment predates
+the [published release](../status.md#distribution). Results apply to the
+specific live Geometry waveforms and CUDA observations measured here.
 
 ### Frozen configuration and actual load
 
@@ -202,6 +197,11 @@ explicit source WAV and existing qualified Steam library. Rebuild the specular
 bridge from current source; reusing the old binary keeps the old native cost.
 No libraries, WAV inputs or generated evidence are committed.
 
+
+The following historical reproduction uses an adjacent Alex checkout, its
+matching USD asset and the local dependencies supplied for this trial.
+For the general native build see [[topics/geometry-acoustics#Native build and reproduction|Geometry setup]].
+
 ```bash
 .venv/bin/python tools/native/build_specular.py \
   --source local/onr/runtime/pyroomacoustics/libroom_src \
@@ -209,9 +209,9 @@ No libraries, WAV inputs or generated evidence are committed.
   --nanoflann build/validation/indoor-runtime-readiness/native-headers \
   --output build/native/libias_specular-indoor.so
 
-export PYTHONPATH="$PWD/src:$PWD:/home/pacquadr/Desktop/Alex/src:$PWD/build/validation/phase06_1/runtime_deps:$PWD/build/validation/continuity_runtime_deps"
+export PYTHONPATH="$PWD/src:$PWD:$PWD/../Alex/src:$PWD/build/validation/phase06_1/runtime_deps:$PWD/build/validation/continuity_runtime_deps"
 export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 PYTHONUNBUFFERED=1
-/home/pacquadr/IsaacLab/isaaclab.sh -p local/indoor-runtime-readiness/run_alex_load.py \
+isaaclab -p local/indoor-runtime-readiness/run_alex_load.py \
   --asset local/sdk-dynamic-quality/assets/target_2.wav \
   --out build/validation/indoor-runtime-readiness/new-interior-run \
   --seconds 30 --reset-seconds 3 --paced --workload render \
@@ -221,7 +221,7 @@ export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 PYTHONUNBUFFERED=1
   --head-speed-deg-s 90 --source-speed-m-s 1 --noise-dbfs -65 \
   --geometry-library build/qualification/r9/steam-audio/core/build/r9-release/src/core/libphonon.so \
   --specular-library build/native/libias_specular-indoor.so --diagnostic-updates 0
-/home/pacquadr/IsaacLab/_isaac_sim/python.sh tools/validation/indoor_runtime_quality.py \
+isaaclab -p tools/validation/indoor_runtime_quality.py \
   --run build/validation/indoor-runtime-readiness/new-interior-run
 ```
 
@@ -233,15 +233,9 @@ reported as including Alex. Camera cadence uses integer physics ticks with
 Camera `update_period=0`; the consumer must preserve the actual frame cadence,
 not rely on a float32 sensor-period comparison over long episodes.
 
-Current checks: 62 focused host cases, 65 actual CUDA/Isaac cases plus the exact
-captured/eager control, 55 native controls, 480-pose representation preservation,
-render/depth inspection and final reset/clock/frame checks. Broader host/release
-lanes and full downstream adoption are not rerun or claimed in this pass.
-All raw reports, source WAV copies, PCM, public tensor arrays, render preview,
-monitor samples, CPU profiles and failed attempts stay in
-`build/validation/indoor-runtime-readiness/`; supporting scripts stay in its
-ignored `local/indoor-runtime-readiness/` sibling. `knowledge/raw/` and historical
-inputs/reports remain untouched.
+Reports, PCM, tensor arrays, render preview, profiles and failed attempts are
+retained in `build/validation/indoor-runtime-readiness/`. The local Alex
+companion lives in `local/indoor-runtime-readiness/`.
 
 ## Combined indoor work — 2026-10-14
 
@@ -292,7 +286,7 @@ Isaac Lab `3.0.0` at `2e44ddb2e1`. BLAS/OpenMP use one host thread.
 SDK baseline is `6c65a69`; the acquisition change is `dcd4cf6` on
 `PatrizioAcquadro/audio-runtime-performance`. App/asset/shader caches on the host
 were warm; each qualification run starts a fresh Kit process. These are not
-power-on cold-cache results. No CPU inference fallback, push or branch merge.
+power-on cold-cache results. Inference used CUDA.
 
 The initial free-field profile **passes the bounded interactive timing gate**
 with 60 Hz physics/acquisition and a **30 Hz shared RGB camera**. Four clean
@@ -418,17 +412,9 @@ selected indoor configuration. No native/localizer rewrite overlaps the indoor
 work. After integration, repeat a longer loaded run on its actual stage and
 settings before accepting that profile for interactive use.
 
-Host checks: 682 unit/contract, 367 integration and 56 release cases pass,
-including ten metric/contamination controls. The actual CUDA/Isaac lane passes
-265 cases, including four new exact mount controls and retained scalar, custom
-directivity, capacity, partial-reset and continuity tests. Ignored native binaries
-are linked into this worktree's ignored build paths and read from the main
-checkout; imports still resolve to this worktree's source. The initial lane
-without those links passed 186 with 79 skips; it is not the final validation.
-Wiki link/whitespace/lint checks pass. PyTorch CUDA kernel/copy tracing remains
-unavailable because Kit owns a CUPTI subscriber; missing device trace events are
-explicitly marked, not reported as measured zero cost. Fenced wall stages and
-CUDA endpoint events work and support the latency results.
+Kit held a CUPTI subscriber, preventing PyTorch CUDA kernel and copy traces.
+Those costs remain unavailable. The latency measurements use fenced wall times
+and CUDA endpoint events.
 
 ## Measurement protocol
 
@@ -513,16 +499,17 @@ In a separate loaded probe, a 6 × 5 × 3 m native room used absorption 0.4, zer
 
 ## Reproduction and indoor handoff
 
-Set runtime/input paths explicitly; `IAS_PERF_INPUT` may point to the preserved
-main checkout. `PYTHONPATH` must start with this worktree's `src`, while ignored
-runtime dependencies may come from the main checkout in read-only mode.
+Use a new output directory below the checkout. Supply a compatible speech
+WAV and the isolated runtime dependencies described in
+[[topics/validation-and-release#Live runtime gates|runtime setup]]. The commands
+use the retained local inputs. A public checkout requires its own inputs.
 
 ```bash
-IAS_PERF_DEPS=/home/pacquadr/Desktop/isaac-audio-sensors/build/validation
-IAS_PERF_INPUT=/home/pacquadr/Desktop/isaac-audio-sensors/local/sdk-dynamic-quality/assets/target_1.wav
+IAS_PERF_DEPS="$PWD/build/validation"
+IAS_PERF_INPUT="$PWD/local/sdk-dynamic-quality/assets/target_1.wav"
 export PYTHONPATH="$PWD/src:$IAS_PERF_DEPS/phase06_1/runtime_deps:$IAS_PERF_DEPS/continuity_runtime_deps"
 export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 PYTHONUNBUFFERED=1
-"$ISAAC_LAB_ROOT/isaaclab.sh" -p tools/validation/audio_runtime_performance.py \
+isaaclab -p tools/validation/audio_runtime_performance.py \
   --asset "$IAS_PERF_INPUT" --out build/validation/runtime-performance/new-render-run \
   --seconds 30 --paced --workload render --camera-hz 30 --diagnostic-updates 0
 ```

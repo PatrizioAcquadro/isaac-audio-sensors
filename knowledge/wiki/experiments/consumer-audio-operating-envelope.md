@@ -8,9 +8,8 @@ measurements belong to [[experiments/consumer-audio-dynamic-quality|the dynamic 
 
 ## Runtime and inputs
 
-SDK `3.0.0` remains unreleased. Baseline `e7c3b48`; the reusable evaluation
-extension starts at `97d92a7`. Executable perception/propagation and public schemas
-are unchanged. The local runtime is Isaac Sim
+This pre-release assessment used baseline `e7c3b48` and the evaluation
+extension introduced in `97d92a7`. The measured runtime was Isaac Sim
 `6.0.1-rc.7+release.42383.32955d8d.gl`, Isaac Lab `3.0.0` at `2e44ddb2e1`,
 RTX 4090, driver `580.178.04`, and Torch `2.10.0+cu128`. Sim's native NumPy,
 Torch, PRA `0.10.1`, SciPy and SoundFile remain authoritative. Auditok `0.5.2`
@@ -146,27 +145,23 @@ to acquire a cue while stationary, but choosing that behavior and verifying it
 belongs downstream. No production localizer correction or selectable research
 candidate was introduced.
 
-7.1 closes as an assessment with these limits. 7.2 must measure acquisition,
-perception, buffering and delivery costs under its own representative load;
-overlapping validation/replay timings here are not a latency or throughput gate.
-The full dynamic domain remains unqualified even though the integration gate
-passes. No physical capture or partner/policy validation was performed.
+This assessment measured accuracy. See [[experiments/consumer-audio-runtime-performance|runtime performance]]
+for the later acquisition, buffering and delivery measurements under load.
 
-Run from the repository root with the configured Isaac Lab launcher and the
-isolated Auditok/NARA paths. The local preparation script accepts explicit
-output and native-library paths:
+For local replay use the [[topics/validation-and-release#Live runtime gates|configured Lab runtime]]
+and isolated Auditok and NARA-WPE dependencies. The original
+`local/sdk-runtime-readiness/prepare.py` takes a fresh `--out` directory
+and the two native library paths for new captures.
 
 ```bash
 IAS_READINESS_PATH="$PWD/src:$PWD/build/validation/phase06_1/runtime_deps:$PWD/build/validation/continuity_runtime_deps"
-PYTHONPATH="$IAS_READINESS_PATH" "$ISAAC_LAB_ROOT/isaaclab.sh" -p \
-  local/sdk-runtime-readiness/prepare.py --out local/sdk-runtime-readiness \
-  --geometry-library build/qualification/r9/steam-audio/core/build/r9-release/src/core/libphonon.so \
-  --specular-library build/native/libias_specular.so
+# Replay the retained captures and write a fresh report.
+
 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 PYTHONPATH="$IAS_READINESS_PATH" \
-  "$ISAAC_LAB_ROOT/isaaclab.sh" -p tools/validation/lab_perception.py \
+  isaaclab -p tools/validation/lab_perception.py \
   --inputs-dir local/sdk-runtime-readiness/received --layouts square \
   --input-glob '*_{layout}_*.npz' --include-rows \
-  --out build/validation/sdk-readiness-7.1/operating-envelope.json
+  --out "build/validation/operating-envelope-$(date +%Y%m%d-%H%M%S).json"
 ```
 
 Omit layout/glob options and use `local/lab/received_stationary/` for the unchanged

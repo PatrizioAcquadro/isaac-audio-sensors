@@ -10,30 +10,30 @@ Robot-specific mounts, assets, adapters, policies, task orchestration, acceptanc
 
 ## Current Compatibility Line
 
-The current package is `3.0.0` on the v3 compatibility line. R5.0 previously removed the v1 root convenience imports; v3 keeps that semantic subsystem boundary, makes entity-owned directivity and amplitude-gain semantics authoritative, makes `AudioSceneSnapshot` the sole propagation-backend array-state authority, replaces the room-only scene contract with one analytic acoustic-environment contract, separates microphone signals from perception, and introduced the observed-only frame contract. The pre-07.2 confidence correction advances that contract to `ias.audio_sensor_frame.v4` without compatibility shims.
+The SDK follows package major version 3. Only `__version__` is exposed at
+the package root. Import each service from its owner under `isaac_audio_sensors`.
 
-The root exposes only `__version__`; contracts and services live under their owning modules. The CLI composes those public services without becoming a dependency of lower components.
+| Module | Responsibility |
+| --- | --- |
+| `core` | Array and source specifications, propagation, perception and frames |
+| `recording` | Sessions, datasets, validation, recovery, splits and replay |
+| `isaac` | Stage discovery, live sensors and Replicator capture |
+| `lab` | Array sensor, configuration, observations and entity bindings |
+| `kit` | Extension controller |
+| `schemas.generate` | JSON schema generation and export |
 
-The curated v3 entrypoint inventory is:
-
-- `isaac_audio_sensors`: `__version__`.
-- `isaac_audio_sensors.core`: `AcousticEnvironmentSpec`, `AcousticSurfaceSpec`, `AudioObservation`, `AudioPerceptionPipeline`, `AudioSceneSnapshot`, `AudioSensorFrame`, `AudioSourceSpec`, `AudioTimeWindow`, `DirectivityPattern`, `DoaEstimate`, `MicrophoneArraySpec`, `MicrophoneSignalBlock`, `MicrophoneSpec`, `ObservationOrigin`, `Pose3D`, and `SourceOcclusion`.
-- `isaac_audio_sensors.recording`: `AppendFrameResult`, `AudioDatasetManifest`, `CreationProvenance`, `DatasetLayoutError`, `DatasetSplitError`, `DeviceProvenance`, `Finding`, `LoadedFrame`, `ReplayEvent`, `SessionDataset`, `SessionRecorder`, `SessionRecorderError`, `SplitPlan`, `Statistics`, `ValidationReport`, `apply_split_plan`, `build_split_plan`, `export_session_flac`, `manifest_from_dict`, `manifest_to_dict`, `read_dataset_manifest`, `read_split_plan`, `replay_session`, `validate_dataset`, `write_dataset_manifest`, and `write_split_plan`.
-- `isaac_audio_sensors.isaac`: `AudioSensorReplicatorRecorder`, `DiscoveredAudioArray`, `DiscoveredAudioSource`, `IsaacAudioArraySensor`, `IsaacAudioDiscoveryCfg`, `IsaacAudioDiscoveryResult`, `IsaacAudioSceneBindingCfg`, `IsaacStagePoseResolver`, `ReplicatorIntegrationError`, `ReplicatorRecorderStatus`, `StagePose`, `audio_sensor_frame_replicator_payload`, `attach_microphone_array_attrs`, `attach_microphone_attrs`, `attach_sound_source_attrs`, `build_stage_snapshot`, `create_listener_prim`, `create_sound_prim`, `discover_stage_audio`, `require_isaac_usd`, `require_replicator_core`, and `resolve_world_pose`.
-- `isaac_audio_sensors.lab`: `AudioArraySensor`, `AudioArraySensorCfg`, `AudioArraySensorData`, `EntityBindingCfg`, and `SourceEntityCfg`.
-- `isaac_audio_sensors.kit`: `ExtensionController`.
-- `isaac_audio_sensors.schemas`: no root exports.
-- `isaac_audio_sensors.schemas.generate`: `audio_calibration_profile_json_schema`, `audio_dataset_manifest_json_schema`, `audio_sensor_frame_json_schema`, and `write_json_schema`.
-
-Advanced public services remain importable from their canonical modules; they are not implied package-root entrypoints. The exact inventory above is enforced in fresh processes by `tests/contract/test_public_surface.py`.
-
-Current serialized versions and their ownership are listed in [[topics/public-contracts-and-recording|Public Contracts and Recording]]: frame v4, dataset-manifest v4, frame-record v2 and calibration-profile v1. The confidence migration changes only the embedded frame contract; frame v1–v3 inputs are rejected.
+[Public surface tests](../../../tests/contract/test_public_surface.py) check
+the exact exports and import isolation. [[topics/public-contracts-and-recording#Versioned Schemas|Serialized contracts]]
+have independent versions. The CLI consumes the same services as Python callers.
 
 ## Consumer readiness migration
 
-The 7.1 assessment adds validation tooling and evidence; it changes no public
-API, tensor shape or serialized version. Consumers upgrading from an older
-revision must adopt the v3 contracts:
+For integrations predating this compatibility line, update producers as well as readers.
+
+- **Configuration.** Select `analytic_acoustics` for analytic propagation and put solver settings under `[audio.analytic_acoustics]`. Configure the estimator separately. Move directivity to `AudioSourceSpec.directivity` and `MicrophoneSpec.directivity`. Remove `[audio.effects.directivity]`. If a frequency response is still needed, specify `audio.effects.channel_response.<mic>.frequency_response` explicitly.
+- **Occlusion.** Supply per-microphone maps and optional band rows to `SourceOcclusion`. Remove aggregate, model, hit-path and material fields. Use `unknown_material_loss_db` for Isaac fallback loss and remove total-loss caps.
+- **Signal production.** Implement `propagate(scene, array_id, time_window)` using the array state in `AudioSceneSnapshot`. Pass the returned `MicrophoneSignalBlock` directly to recorders or to `write_signal_block(*, frame_id, block)`. To produce frames, use `core.simulation.simulate_frame()` with an explicit perception pipeline.
+- **Lab.** Supply `array_ids` for reference mode and `EntityBindingCfg.microphones` for custom entity geometry.
 
 | Consumer assumption | Required adoption |
 | --- | --- |
@@ -51,14 +51,8 @@ serialization, confidence and coordinate semantics. Task-specific calibration,
 head-pose association, queues, dependency pins and adapter migration remain
 consumer-owned; SDK 7.1 does not certify those paths.
 
-The subsequent dynamic-quality intervention adds optional Lab
-`localization_context_s` and `localization_dereverberation`, with equivalent Core
-localizer constructor options. Defaults preserve .75 s WPE and all observation
-schemas. The bounded one-voice free-field profile selects `.2` and `False`;
-`.25` with WPE is an experimental room alternative. Consumers must preserve
-the [[experiments/consumer-audio-dynamic-quality|measured accuracy, startup, lag and cost limits]]
-when adopting either profile. Selecting a shorter context does not certify loaded
-end-to-end latency or robot attention behavior.
+See [[topics/isaac-lab-integration#Configuration|Lab configuration]] for optional localization profiles
+and [[experiments/consumer-audio-dynamic-quality|dynamic quality]] for the measured accuracy, startup, lag and cost of each choice.
 
 ## Stable Promises
 

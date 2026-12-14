@@ -33,7 +33,7 @@ no physical microphone measurement is part of the 08.2 checks.
 ## Prepared geometry and material recipes
 
 Existing NVIDIA Office/Hospital assets under
-`/home/pacquadr/Desktop/SquadBot_ONR_Assets/nvidia/Isaac/Environments/` supply
+`SquadBot_ONR_Assets/nvidia/Isaac/Environments/` supply
 representative composed scenes. Their bounded proxies preserve relevant openings,
 large structures and door hinges; visual reuse is separate from acoustic validity.
 The measured preparation section below records proxy omissions and costs.

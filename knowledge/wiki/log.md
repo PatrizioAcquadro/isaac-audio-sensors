@@ -61,3 +61,11 @@ Revised the [[decisions/publication-roadmap|publication roadmap]] around a porta
 ## 2026-12-14 — lint: Check the SDK paper plan
 
 Verified wiki navigation, reference files, release documentation and version checks, trial counts and Markdown whitespace. Checked the proposed criteria against the existing scoring tools and both saved indoor reports.
+
+## 2026-12-14 — update: Align SDK workflows, evidence and migration guidance
+
+Consolidated the [[decisions/product-boundary-and-compatibility|upgrade guide]], corrected the frame version and separated measured results from planned work. The [[topics/onr-video-production|ONR guide]] distinguishes delivery, technical checks and review decisions. [[topics/validation-and-release|Validation]] covers optional CI and cleanup that preserves evidence.
+
+## 2026-12-14 — lint: Check the maintained wiki
+
+Verified index coverage, internal links and headings, repository references, package version and Markdown whitespace. Checked recording contracts and ONR review status against the retained evidence.

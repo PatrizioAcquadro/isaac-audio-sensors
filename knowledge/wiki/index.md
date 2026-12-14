@@ -9,6 +9,9 @@
 | Attach a sensor in Isaac Sim or author a scene in Kit | [Sim and Kit](topics/isaac-sim-and-kit.md) · [Native Geometry setup](topics/geometry-acoustics.md) |
 | Use audio observations in Isaac Lab | [Lab integration](topics/isaac-lab-integration.md) |
 | Develop or validate a change | [System architecture](topics/system-architecture.md) · [Validation and release](topics/validation-and-release.md) |
+| Review demonstrations and remaining work | [ONR videos](topics/onr-video-production.md) · [Physical comparison](experiments/physical-signal-comparison.md) · [Open issues](status.md#open-issues) |
+| Assess the indoor listening result | [Quality and timing together](experiments/consumer-audio-runtime-performance.md) · [Failure cases](experiments/consumer-audio-indoor-quality.md) |
+| Upgrade an integration | [Migration guide](decisions/product-boundary-and-compatibility.md#consumer-readiness-migration) · [Release status](status.md#distribution) |
 | Prepare the SDK systems paper | [Publication roadmap](decisions/publication-roadmap.md) · [Current evidence](status.md) |
 
 ## Topics
@@ -71,4 +74,4 @@
 
 ## Sources and history
 
-The wiki currently has no source pages derived from raw research material. The [knowledge log](log.md) records milestones.
+The [development log](log.md) records milestones and wiki checks. Use Git history for individual changes.

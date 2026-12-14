@@ -56,7 +56,9 @@ The three Python generators are authoritative. Checked package resources and exp
 
 Generators are public under `isaac_audio_sensors.schemas.generate`; dataset manifests and their canonical `manifest_from_dict`, `manifest_to_dict`, `read_dataset_manifest`, and `write_dataset_manifest` services are public under `isaac_audio_sensors.recording`.
 
-Package upgrades may preserve an existing schema version when serialized meaning is compatible; an incompatible field shape or semantic change requires a new schema version. Subphase 04.2 preserves frame v3 field shape and range while clarifying in the generated schema that bearing confidence is estimator-local reliability.
+Package and schema versions advance independently. Frame v4 represents unavailable
+bearing confidence as null. A measured zero remains a number. The schema version
+changes when a serialized shape or meaning becomes incompatible.
 
 ## Configuration and Runtime Profiles
 
@@ -92,7 +94,7 @@ The built-in propagation registry contains only `analytic_acoustics`, and the bu
 
 ## Trace IO
 
-External physical producers use `provenance="physical_capture"`. This additive frame-v3 enum entry requires readers whose provenance list predates 06.2 to upgrade. Device/file identity stays in acquisition diagnostics; replayed physical samples retain their acquisition origin. Physical sessions use manifest `time_base="monotonic"`, with the sample-clock domain separately recorded.
+External physical producers use `provenance="physical_capture"`. Readers must support this provenance value. Device/file identity stays in acquisition diagnostics; replayed physical samples retain their acquisition origin. Physical sessions use manifest `time_base="monotonic"`, with the sample-clock domain separately recorded.
 
 JSON frame files and JSONL streams use deterministic serialization and round-trip through the public frame model.
 
@@ -165,12 +167,6 @@ Exported waveforms and recordings are runtime outputs, not tracked product sourc
 
 ## Compatibility
 
-Package `3.0.0` is a breaking directivity, gain-consistency, signal-producer, and observed-frame release. Import sensor contracts from `core`, dataset contracts from `recording`, and schema generators from `schemas.generate`.
-
-Migrate source directivity to `AudioSourceSpec.directivity`, microphone directivity to `MicrophoneSpec.directivity`, and Isaac Lab custom microphone geometry to `EntityBindingCfg.microphones`. Construct `SourceOcclusion` from its required per-microphone maps and optional band rows; removed aggregate, model, hit-path, and material fields have no aliases. Rename Isaac fallback configuration to `unknown_material_loss_db` and remove any total-loss cap argument. Propagation plugins implement `propagate(scene, array_id, time_window)` and return `MicrophoneSignalBlock`; scene-to-frame consumers compose `core.simulation.simulate_frame()` with an explicit perception pipeline. Waveform sinks implement `write_signal_block(*, frame_id, block)`, and dataset recorders receive the block directly. Bind Lab reference mode with `array_ids` instead of `array_specs`. Replace legacy backend choices with `analytic_acoustics`, move solver options to `[audio.analytic_acoustics]`, and choose the estimator separately. Remove `[audio.effects.directivity]` rather than translating it. Former directivity `frequency_points` have no automatic migration; move a still-required microphone response manually to `audio.effects.channel_response.<mic>.frequency_response`.
-
-The frame schema is v3 because Plan 02.2 intentionally replaced backend-owned detections with perception-owned observations and channel validity. Subphase 05.1 introduced dataset-manifest and dataset-frame-record schemas v2, replacing `SourceTruth` and `EpisodeRecord.source_truth` with per-frame supervision. Subphase 05.2 advances the manifest to v3 for learning identities while keeping frame-record v2. Subphase 05.3 advances the manifest to v4 by removing unused pose, episode-label, and visual-sync metadata and their supporting APIs. Earlier manifest versions and removed fields are rejected without compatibility readers. Calibration remains v1 and dataset records embed the current v3 frame. The package does not retain aliases or parallel runtime paths for `AudioDetection`, detection fields, frame v1/v2, removed Python/configuration surfaces, four legacy propagation backends, the backend sensor-object argument, or Lab `array_specs` reference binding.
-
-Stable serialized v3 frame fields, units, provenance, coordinate meaning, ambiguity representation, producer identifiers, sector mapping, and named diagnostic namespaces cannot be removed or redefined in a compatible release. This serialized compatibility does not require preserving an old identifier as a runtime selection surface.
-
-The frame v3 top-level and observation shapes are exact; changing them requires another explicit schema decision. Additive entries inside documented diagnostic maps, capability reporting, and bug fixes remain compatible when their existing meanings are preserved.
+Use the exact v4 frame and observation shapes for both reading and writing.
+See [[decisions/product-boundary-and-compatibility#Consumer readiness migration|Upgrading a consumer]]
+for import paths, configuration changes, older recordings and sensor bindings.

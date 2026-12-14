@@ -9,7 +9,7 @@
 
 An open-source robot-audition SDK for **Python, Isaac Sim, Isaac Lab, and NVIDIA Kit**. Model microphone arrays, simulate the sound that reaches each channel, and turn those signals into spatial observations, recordings, and datasets for robot learning.
 
-[Website](https://isaac-audio.vercel.app) · [Documentation](knowledge/wiki/index.md) · [Get started](#quickstart) · [Demos](https://isaac-audio.vercel.app/demos/) · [Releases](https://github.com/PatrizioAcquadro/isaac-audio-sensors/releases)
+[Website](https://isaac-audio.vercel.app) · [Documentation](knowledge/wiki/index.md) · [Results and limitations](knowledge/wiki/status.md) · [Get started](#quickstart) · [Demos](https://isaac-audio.vercel.app/demos/) · [Releases](https://github.com/PatrizioAcquadro/isaac-audio-sensors/releases)
 
 [![Simulated robot between a fan and compressor, with received microphone levels and two estimated sound directions](https://isaac-audio.vercel.app/media/multiple.webp)](https://isaac-audio.vercel.app/media/introduction.mp4)
 

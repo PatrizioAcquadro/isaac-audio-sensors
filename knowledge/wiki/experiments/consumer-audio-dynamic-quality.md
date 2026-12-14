@@ -283,21 +283,21 @@ and timing probes: `build/validation/sdk-dynamic-quality/`.
 
 ```bash
 IAS_DYNAMIC_PATH="$PWD/src:$PWD/build/validation/phase06_1/runtime_deps:$PWD/build/validation/continuity_runtime_deps"
+# Replay the retained captures and write a fresh report.
+
 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 PYTHONPATH="$IAS_DYNAMIC_PATH" \
-  "$ISAAC_LAB_ROOT/isaaclab.sh" -p local/sdk-dynamic-quality/prepare.py \
-  --out local/sdk-dynamic-quality \
-  --geometry-library build/qualification/r9/steam-audio/core/build/r9-release/src/core/libphonon.so \
-  --specular-library build/native/libias_specular.so
-OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 PYTHONPATH="$IAS_DYNAMIC_PATH" \
-  "$ISAAC_LAB_ROOT/isaaclab.sh" -p tools/validation/lab_perception.py \
+  isaaclab -p tools/validation/lab_perception.py \
   --inputs-dir local/sdk-dynamic-quality/received --layouts square \
   --input-glob '*_{layout}_*.npz' --include-rows --localization-context-s .2 \
-  --no-localization-wpe --out build/validation/sdk-dynamic-quality/holdout-direct200.json
+  --no-localization-wpe --out "build/validation/dynamic-quality-$(date +%Y%m%d-%H%M%S).json"
 ```
 
-Run `confirm.py` with `--out local/sdk-dynamic-confirmation` and the same native
-arguments for the fresh confirmation; replay that received directory with the
-same frozen flags. Use the original received directory for historical replay.
+For fresh captures run `prepare.py` or `confirm.py` in
+`local/sdk-dynamic-quality/` with a new `--out` directory and the qualified
+`--geometry-library` and `--specular-library` paths. Replay the resulting
+`received/` directory with the frozen settings. To check the independent
+confirmation, select `local/sdk-dynamic-confirmation/received/`.
+
 WPE 250 ms omits `--no-localization-wpe` and sets context `.25`; defaults reproduce
 750 ms. `--rescore-report` recomputes saved directions without inference and
 preserves context metadata. Summaries distinguish configured/common warm-up,

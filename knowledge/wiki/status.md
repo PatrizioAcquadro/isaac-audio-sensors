@@ -2,11 +2,14 @@
 
 Updated: 2026-12-14. Package version: `3.0.0`.
 
-The [publication roadmap](decisions/publication-roadmap.md) targets a first
-submission on January 4, 2027. The planned systems paper evaluates the SDK from
-microphone samples through live Lab observations and replay. The first milestone
-is a public example measuring localization quality and delivery together.
-The proposed comparisons have not yet been run.
+Isaac Audio Sensors produces multichannel microphone signals, spatial observations
+and replayable datasets in Python and Isaac. The strongest live indoor result
+combines accurate directions and sustained 10 Hz delivery for **one voice in one
+tested room**. Weak and overlapping speech, physical transfer and policy performance
+remain open.
+
+The results below identify their test conditions. The [published distributions](#distribution)
+come from a tagged revision. Later changes on `main` require a source checkout.
 
 ## What can I run?
 
@@ -32,6 +35,13 @@ The proposed comparisons have not yet been run.
 - **Acoustics.** Selected-route diffraction remains uncalibrated. Full-room moving pressure equivalence, general robot-body acoustics, hardware calibration, and physical transfer remain unverified. [Geometry evidence](experiments/geometry-acoustics-admission.md) · [Physical evidence](experiments/physical-signal-comparison.md)
 - **Learning and scale.** The single-environment indoor result leaves other camera loads, multi-robot optimizer throughput, and downstream policy performance open. Robot mounting, queues, and task-level acceptance belong to each consumer. [Lab integration](topics/isaac-lab-integration.md) · [Consumer trial](implementation_phases/squadbot-audio-runtime-readiness.md)
 - **Development.** Practical realism and randomization, product-wide validation, and semantic perception have separate roadmap phases. [Realism](implementation_phases/09-practical-realism-and-randomization.md) · [Product closeout](implementation_phases/10-end-to-end-validation-and-product-closeout.md) · [Future perception](implementation_phases/11-future-semantic-perception.md)
+
+## Next milestone
+
+The [publication roadmap](decisions/publication-roadmap.md) targets January 4, 2027
+for a first submission. The first deliverable is a public example that measures
+localization quality and delivery on the same microphone samples through live Lab
+observations and replay. The planned comparisons are pending.
 
 ## Distribution
 
