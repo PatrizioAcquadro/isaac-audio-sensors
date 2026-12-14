@@ -135,3 +135,16 @@ onset correction, reruns and the unexplained scheduling excursion separately.
 Verified the index, headings, 374 local links across 51 pages, source and
 test references, measurement groups, before/after evidence and Markdown
 whitespace. Only Phase 07 needed a maintenance note. Raw material is unchanged.
+
+## 2026-12-14 — experiment: Measure overlap losses and reflection duplicates
+
+Added the [[experiments/sdk-paper-overlap|2A and 2B comparisons]] and linked
+the earlier studies, status and roadmap. Documented the CUDA grid correction
+in Phase 07 and Lab integration. Both soft weighting variants remain
+experimental. The production profiles retain their original settings.
+
+## 2026-12-14 — lint: Verify the overlap study and correction
+
+Verified 52 pages, 388 local links, headings, index coverage, source and
+test references, scoring denominators and Markdown whitespace. Checked
+reproduction command syntax and preserved raw inputs.

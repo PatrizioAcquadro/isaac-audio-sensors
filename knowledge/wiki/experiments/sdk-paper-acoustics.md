@@ -113,7 +113,9 @@ energy but no direct signal to scale. Of 73 scored endpoints after startup,
 and 5.5 s double peaks and raised complete active sets from 34/36 to 36/36.
 Both retained the 2.6 s quiet extra and introduced one at 7.6 s relative
 to unscaled direct. Broadband level alone did not explain the double peaks.
-These are scalar controls on simulated speech.
+These are scalar controls on simulated speech. The
+[[experiments/sdk-paper-overlap|Phase 2B follow-up]] tests whether the
+effect repeats on three additional development schedules.
 
 **Geometry.** A single-sample WAV at 48 ms checked direct distance and a
 mirrored source across an infinite floor at 343 m/s. Across eight bearings

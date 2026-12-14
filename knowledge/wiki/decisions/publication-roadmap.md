@@ -121,8 +121,8 @@ recordings and retries before scaling up.
 
 | Step | Development work and decision |
 | --- | --- |
-| 2A · Overlap | On the [reconstructed mixtures](../experiments/sdk-paper-baseline.md#weaker-voice-in-a-room), coherence filtering improved complete sets from 51/190 to 121/190 but cut quieter-voice matches from 47/72 to 15/72. For the 33 lost matches, compare retained energy and spatial covariance before the sparse fit. Use isolated sources only for diagnosis. Test softer weighting against both controls with fixed thresholds. |
-| 2B · Reflections | Compare direct, level-matched direct and reflected mixtures with the same residual noise. Count duplicate peaks, correct sets and quiet extras. Test whether the effect seen on one speech clip repeats. |
+| 2A · Overlap | [Matched overlap study](../experiments/sdk-paper-overlap.md#2a--where-the-quieter-voice-disappears). On the original 33 losses, hard masking removed energy and directional support before the fit. Softer weights on fixed bands recovered weak matches at the cost of more extra events. Keep both original controls. |
+| 2B · Reflections | [Direct and reflected speech](../experiments/sdk-paper-overlap.md#2b--do-room-reflections-produce-extra-directions). All three additional schedules had a double peak with reflections that disappeared in both direct controls. Level matching increased quiet extras. |
 | 2C · Motion | Separate moving source, rotating receiver, translating receiver and joint motion. Measure angular error at the observation endpoint, first correct direction, stale estimates and longest gap. Report delivery lag separately. |
 | 2D · Transients | Test abrupt turns, bursts, stops, pauses and restarts. Measure missed onsets, time to recovery and lingering detections. Never shift predictions to improve a score. |
 | 2E · Sound variety | Include speech, alarms, knocks, impacts and environmental noise at several relative levels. Score detection and localization by sound type. Semantic classification remains a downstream use of the signal. |

@@ -56,6 +56,14 @@ The [researcher workflow](decisions/publication-roadmap.md#what-a-researcher-sho
 calls for opt-in live multichannel samples alongside Isaac Lab observations.
 This is a planned addition to the public Lab interface.
 
+The [2A and 2B comparisons](experiments/sdk-paper-overlap.md) found that
+hard masking removes weak-source evidence before fitting. Softer weights
+recovered some matches but increased extra directions and reduced single-voice
+accuracy. Both alternatives remain validation-only. Reflected double peaks
+recurred on three more speech schedules. Level-matched direct audio removed
+them but added quiet events. A separate CUDA peak exclusion discrepancy
+at 20° prompted a correction to match Core.
+
 The [SDK paper runtime study](experiments/sdk-paper-runtime.md) established
 a short 3A baseline at both camera rates. All 12 perception launches met the
 existing timing and quality gates on one repeated signal. Acquisition led

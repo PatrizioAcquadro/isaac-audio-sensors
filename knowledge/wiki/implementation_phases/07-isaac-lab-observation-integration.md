@@ -34,6 +34,14 @@ Float64 WPE retained: float32 improved speed but failed raised-array count parit
 
 CUDA propagation uses quasi-static pose interpolation, not Core retarded trajectories. Physics gaps >100 ms clear unavailable history explicitly. Indoor supplied-PCM parity does not qualify GPU indoor propagation; weak speech and 1–1.5 s response remain.
 
+#### Later peak selection maintenance (2026-12-14)
+
+The [[experiments/sdk-paper-overlap|paper overlap comparison]] exposed
+rounding differences at the CUDA grid exclusion boundary. Pairwise dot
+products now match Core. The [grid regression](../../../tests/isaac/test_batched_audio.py)
+checks every planar pair. The frequency selection and weighting stages
+were separated for validation without changing the configured filters.
+
 #### Later clock maintenance (2026-12-14)
 
 The [[experiments/sdk-paper-runtime|SDK paper checks]] identified a second

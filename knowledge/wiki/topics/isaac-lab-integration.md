@@ -37,7 +37,7 @@ PCM, propagation, detector activity or source-count semantics.
 
 `localization_spatial_coherence=None` preserves the historical covariance path.
 An explicit threshold in `(0, 1]` retains time-frequency snapshots whose squared,
-normalized projection onto any array steering vector exceeds that threshold.
+normalized projection onto any array steering vector meets that threshold.
 Core's equivalent is `MaintainedEventLocalizer(spatial_coherence_threshold=...)`.
 The band power and snapshot divisor remain those of the unfiltered mixture;
 renormalizing rare surviving snapshots would amplify reflected/noisy bands.
@@ -50,6 +50,11 @@ voices, so this option is experimental for competing sources. Defaults remain
 unchanged. The
 [[experiments/consumer-audio-indoor-quality|indoor-quality follow-up]] owns the
 bounded single-voice profile and its explicit overlapping/weak-voice failures.
+The [[experiments/sdk-paper-overlap|matched overlap study]] separates band
+selection from masking and compares level-matched reflection controls.
+Soft weights are confined to validation. For CUDA, the grid exclusion table
+uses the same pairwise dot products as Core at the 20° separation boundary.
+The subsequent 30° centroid check is separate from this grid comparison.
 
 ## Observation Contract
 
@@ -200,6 +205,9 @@ Subphase 07.3 keeps the scalar reference and CUDA paths behind the existing sens
 The live smoke defaults to 16 active environments on a supported CUDA GPU; larger `--perf-envs` values remain explicit exploratory measurements. Paired received-PCM validation is consolidated in `tools/validation/lab_perception.py`, with 36 maintained stationary inputs under `local/lab/received_stationary/`. The retired temporal campaign loaders and streaming-candidate interface are not compatibility paths.
 
 ## Version Notes
+
+2026-12-14: Aligned CUDA grid exclusion with Core at exact 20° boundaries.
+A secondary peak can change when two candidates lie at that separation.
 
 2026-12-14: Count a native pose gap once across recovery. The first
 returning block retains its boundary flag. No policy field changed.

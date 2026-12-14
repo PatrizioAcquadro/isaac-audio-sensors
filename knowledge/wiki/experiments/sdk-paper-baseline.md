@@ -226,10 +226,9 @@ One match was gained. In all 33 losses the maximum smoothed score within 20°
 of the weak direction fell below the fixed 0.025 threshold before local maxima,
 separation or centroid refinement. The median local maximum fell from 0.0786
 to −0.0030. This score is mean-centered. The loss is already visible at the
-input to peak selection. The contribution of bin removal versus the subsequent
-regularized fit is unresolved. Next, compare retained energy by stem in the
-rejected bins and inspect pre-fit covariance on those same windows. Use stems
-only in analysis. Keep the existing thresholds fixed.
+input to peak selection. The Phase 0 evidence did not distinguish bin removal from the subsequent
+regularized fit. The [[experiments/sdk-paper-overlap|Phase 2A follow-up]]
+measured isolated energy and covariance on those windows with fixed thresholds.
 
 ### Real and simulated activity
 
