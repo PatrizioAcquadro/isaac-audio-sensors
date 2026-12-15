@@ -278,6 +278,12 @@ when budgeting repeated episodes. See the
 
 ### Longer measurements on hybrid CPUs
 
+For long combined-motion runs, keep `--trace-poses` enabled. The driver
+computes the phase in float64 before storing the simulated pose in
+float32. On this workload the older float32 time calculation first missed
+the pose tolerance at tick 1,120. Recreate both arms with the same driver
+when comparing recorded samples.
+
 Use `--spool-capture` to write timing rows, sensor outputs, poses and both
 PCM references to temporary files in the output directory during the trial.
 Allow space for both temporary data and exported results. Include
@@ -288,6 +294,9 @@ The temporary buffers only support measurement.
 
 On Linux, compare the default scheduler with `--measurement-cpu N` on
 an available performance core identified with `lscpu -e=CPU,CORE,MAXMHZ`.
+To allow migration within a group, pass a space-separated list. The
+development workstation used `--measurement-cpu 2 4 6 8 10 12 14`, one
+logical CPU per selected physical core.
 The runner pins its calling thread after setup and restores the original
 affinity when the trial exits. Existing worker threads keep their own
 affinity. Check the actual CPU topology, contention and per-tick tails

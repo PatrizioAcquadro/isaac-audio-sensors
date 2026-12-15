@@ -486,11 +486,13 @@ def acoustic_rooms(
 def motion_driver(entities, args):
     import torch
 
-    radii = torch.linspace(1.5, 3.0, args.envs, device="cuda:0")
+    # Evaluate phase before rounding the pose. Float32 time arguments
+    # can already exceed the trace tolerance after 18 s of combined motion.
+    radii = torch.linspace(1.5, 3.0, args.envs, device="cuda:0", dtype=torch.float64)
     radii[0] = 2.25
     if args.distance_m is not None:
         radii.fill_(args.distance_m)
-    phases = torch.arange(args.envs, device="cuda:0") * 0.3
+    phases = torch.arange(args.envs, device="cuda:0", dtype=torch.float64) * 0.3
 
     def move(audio_s):
         yaws = torch.deg2rad(args.head_speed_deg_s * torch.sin(audio_s + phases))
@@ -670,10 +672,10 @@ def _measure(sensor, sim, camera, args, monitor, move, reset, cleanup):
         if not hasattr(os, "sched_getaffinity"):
             raise ValueError("--measurement-cpu needs thread affinity support")
         previous_cpus = os.sched_getaffinity(0)
-        if args.measurement_cpu not in previous_cpus:
-            raise ValueError("Choose an allowed CPU for --measurement-cpu")
+        if not set(args.measurement_cpu).issubset(previous_cpus):
+            raise ValueError("Choose only allowed CPUs for --measurement-cpu")
         cleanup.callback(os.sched_setaffinity, 0, previous_cpus)
-        os.sched_setaffinity(0, {args.measurement_cpu})
+        os.sched_setaffinity(0, args.measurement_cpu)
     origin = time.perf_counter()
     previous_sample = 0
     stride = 60 // args.observation_hz
@@ -1235,6 +1237,8 @@ def main():
     parser.add_argument(
         "--measurement-cpu",
         type=int,
+        nargs="+",
+        metavar="CPU",
         help="Pin only the calling thread during each Linux measurement. "
         "Restore its previous affinity on exit.",
     )
