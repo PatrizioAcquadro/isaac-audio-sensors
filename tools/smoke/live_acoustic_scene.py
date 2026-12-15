@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import traceback
 from pathlib import Path
 
 
@@ -272,6 +273,8 @@ def main():
         housing.AddTranslateOp().Set((0, 0, 0.2))
         panel.library.set_value(str(args.library.resolve()))
         panel.verify()
+        if panel.last_error:
+            raise RuntimeError(panel.last_error)
         assert session.provider and session.provider.verified, panel.status.text
         static = session.objects["/World/Wall"].points
         builds = session.provider.builds
@@ -335,9 +338,10 @@ def main():
         assert not panel.session.objects
         evidence["stage_change_released"] = True
         evidence["status"] = "passed"
-    except Exception as exc:
+    except BaseException as exc:
         evidence["status"] = "failed"
         evidence["error"] = repr(exc)
+        traceback.print_exc()
         raise
     finally:
         if panel:
@@ -348,7 +352,7 @@ def main():
             json.dumps(evidence, indent=2, default=str) + "\n"
         )
         if app:
-            app.close()
+            app.close(exit_code=0 if evidence.get("status") == "passed" else 1)
 
 
 if __name__ == "__main__":

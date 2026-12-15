@@ -87,7 +87,22 @@ on the same inputs and camera load. Inspect scheduled delay, lost ranges
 and reset prefixes in addition to throughput. The [session measurements](../experiments/sdk-paper-runtime.md#faults-and-recording)
 include the cost of shard rollover.
 
-Run `make test-isaac` for tensor semantics, clocks and isolation. For a live
+For tensor semantics, clocks and isolation, use `make test-isaac`. If
+the launcher lacks pytest, stage it separately. On the Python 3.12 host
+with packaging already installed, run from the checkout with the audio
+target above and the [native paths](geometry-acoustics.md#build-the-qualified-providers)
+exported for Geometry coverage.
+
+```bash
+testing=$(mktemp -d "$PWD/build/isaac-tests-XXXXXXXX")
+python3.12 -m pip install --only-binary=:all: --no-deps --target "$testing" \
+  pytest==8.4.2 iniconfig pluggy pygments
+PYTHONPATH="$deps:$testing" make test-isaac ISAAC_LAB_PYTHON="isaaclab -p"
+```
+
+Review skips. The native tests use `IAS_STEAM_LIBRARY`, `IAS_PATHING_LIBRARY`
+and `IAS_PRA_LIBRARY`. Keep the checkout examples available as test clients.
+For a live
 check, `make smoke-isaac-lab` exercises 16 active environments by default.
 Use `isaaclab -p tools/smoke/live_isaac_lab_audio_smoke.py --help` for layout,
 source count, batch size and duration. With `--perf-substeps 6` each observation
@@ -214,12 +229,14 @@ The live GPU/panel gate is:
 ```bash
 PYTHONPATH="src:tools/smoke:exts/isaac_audio_sensors.omni:$deps" CUDA_VISIBLE_DEVICES=0 \
   isaaclab -p tools/smoke/live_acoustic_scene.py \
-  --library /absolute/path/to/qualified/libphonon.so \
+  --library "$IAS_STEAM_LIBRARY" \
   --out build/validation/r10/scene
 ```
 
 Use the [isolated launcher target](getting-started.md#isaac-runtime-and-development)
 for `$deps`. Keep Isaac's native packages and CUDA PyTorch authoritative.
+Check both the exit status and `result.json`. A failed provider verification
+reports the panel error and exits with a failure code.
 The gate compares native exported coordinates, exercises PhysX poses without
 USD writes, tests shared Kit edits and Undo/Redo, and captures the actual panel.
 It does not qualify propagation PCM or perceptual accuracy.

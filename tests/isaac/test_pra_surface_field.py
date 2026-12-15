@@ -1,6 +1,8 @@
 """Essential shared-field controls before admitting the diffuse producer."""
 
+import os
 from dataclasses import replace
+from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
@@ -23,9 +25,7 @@ pytest.importorskip("pyroomacoustics")
 
 @pytest.fixture
 def field_factory():
-    from pathlib import Path
-
-    library = Path("build/native/libias_specular.so")
+    library = Path(os.environ.get("IAS_PRA_LIBRARY", "build/native/libias_specular.so"))
     if not library.exists():
         pytest.skip("Optional native PRA library unavailable")
     engines = []
