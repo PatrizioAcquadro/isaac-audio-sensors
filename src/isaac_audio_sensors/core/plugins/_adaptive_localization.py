@@ -36,7 +36,9 @@ def stereo_tables(positions):
 def responses(xp, samples, grid, window):
     """Pool 25 ms steered powers by RMS and excess over diffuse response."""
     m = samples.shape[1]
-    frames = samples[:, :, -1600:].reshape(-1, m, 4, 400)
+    # The last four slices define current support. Only stereo can also
+    # integrate a weak delay across the existing 250 ms context.
+    frames = samples.reshape(len(samples), m, -1, 400)
     spectrum = xp.fft.rfft(frames * window, 512)[..., 10:193]
     power = (xp.abs(spectrum) ** 2).mean(1, keepdims=True)
     # Soft whitening retains evidence in broadband transients without giving
@@ -51,23 +53,60 @@ def responses(xp, samples, grid, window):
     raw, broad = beam(spectrum), beam(white)
     excess = xp.clip((m * xp.amax(raw, -1) - 1) / (m - 1), 0, 1)
     weight = xp.sqrt(xp.amax((frames**2).mean(-1), 1)) * excess**2
-    weight = weight / xp.clip(weight.sum(1, keepdims=True), 1e-20, None)
 
-    def pool(x):
-        return (weight[..., None] * x).sum(1)
+    def pool(x, duration):
+        w = weight[:, -duration:]
+        w = w / xp.clip(w.sum(1, keepdims=True), 1e-20, None)
+        return (w[..., None] * x[:, -duration:]).sum(1)
 
-    return pool(raw), pool(broad), raw
+    current = pool(raw, 4)
+    whitened = pool(broad, 4)
+    if m == 2:
+        # A dominant spectral line leaves little useful evidence in the
+        # other bins. For a weak broadband peak, integrate more slices.
+        peak = xp.amax(whitened, 1)
+        narrow = pool(
+            xp.amax(power[:, 0], -1, keepdims=True)
+            / xp.clip(power[:, 0].sum(-1, keepdims=True), 1e-20, None),
+            4,
+        )
+        delay = xp.where(peak[:, None] < 0.75, pool(broad, 10), whitened)
+        whitened = xp.where((narrow > 0.4) & (peak[:, None] < 0.7), current, delay)
+    return current, whitened, raw, spectrum
 
 
 def stereo(xp, samples, grid, rays, window):
     """One horizontal delay, no front/back selection or point confidence."""
-    raw, broad, slices = responses(xp, samples, grid, window)
-    return rays[broad.argmax(-1)], xp.amax(raw, -1) >= 0.625
+    raw, delay, _, _ = responses(xp, samples[:, :, -4000:], grid, window)
+    return rays[delay.argmax(-1)], xp.amax(raw, -1) >= 0.625
+
+
+def _inconsistent_tone(xp, spectrum, grid):
+    """Check whether a dominant tone can support a single 3D wavefront."""
+    # A spatially uniform phase can occur in a standing wave. On a
+    # noncoplanar array it is not a possible far-field propagation delay.
+    # Compare with *all* physical rays, including the vertical poles.
+    power = (xp.abs(spectrum) ** 2).mean(1)
+    rows = (
+        np.arange(len(power))
+        if xp is np
+        else xp.arange(len(power), device=power.device)
+    )
+    frame = power.sum(2).argmax(1)
+    band = power[rows, frame].argmax(1)
+    narrow = power[rows, frame, band] > power[rows, frame].sum(1) / 3
+    wave = xp.swapaxes(spectrum, 1, 3)[rows, band, frame]
+    level = xp.abs(wave)
+    unequal = xp.amin(level, 1) < 0.6 * xp.amax(level, 1)
+    phase = wave / xp.clip(level, 1e-12, None)
+    uniform = xp.abs(phase.mean(1)) ** 2
+    travel = xp.abs((phase[..., None] * grid[band].conj()).mean(1)) ** 2
+    return narrow & unequal & (uniform > xp.amax(travel, 1) + 0.01)
 
 
 def refine(xp, samples, grid, vectors, window, found, mask, *, three_d, vote_window):
     """Qualify the long-window fit and recover a missing recent primary."""
-    raw, broad, slices = responses(xp, samples, grid, window)
+    raw, broad, slices, spectrum = responses(xp, samples[:, :, -1600:], grid, window)
     m = samples.shape[1]
     power = (samples[:, :, -1600:].reshape(-1, m, 4, 400) ** 2).mean(-1)
     changing = xp.amax(power, (1, 2)) > 4 * xp.amin(xp.amax(power, 1), 1)
@@ -96,6 +135,20 @@ def refine(xp, samples, grid, vectors, window, found, mask, *, three_d, vote_win
     follow &= xp.amax(power[:, :, -1], 1) * 4 >= xp.amax(power, (1, 2))
     found[:, 0] = xp.where(follow[:, None], rays[:, 1], selected)
     mask[:, 0] |= use
+    if three_d:
+        supported &= (count > 1) | ~_inconsistent_tone(xp, spectrum, grid)
+        # Interpolate the local lobe on the unit sphere. Working in XYZ
+        # avoids wraparound and keeps a peak across the pole contiguous.
+        neighborhood = (found[:, 0] @ vectors.T) > np.cos(np.pi / 8)
+        floor = xp.amin(xp.where(neighborhood, broad, 2.0), 1)
+        weights = xp.clip(broad - floor[:, None], 0, None) * neighborhood
+        center = weights @ vectors
+        length = (center**2).sum(1, keepdims=True) ** 0.5
+        found[:, 0] = xp.where(
+            (count[:, None] <= 1) & (length > 1e-12),
+            center / xp.clip(length, 1e-12, None),
+            found[:, 0],
+        )
     mask &= supported[:, None]
     if not three_d and m == 4:
         anchor, other, ok = _partner(xp, samples, grid, vectors, vote_window)

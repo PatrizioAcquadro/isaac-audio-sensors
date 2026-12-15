@@ -98,6 +98,11 @@ and custom detector timing. Fast, intermittent speech remains difficult.
 
 ## Later SDK follow-up for adaptive listening
 
+A subsequent change adds a longer stereo delay estimate when recent
+broadband support is weak and interpolates isolated 3D lobes. It can
+abstain on a dominant tone with physically inconsistent phase. See
+[adaptive settings](../topics/isaac-lab-integration.md#adaptive-localization).
+
 December 15, 2026. Recent steered power can qualify sparse directions, update a moving peak and retain stereo mirror candidates. Selected rays expose a bounded support score. This optional 16 kHz path leaves the historical phase defaults intact. See [[topics/public-contracts-and-recording|current contract and limitations]].
 
 ## Artifacts

@@ -239,9 +239,16 @@ with the existing threshold. See [[topics/public-contracts-and-recording|event s
   this check. It never receives the number of sources.
 - Noncoplanar arrays use spherical steering for the recent check and
   can replace a single stale peak when another direction has stronger
-  recent support. Horizontal arrays never supply an elevation sign.
-- Horizontal stereo uses the same short-slice pooling over physical
-  delays after 250 ms of history. Read both candidate slots and the
+  recent support. The local power distribution refines a singleton
+  in XYZ. A dominant, uneven tone that fits simultaneous arrival better
+  than any tested traveling wave can leave the direction empty. This
+  check cannot distinguish every echo. Horizontal arrays never supply
+  an elevation sign.
+- Horizontal stereo uses 250 ms of history. Current spatial support is
+  still required in the latest 100 ms. Weak broadband delays can use
+  all ten slices. When one line dominates a weak whitened response,
+  the recent unwhitened power chooses the delay. A moving source can
+  outrun the longer estimate. Read both candidate slots and the
   ambiguity mask. A truncated pair is incomplete. A tilted or zero-length
   baseline is unsupported. Legacy entity localization still requires
   noncollinear geometry.

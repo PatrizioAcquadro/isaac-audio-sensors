@@ -358,3 +358,10 @@ Recorded paired gains and losses, the stationary WPE advantage, score
 tradeoffs, new development groups and loaded 10 and 20 Hz results.
 Checked the evidence against the local tables and kept the historical
 assessment separate.
+
+## 2026-12-15 — update: Check adaptive stereo delays and vertical support
+
+Documented the stereo integration interval, spherical interpolation and
+abstention on inconsistent tones. Compared both microphone orders and
+the two earlier stereo methods. Tested simultaneous phase and steep
+physical plane waves separately.

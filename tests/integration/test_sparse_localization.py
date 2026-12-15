@@ -398,3 +398,29 @@ def test_adaptive_current_energy_and_recorded_confidence():
         not quiet.observations
         and not quiet.diagnostics["perception"]["activity_detected"]
     )
+
+
+def test_adaptive_nonplanar_distinguishes_vertical_delay_from_common_phase():
+    estimator = adaptive_estimator()
+    positions = np.array(
+        [
+            [-0.03, -0.03, 0],
+            [-0.03, 0.03, 0],
+            [0.03, 0.03, 0],
+            [0.03, -0.03, 0],
+            [0, 0, 0.04],
+        ]
+    )
+    # The same narrowband signal and gain mismatch with or without the
+    # vertical propagation delay. A single plane wave cannot arrive at
+    # all five microphones simultaneously.
+    time = np.arange(3200) / 16000
+    for sign in [0, -1, 1]:
+        wave = np.sin(2 * np.pi * 1000 * (time + sign * positions[:, 2:3] / 343))
+        wave[-1] *= 0.4
+        events, status = estimator.localize(wave, positions, 16000)
+        if not sign:
+            assert not events and status["status"] == "no_events"
+        else:
+            (event,) = events
+            assert event.estimated_elevation_deg * sign > 70

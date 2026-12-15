@@ -81,7 +81,10 @@ A horizontal two-microphone baseline uses 250 ms warm-up. It can return
 one `ambiguous_mirror` event with two candidates and a numeric zero for
 point confidence. There is no selected bearing. Inadequate support yields
 no event. Other rates are unavailable in this mode. Planar arrays provide
-azimuth only. Unsupported geometry, insufficient context and too few
+azimuth only. With noncoplanar geometry, a dominant tone inconsistent
+with a traveling wave can yield `no_events` during activity. The SDK
+does not fill missing elevation with zero or publish a mirror guess.
+Unsupported geometry, insufficient context and too few
 valid channels remain distinguishable from a completed empty decision.
 The effective active-frame settings appear under `perception.localization`.
 The legacy sparse profiles still omit confidence. Detection scores
