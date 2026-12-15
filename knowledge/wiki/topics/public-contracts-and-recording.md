@@ -198,6 +198,11 @@ Validation checks manifest/schema consistency, shard tiling and lifecycle, frame
 
 Deterministic split planning keeps one split group together, statistics stream verified records, FLAC export is optional, and replay is ordered and read-only.
 
+When comparing a float WAV session to its 16-bit FLAC export, cast the
+integer output of `SessionDataset.read_frame_audio()` to float and divide
+by 32,768 first. Check the manifest dtype before applying any scaling.
+For learning, use the dataset API's normalized waveforms.
+
 ### Recording from Isaac Lab
 
 Enable the [entity waveform history](isaac-lab-integration.md#received-audio-on-cuda)

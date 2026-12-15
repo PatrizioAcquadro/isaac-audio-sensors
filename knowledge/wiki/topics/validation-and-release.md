@@ -71,7 +71,10 @@ unset PIP_NO_INDEX PIP_CONFIG_FILE ISAAC_AUDIO_SENSORS_OUTPUT_ROOT
 First check for a registered window action and its removal on shutdown.
 Kit can report enabled after a Python startup failure. The second process
 imports the extracted client directly for attachment, instruments, recording
-and screenshots. Inspect the report, dependency origins and exit status.
+and screenshots. Its room check creates a new tone source after the missing
+object test and requires four finite, nonzero WAV peaks. The stereo device
+mix and the separate FLAC recording fixture exercise different paths.
+Inspect the report, dependency origins and exit status.
 The archive includes SciPy, but a manager that already loaded host SciPy
 can retain it. Neither check verifies Community Registry availability.
 
@@ -102,8 +105,7 @@ PYTHONPATH="$deps:$testing" make test-isaac ISAAC_LAB_PYTHON="isaaclab -p"
 
 Review skips. The native tests use `IAS_STEAM_LIBRARY`, `IAS_PATHING_LIBRARY`
 and `IAS_PRA_LIBRARY`. Keep the checkout examples available as test clients.
-For a live
-check, `make smoke-isaac-lab` exercises 16 active environments by default.
+For a live check, `make smoke-isaac-lab` exercises 16 active environments by default.
 Use `isaaclab -p tools/smoke/live_isaac_lab_audio_smoke.py --help` for layout,
 source count, batch size and duration. With `--perf-substeps 6` each observation
 covers six 60 Hz acquisition steps. The default uses one interval. Measure

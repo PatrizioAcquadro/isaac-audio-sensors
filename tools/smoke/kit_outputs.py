@@ -10,6 +10,7 @@ from contextlib import suppress
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 from kit_capture import (
     _settle_kit_ui,
 )
@@ -109,12 +110,15 @@ def _collect_audio_output_evidence(
     previous_environment_anchor = controller.state.environment_anchor_prim_path
     try:
         controller.stop_sensor()
-        if controller.state.source_attached_to_object:
-            # The attach scenario's object may be gone; unbind for this leg.
-            with suppress(Exception):
-                controller.detach_source_from_object(stage=stage)
-            controller.state.source_attached_to_object = False
-            controller.state.attached_object_prim_path = ""
+        # The missing-object check removed its source along with the object.
+        controller.state.source_attached_to_object = False
+        controller.state.attached_object_prim_path = ""
+        controller.state.source_prim_path = "/World/Sources/RoomProbe"
+        controller.state.source_id = "room_probe"
+        controller.state.audio_asset_path = "generated://tone"
+        controller.state.discovery_roots_text = "/World/Sources"
+        if controller.author_source(stage=stage) is None:
+            raise RuntimeError(controller.state.error_message or "room source failed")
         controller.state.backend = "analytic_acoustics"
         controller.state.environment_resolution_mode = "anchor"
         controller.state.environment_anchor_prim_path = "/World/IasAcousticEnvironment"
@@ -130,7 +134,8 @@ def _collect_audio_output_evidence(
             raise RuntimeError(
                 controller.state.error_message or "analytic sensor start failed"
             )
-        if controller.update_sensor(force=True) is None:
+        frame = controller.update_sensor(force=True)
+        if frame is None:
             raise RuntimeError(
                 controller.state.error_message or "analytic sensor update failed"
             )
@@ -141,7 +146,17 @@ def _collect_audio_output_evidence(
         from isaac_audio_sensors.core.io.wave_read import read_wav
 
         data = read_wav(paths[-1])
+        solver = frame.diagnostics["analytic_solver"]
+        peaks = np.max(np.abs(data.samples), axis=1)
+        if (
+            solver["provider"] != "pyroomacoustics"
+            or data.channel_count != 4
+            or not np.all(np.isfinite(peaks) & (peaks > 0))
+        ):
+            raise RuntimeError(f"Invalid room channels for {solver}, {peaks}")
         record["waveform"] = {
+            "solver": solver["solver_id"],
+            "channel_peaks": peaks.tolist(),
             "channels": data.channel_count,
             "sample_rate_hz": data.sample_rate_hz,
             "frames": data.frame_count,
