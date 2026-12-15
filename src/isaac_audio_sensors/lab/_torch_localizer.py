@@ -354,7 +354,7 @@ class TorchEventLocalizer:
         covariance = covariance.reshape(b, 48, m * m) / m
         observed = torch.cat([covariance.real, covariance.imag], dim=-1).float()
         dictionary, correction = self.dictionary[indices], self.correction[indices]
-        if b == 1 and active.is_cuda and torch.cuda.is_current_stream_capturing():
+        if active.is_cuda and torch.cuda.is_current_stream_capturing():
             if self._planar_solve is not None:
                 z = self._planar_solve(dictionary, correction, observed, valid, used)
             else:

@@ -170,7 +170,8 @@ class TorchPerception:
         )
         self._adaptive_graph = None
         if (
-            num_envs == 1
+            # Bound persistent workspace and unused rows on sparse reads.
+            num_envs <= 4
             and self.adaptive
             and self.history.is_cuda
             and self.localizer is not None
@@ -203,7 +204,7 @@ class TorchPerception:
         # reset and public output storage remain outside the graph.
         self.localizer.prepare_adaptive_capture()
         self._adaptive_input = self.history.new_zeros(
-            (1, self.history.shape[1], recent.PARTNER_SAMPLES)
+            (*self.history.shape[:2], recent.PARTNER_SAMPLES)
         )
         stream = torch.cuda.Stream(device=self.history.device)
         stream.wait_stream(torch.cuda.current_stream())
@@ -350,12 +351,17 @@ class TorchPerception:
                 continue
             if not self.adaptive:
                 vectors, mask = self.localizer.localize(samples)
-            elif self._adaptive_graph is None or len(chunk) != 1:
+            elif self._adaptive_graph is None:
                 vectors, mask, confidence = self._adaptive_directions(samples)
             else:
-                self._adaptive_input.copy_(samples)
+                # Pack only ready rows. Every solve and convergence flag is
+                # independent. Never project padding or carry it into history.
+                n = len(chunk)
+                self._adaptive_input[:n].copy_(samples)
+                if n < len(self._adaptive_input):
+                    self._adaptive_input[n:].zero_()
                 self._adaptive_graph.replay()
-                vectors, mask, confidence = self._adaptive_output
+                vectors, mask, confidence = (v[:n] for v in self._adaptive_output)
             with torch.profiler.record_function("audio.projection"):
                 found = mask.sum(dim=-1)
                 result.observations_truncated[chunk] = (

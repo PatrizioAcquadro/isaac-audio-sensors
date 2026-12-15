@@ -698,10 +698,17 @@ def test_adaptive_planar_solver_preserves_sparse_and_empty_fits(cuda):
     if localizer._planar_solve is None:
         pytest.skip("CUDA fusion unavailable on this device")
     dictionary, correction, _, _, _ = localizer._solver_inputs
-    for count in (48, 1, 17, 0):
-        valid = torch.arange(48, device=cuda)[None] < count
+    for counts in ((48,), (48, 1, 17, 0)):
+        used = torch.tensor(counts, device=cuda)
+        valid = torch.arange(48, device=cuda)[None] < used[:, None]
         observed = dictionary[..., 9] * valid[..., None]
-        inputs = dictionary, correction, observed, valid, valid.sum(1)
+        inputs = (
+            dictionary.expand(len(counts), -1, -1, -1),
+            correction.expand(len(counts), -1, -1, -1),
+            observed,
+            valid,
+            used,
+        )
         expected = localizer._solve(*inputs)
         result = localizer._planar_solve(*inputs)
         torch.testing.assert_close(result, expected, rtol=1e-5, atol=2e-6)
@@ -904,8 +911,9 @@ def test_adaptive_localization_cuda_masks_and_partial_reset(cuda, positions):
         assert torch.equal(getattr(fields, field), getattr(repeated, field))
 
     if len(positions) == 4:
-        # One live environment uses a captured graph. Reuse its input
-        # and verify it does not retain history or mutate earlier outputs.
+        # Compare the single and batched graphs across changes to the
+        # ready rows. Replaying must never mutate earlier observations.
+        assert p._adaptive_graph is not None
         live = TorchPerception(num_envs=1, **settings)
         assert live._adaptive_graph is not None
         for values in (tensor, tensor.flip(1)):

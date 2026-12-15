@@ -223,9 +223,12 @@ without limiting the number of sources.
   Public tensors stay float32. See the [numerical comparison](../experiments/lab-perception-runtime.md).
 - Single-array fitting captures the ADMM iterations on CUDA. Converged
   rows freeze within the 100-iteration limit. Fixed buffers belong to one
-  localizer and require ordered calls. Larger batches run eagerly.
-- A single adaptive four-channel planar environment also captures localization
-  during setup. With Triton and compute capability 8.0 or newer, two kernels
+  localizer and require ordered calls.
+- Adaptive four-channel planar CUDA sensors with one to four environments
+  capture localization at setup. Each invocation packs the ready environments
+  into independent solver rows. Only those rows reach the public outputs.
+  The cap bounds persistent workspace and unused work during partial reads.
+  Larger batches retain eager localization. With Triton and compute capability 8.0 or newer, two kernels
   per iteration handle group shrinkage and convergence. PyTorch performs
   the matrix operations and provides the CUDA path without Triton. Reduction
   order can differ. Compare masks and directions as well as fit tolerances.
