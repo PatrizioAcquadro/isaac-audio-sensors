@@ -129,7 +129,9 @@ PYTHONPATH="$PWD/src" "$py" examples/core/overlapping_sources.py
 
 The [Core example](../core/overlapping_sources.py) compares two simultaneous
 signals with reflections, a quieter source with overlapping frequency bands
-and one reflected source alone. In a Lab scene with multiple emitters, configure
+and one reflected source alone. It also compares independent signals with
+the same spectrum against a 42 ms echo from the same second bearing.
+In a Lab scene with multiple emitters, configure
 `AudioArraySensorCfg` with `doa_enabled=True`, `update_period=0.1`,
 `energy_threshold_dbfs=-60`, `localization_context_s=0.2`,
 `localization_dereverberation=False`, `localization_spatial_coherence=0.98`

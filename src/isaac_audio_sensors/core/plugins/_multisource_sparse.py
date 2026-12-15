@@ -150,6 +150,55 @@ def _contrast_votes(vectors, peak, backed, current, cutoff, evidence):
     )
 
 
+def _independent_peak(peak, evidence, energy_floor):
+    """Look for changing channel ratios even when both waves share every band."""
+    spectrum, steering, total, _, _, _, low = evidence
+    if not low.any():
+        return None
+    x = spectrum[:, low].transpose(1, 0, 2)
+    unit = steering[low] / np.sqrt(len(spectrum))
+    anchor = unit[:, :, peak]
+    primary = (anchor.conj()[:, None] @ x)[:, 0]
+    off_axis = x - anchor[..., None] * primary[:, None]
+    # Fit a fixed complex transfer per microphone and frequency. A steady
+    # reflected path is also predictable from the primary beam.
+    power = (np.abs(primary) ** 2).sum(-1)
+    transfer = (x @ primary.conj()[..., None]) / np.maximum(power[:, None, None], 1e-20)
+    residual = x - transfer * primary[:, None]
+    energy = (np.abs(residual) ** 2).sum((1, 2))
+    change = energy.sum()
+    # Require more effective bins than the main lobe of one Hann-windowed tone.
+    if change <= energy_floor * total[low].sum() or change**2 <= 4 * (energy @ energy):
+        return None
+
+    # The residual is orthogonal to the anchor. Normalize each steering
+    # vector by its length after removing the same component.
+    overlap = (anchor.conj()[:, None] @ unit)[:, 0]
+    norm = 1 - np.abs(overlap) ** 2
+    covariance = residual @ residual.conj().transpose(0, 2, 1)
+    fit = (unit.conj() * (covariance @ unit)).sum(1).real
+    fit = np.where(norm > 1e-12, fit / np.maximum(norm, 1e-12), 0)
+    scores = np.clip(fit, 0, energy[:, None]).sum(0)
+    index = scores.argmax()
+    outside = (np.abs(off_axis) ** 2).sum()
+    if scores[index] <= 0.5 * outside:
+        return None
+
+    # Two-wave least squares without dividing by the near-singular Gram
+    # determinant. Reject copies at delays retaining at least half the frames.
+    other = (unit[:, :, index].conj()[:, None] @ x)[:, 0]
+    dot = overlap[:, index, None]
+    first, second = primary - dot * other, other - dot.conj() * primary
+    frames = first.shape[-1]
+    for lag in range(frames // 2 + 1):
+        a, b = first[:, : frames - lag], second[:, lag:]
+        cross = np.abs((a.conj() * b).sum(-1)).sum()
+        scale = np.vdot(a, a).real * np.vdot(b, b).real
+        if cross**2 >= 0.5 * max(scale, 1e-20):
+            return None
+    return index, float(scores[index] / outside)
+
+
 class GroupSparseCovariance:
     def __init__(
         self,
@@ -248,7 +297,7 @@ class GroupSparseCovariance:
                     coherent,
                     winner,
                     energetic & active[:, None],
-                    frequencies < spatial_sampling_limit(positions),
+                    active & (frequencies < spatial_sampling_limit(positions)),
                 )
             active &= keep.any(axis=-1)
             x = x * keep[None]
@@ -343,7 +392,15 @@ class GroupSparseCovariance:
             if all(found[index] @ found[j] < np.cos(np.radians(30)) for j in selected):
                 selected.append(index)
         diagnostic["scores"] = [diagnostic["scores"][i] for i in selected]
-        return found[selected], diagnostic
+        found = found[selected]
+        if evidence is not None and len(found) and current.any():
+            candidate = _independent_peak(smooth.argmax(), evidence, self.energy_floor)
+            if candidate is not None:
+                index, score = candidate
+                if np.all(found @ vectors[index] < np.cos(np.radians(30))):
+                    found = np.vstack((found, vectors[index]))
+                    diagnostic["scores"].append(score)
+        return found, diagnostic
 
 
 def _dereverberate(samples, sample_rate, taps=6):

@@ -46,7 +46,9 @@ The subsequent [[topics/isaac-lab-integration#Peak contrast for overlapping spee
 uses the same configuration in the scalar reference and batched Lab
 backends. The CUDA path reuses the existing plane-wave projections
 for secondary directions and, in a follow-up, checks recent support per
-environment for sustained speech and missing primary peaks. Observation
+environment for sustained speech and missing primary peaks. A later
+update adds a batched residual covariance fit and zero-padded FFT
+correlation for directions sharing the same spectrum. Observation
 shapes and clocks are unchanged.
 The [development results](../experiments/sdk-paper-overlap.md#engineering-follow-up--peak-contrast)
 cover controlled replay and short loaded runs only.

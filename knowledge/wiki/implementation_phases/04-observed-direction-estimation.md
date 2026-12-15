@@ -76,7 +76,9 @@ On December 14, 2026, the SDK added optional
 [[topics/isaac-lab-integration#Peak contrast for overlapping speech|peak contrast]]
 to Core and Lab. A later revision uses recent coherent arrivals to
 recover missing primaries and support sustained secondary directions
-in the same causal window. The original 04.4 qualification and default
+in the same causal window. A further update uses changes in microphone
+ratios and delayed-copy rejection when sources share frequency bands.
+The original 04.4 qualification and default
 behavior stay separate. Fast-turn tracking and physical transfer remain open.
 
 ## Artifacts

@@ -133,6 +133,26 @@ def test_peak_contrast_separates_sustained_overlap_from_a_reflected_solo(reflect
         np.testing.assert_allclose(bearings, expected, atol=12)
 
 
+def test_shared_spectrum_distinguishes_independent_phases_from_a_delayed_copy():
+    from examples.core.overlapping_sources import POSITIONS, shared_spectrum
+    from isaac_audio_sensors.core.plugins.multisource import MaintainedEventLocalizer
+
+    estimator = MaintainedEventLocalizer(
+        context_duration_s=0.2,
+        dereverberation_enabled=False,
+        spatial_coherence_threshold=0.98,
+        peak_contrast=True,
+    )
+    for echo, expected in [(False, [15, 125]), (True, [15])]:
+        events, diagnostic = estimator.localize(
+            shared_spectrum(echo=echo), POSITIONS, 16000
+        )
+        assert len(diagnostic["scores"]) == len(events)
+        np.testing.assert_allclose(
+            [e.estimated_bearing_deg for e in events], expected, atol=5
+        )
+
+
 def test_narrow_tone_cannot_supply_a_fallback_peak():
     from examples.core.overlapping_sources import POSITIONS, microphone_signals
 

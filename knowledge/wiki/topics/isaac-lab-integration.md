@@ -77,8 +77,8 @@ main lobe. If neither map qualifies, the estimator returns no directions.
 Other waves get votes for the part of their normalized projection
 that exceeds the primary's at each time and frequency. A soft
 coherence weight and compressed magnitude limit the influence of loud
-components. Rising magnitude over 16 ms emphasizes new arrivals. Every
-additional mode needs a coherent rise nearby. When the recent map
+components. Rising magnitude over 16 ms emphasizes new arrivals. Each
+peak on this vote map needs a coherent rise nearby. When the recent map
 has a peak, grid directions with their own recent coherent evidence
 can also use the sustained part of low-frequency energy. The extra
 weight is strongest perpendicular to the primary and zero within 30°
@@ -90,11 +90,28 @@ of the microphones. It estimates the spacing needed to connect the
 array and cannot rule out all spatial aliases.
 
 The existing grid and peak thresholds apply to the vote map. The whole
-current window refines the bearings. There is no extra history, waiting
-period, scene input or source-count cap. A weak or steady source can
-still lack a distinct rise. Incorrect anchors, correlated sources and
-fast turns remain failure modes. The setting is experimental outside
-the tested speech conditions.
+current window refines those bearings. When the recent map has a peak,
+the estimator also tests whether the ratios between microphone signals
+change over time within the same frequency bands. It fits a fixed complex
+gain from the primary beam to each microphone in each active band below
+the sampling limit. This accounts for much of a stationary reflection.
+The residual must clear the energy floor and span more than four
+effective bins, measured by squared total energy divided by the sum of
+squared bin energies.
+
+The best grid direction after projection away from the primary must
+explain more than half of **all** energy outside that beam through
+those changes. To reject delayed copies, the estimator compares the two
+fitted waves at every nonnegative frame delay retaining half the context
+or more. It rejects the candidate if squared normalized correlation
+reaches 0.5, summing correlation magnitudes across bands. A surviving
+direction must be more than 30° from every refined bearing. This check
+can append one grid direction and leaves all previous peaks intact.
+The scores are internal diagnostics with different normalizations.
+
+There is no extra history, waiting period, scene input or source-count
+cap. Strong reflections, incorrect anchors, correlated sources and
+fast turns remain failure modes. This setting is experimental.
 
 ## Observation Contract
 

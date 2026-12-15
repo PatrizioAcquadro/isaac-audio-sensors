@@ -108,9 +108,9 @@ class TorchEventLocalizer:
         # Build in reference precision once; runtime fitting uses float32.
         frequencies = np.fft.rfftfreq(1024, 1 / 16000)[bins]
         if self.peak_contrast:
-            self.low_bands = torch.tensor(
-                frequencies < spatial_sampling_limit(positions), device=device
-            )
+            low = frequencies < spatial_sampling_limit(positions)
+            self.low_bands = torch.tensor(low, device=device)
+            self.low_count = int(low.sum())
         steering = np.exp(
             2j
             * np.pi
@@ -222,6 +222,7 @@ class TorchEventLocalizer:
                     coherence,
                     winner,
                     energetic & active[..., None],
+                    active,
                 )
                 weights, bands = self._weights(coherence, energetic, active)
                 histogram = self._fit_bands(spectrum * weights[:, None], power, bands)
@@ -358,7 +359,7 @@ class TorchEventLocalizer:
 
     def _recent_votes(self, histogram, evidence):
         """Match the coherent low-band fallback and Hann bandwidth check in Core."""
-        _, total, coherence, winner, eligible = evidence
+        _, total, coherence, winner, eligible, _ = evidence
         late = slice(total.shape[-1] // 2, None)
         amplitude = total.sqrt() * eligible
         clear = coherence[:, :, late] >= self.spatial_coherence_threshold
@@ -375,7 +376,7 @@ class TorchEventLocalizer:
 
     def _contrast_votes(self, peak, backed, current, evidence):
         """Batched counterpart of Core's rising and sustained wave contrast."""
-        spectrum, total, coherence, winner, eligible = evidence
+        spectrum, total, coherence, winner, eligible, _ = evidence
         anchor = self.steering.permute(2, 0, 1)[peak]
         response = (anchor.conj().unsqueeze(2) @ spectrum.transpose(1, 2)).squeeze(2)
         primary = response.abs().square() / (spectrum.shape[1] * total).clamp_min(1e-20)
@@ -419,6 +420,57 @@ class TorchEventLocalizer:
             pool((eligible & clear & (rise > 0)).double()),
         )
 
+    @staticmethod
+    def _delayed_copy(first, second):
+        """Linear lag correlation, normalized over the overlapping frames."""
+        frames = first.shape[-1]
+        lags = frames // 2 + 1
+        size = 1 << (2 * frames - 2).bit_length()
+        cross = torch.fft.fft(first, n=size).conj() * torch.fft.fft(second, n=size)
+        corr = torch.fft.ifft(cross)[..., :lags].abs().sum(1)
+        prefix = first.abs().square().sum(1).cumsum(-1).flip(-1)
+        suffix = second.abs().square().sum(1).flip(-1).cumsum(-1).flip(-1)
+        scale = prefix[:, :lags] * suffix[:, :lags]
+        return (corr.square() >= 0.5 * scale.clamp_min(1e-20)).any(-1)
+
+    def _independent_peak(self, peak, evidence):
+        """Match Core's changing transfer fit on the unaliased frequency prefix."""
+        spectrum, _, _, _, _, active = evidence
+        low = slice(self.low_count)
+        x = spectrum[:, :, low].transpose(1, 2) * active[:, low, None, None]
+        unit = self.steering[low] / math.sqrt(x.shape[2])
+        anchor = unit.permute(2, 0, 1)[peak]
+        primary = (anchor.conj().unsqueeze(2) @ x).squeeze(2)
+        off_axis = x - anchor[..., None] * primary[:, :, None]
+        outside = off_axis.abs().square().sum((1, 2, 3))
+        power = primary.abs().square().sum(-1)
+        transfer = (x @ primary.conj().unsqueeze(-1)) / power.clamp_min(1e-20)[
+            ..., None, None
+        ]
+        residual = x - transfer * primary[:, :, None]
+        energy = residual.abs().square().sum((2, 3))
+        change = energy.sum(-1)
+        broad = change.square() > 4 * energy.square().sum(-1)
+        significant = change > 1e-4 * x.abs().square().sum((1, 2, 3))
+
+        # Project steering vectors off the primary, bounding the 3D workspace.
+        covariance = residual @ residual.mH
+        scores = []
+        for steering in unit.split(64, dim=-1):
+            overlap = (anchor.conj().unsqueeze(2) @ steering).squeeze(2)
+            norm = 1 - overlap.abs().square()
+            fit = (steering.conj() * (covariance @ steering)).sum(2).real
+            fit = torch.where(norm > 1e-12, fit / norm.clamp_min(1e-12), 0)
+            scores.append(fit.clamp_min(0).minimum(energy[..., None]).sum(1))
+        strength, index = torch.cat(scores, dim=-1).max(-1)
+        candidate = unit.permute(2, 0, 1)[index]
+        other = (candidate.conj().unsqueeze(2) @ x).squeeze(2)
+        dot = (anchor.conj() * candidate).sum(-1, keepdim=True)
+        copy = self._delayed_copy(primary - dot * other, other - dot.conj() * primary)
+        return self.vectors[index], significant & broad & (
+            strength > 0.5 * outside
+        ) & ~copy
+
     def _smooth(self, histogram):
         smooth = histogram @ self.smoothing.T
         smooth -= histogram.mean(dim=1, keepdim=True) * self.smoothing.sum(dim=1)
@@ -441,6 +493,7 @@ class TorchEventLocalizer:
             histogram = torch.where(fallback, recent, histogram)
             smooth = torch.where(fallback, scores, smooth)
             strength, index = smooth.max(-1)
+            anchor = index
             centers = (histogram * self.centroid[index]) @ self.vectors
             directions[:, 0] = torch.nn.functional.normalize(centers, eps=1e-20)
             occupied[:, 0] = strength >= 0.025
@@ -469,6 +522,18 @@ class TorchEventLocalizer:
             occupied[:, slot] = accepted
             eligible &= ~self.exclusion[index] & present[:, None]
             slot += 1
+        if evidence is not None and self.low_count:
+            candidate, independent = self._independent_peak(anchor, evidence)
+            separate = (directions * candidate[:, None]).sum(-1) < math.cos(
+                math.radians(30)
+            )
+            directions[:, slot] = candidate
+            occupied[:, slot] = (
+                occupied[:, 0]
+                & current.any(-1)
+                & independent
+                & (separate | ~occupied).all(-1)
+            )
         # Match Core event order; policy capacity is applied only after discovery.
         bearing = torch.atan2(directions[..., 1], directions[..., 0]).remainder(
             2 * math.pi

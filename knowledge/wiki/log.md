@@ -200,3 +200,9 @@ boundaries or defaults.
 Checked 53 pages and 412 local links, the example, reproduction commands,
 per-episode changes, all 63 burst matches, loaded timing, live observations,
 clock and reset parity. The two-voice quality failures remain explicit.
+
+## 2026-12-14 — update: Distinguish independent waves with shared spectra
+
+Updated the Core and Lab follow-ups and the
+[[topics/isaac-lab-integration#Peak contrast for overlapping speech|peak contrast topic]]
+for the causal residual test, delayed-copy guard and matched example.
