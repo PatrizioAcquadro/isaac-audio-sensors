@@ -134,6 +134,11 @@ improved reflected tones and moving arrays, preserved stereo ambiguity
 and added spatial support scores. Keep this profile opt-in. Check weak
 overlap, elevation errors and actual delivery separately. The original
 10 Hz delivery result remained 5/11 despite passing whole-run quality.
+The [longer follow-up](../experiments/sdk-adaptive-localization.md#sustained-delivery)
+found better short-event delivery at 20 Hz and a deadline failure
+under load. Preserve the failed run and report both latency and
+completeness. Stronger single-direction coverage still leaves most
+weak overlapping speech unresolved.
 
 Evaluate weaker-source recall alongside misses, extras, silent false alarms,
 single-source accuracy and latency. Preserve the original profiles and report

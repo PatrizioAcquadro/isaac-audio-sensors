@@ -378,3 +378,17 @@ check for an isolated broadband wave and a weaker delayed onset.
 Recorded the Core/CUDA boundary at 215° and 155°. The strict
 separation test now counts azimuth grid steps. Clarified where
 adaptive support differs from legacy confidence availability.
+
+## 2026-12-15 — experiment: Check weak arrivals, geometry and sustained delivery
+
+Linked the follow-up from status, roadmap, index and the practical
+benchmark. Recorded paired gains and losses, uncertainty about reflected
+tones, the corrected grid boundary and the extra 35-example challenge.
+Kept all seven sustained runs, including the failed timing check and
+the final two matched native turns.
+
+## 2026-12-15 — lint: Check adaptive follow-up and current limits
+
+Checked 55 wiki pages and 477 links, the changed configuration guidance,
+the seven loaded summaries and the corrected per-layout tables. No
+unresolved links or whitespace errors. Raw sources were unchanged.

@@ -133,8 +133,12 @@ nominal alarm coverage to 121/135 complete sets. All three loaded 10 Hz
 runs passed quality and timing on one sequence. Each still delivered
 5/11 events by offset. The experimental mode supports raised motion,
 ambiguous horizontal stereo on CUDA and per-bearing spatial support.
-Weak overlapping speech, reflected elevation and short-event delivery
-remain open. Historical profiles and defaults remain available.
+The [follow-up](experiments/sdk-adaptive-localization.md#weak-arrivals-and-geometry-follow-up)
+recovered more weak arrivals under steady noise and more raised 3D
+directions. Two changing voices, tonal elevation and moving stereo
+remain difficult. A 64-second native turn at 20 Hz missed 57 steady
+delivery deadlines even though all events eventually matched. Its
+repeat passed. Historical profiles and defaults remain available.
 
 The [SDK paper runtime study](experiments/sdk-paper-runtime.md) established
 a short 3A baseline at both camera rates. All 12 perception launches met the
