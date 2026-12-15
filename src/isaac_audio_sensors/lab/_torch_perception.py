@@ -50,6 +50,12 @@ def activity(
     return detected
 
 
+def _canonical_bearing(degrees):
+    # A tiny negative remainder or a float32 cast can round to exactly
+    # 360. Match Core's half-open bearing convention before recording.
+    return torch.where(degrees == 360, 0.0, degrees)
+
+
 class _Stereo:
     context_samples = 4000
     dynamic = True
@@ -75,7 +81,7 @@ class _Stereo:
             field[chunk, 0] = ok
         keep = min(2, result.candidate_bearing_deg.shape[2])
         result.candidate_bearing_deg[chunk, 0, :keep] = (
-            pair[:, :keep].float() * ok[:, None]
+            _canonical_bearing(pair[:, :keep].float()) * ok[:, None]
         )
         result.candidate_bearing_deg_mask[chunk, 0, :keep] = ok[:, None]
         result.candidate_bearings_truncated[chunk, 0] = ok.long() * (2 - keep)
@@ -362,7 +368,9 @@ class TorchPerception:
                 result.doa_mask[chunk, :keep] = mask
                 result.bearing_deg_mask[chunk, :keep] = mask
                 result.bearing_deg[chunk, :keep] = (
-                    torch.rad2deg(torch.atan2(v[..., 1], v[..., 0])).remainder(360)
+                    _canonical_bearing(
+                        torch.rad2deg(torch.atan2(v[..., 1], v[..., 0])).remainder(360)
+                    )
                     * mask
                 )
                 if self.adaptive:

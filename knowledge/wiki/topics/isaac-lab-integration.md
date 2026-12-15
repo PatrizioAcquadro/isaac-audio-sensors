@@ -158,6 +158,10 @@ With `N` environments, `E` observation capacity and `K` candidate capacity:
 | `observations_truncated` | `[N]` | int64 count of observations omitted beyond capacity |
 | `candidate_bearings_truncated`, `candidate_elevations_truncated` | `[N,E]` | int64 count of candidates omitted for each retained observation |
 
+Valid azimuths use the half-open range [0°, 360°). A near-zero negative
+angle can round to 360° during float32 conversion. Projection maps that
+endpoint to zero before consumers or recordings see it.
+
 Use the masks in order.
 
 1. `observation_mask` identifies occupied slots. Unused fields are zero-filled.

@@ -52,6 +52,15 @@ def cuda():
     return "cuda:0"
 
 
+def test_bearing_projection_matches_recording_at_float32_wrap(cuda):
+    from isaac_audio_sensors.lab._torch_perception import _canonical_bearing
+
+    degrees = torch.tensor([-1e-8, 0.0, 1e-8, 359.99997], device=cuda).remainder(360)
+    result = _canonical_bearing(degrees)
+    assert result[0] == result[1] == 0
+    assert torch.equal(result[2:], degrees[2:])
+
+
 def separated_band_voices(positions):
     """Independent emitters with distinct spectral support; second is 9 dB lower."""
     positions = np.asarray(positions)
