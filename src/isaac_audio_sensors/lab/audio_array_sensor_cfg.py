@@ -33,12 +33,12 @@ class AudioArraySensorCfg(SensorBaseCfg):
     localization_context_s: float = 0.75
     localization_dereverberation: bool = True
     localization_spatial_coherence: float | None = None
-    localization_peak_contrast: bool = False
     speed_of_sound_mps: float = DEFAULT_SPEED_OF_SOUND_MPS
     analytic_max_order: int = 0
     analytic_air_absorption: bool = False
     analytic_ray_tracing: bool = False
     effects: EffectsConfig = EffectsConfig()
+    localization_peak_contrast: bool = False
 
     def validate_config(self) -> None:
         if not str(self.prim_path).strip():
