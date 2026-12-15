@@ -280,3 +280,107 @@ WPE profile. For a stationary array compare that profile first.
 The largest unresolved 3D weakness was pure tones, 58/308 complete on
 the in-room comparison. The severe tonal elevation error count stayed at 21.
 The nine fewer severe errors came from sweeps.
+
+## Sustained tones, masked speech and 30 Hz
+
+December 15, 2026. Compare `6a39764` with `069915e` on the same
+received signals. `d1aa41b` changes onset support and stereo delay,
+`34892ac` changes planar secondary evidence and `069915e` supports
+the 30 Hz sample clock. Use the [Lab settings](../topics/isaac-lab-integration.md#adaptive-localization)
+and [Core support contract](../topics/public-contracts-and-recording.md#adaptive-event-support).
+Earlier defaults and nonadaptive profiles remain available.
+
+The primary comparison includes all 944 prior development variants,
+ten supplemental in-room placements and 207 new variants with
+changed geometry, room absorption, onset offsets and signals. The
+earlier below-floor placements remain recorded as quiet. Additional
+checks use 84 speech and 36 stereo variants. These are simulated
+repeated reads, with no new physical or reserved evaluation evidence.
+Local report, commands, paired tables and trial history are under
+`build/validation/sdk-continuity-20261215/` (ignored). See `REPORT.md`
+and `COMMANDS.md` there.
+
+### Sustained reflected tones
+
+Once the onset leaves the short fit, a strong reflection can point
+away from the emitter. Within 1.6 seconds of causal history the
+optional path checks for an onset and the persistence of the same
+spectral line and channel pattern. A 6 ms arrival fit can supply
+the direction. An early design lost 17 stereo matches during motion.
+Checking all settled slices eliminated that failure on those reads.
+
+The earlier in-room 3D tone comparison improved 58 → 195/308 with
+21 → 7 elevation errors of at least 60°. On new variants, fixed
+tones improved 74 → 109/158 and turning tones 68 → 79/158. All four
+severe fresh errors persisted. The original raised room turn across
+sounds barely changed, 294 → 295/361. There were no lost complete
+3D sets on the primary 1,161 variants. Absolute accuracy remains
+limited during turns and for tones without a usable onset.
+
+The 3D point score describes recent spatial support above a rival
+lobe. In the new tones, 66 of 71 numeric-zero directions were correct.
+The onset and the steady field can disagree. Across all new raised
+sounds, requiring support ≥0.1 retained 430 correct and seven wrong
+directions, down from 976 correct and 190 wrong for 1,256 reference
+directions. This diagnostic is not a recommended cutoff.
+
+### Weak simultaneous speech
+
+A secondary peak in a sparse mixture may have several moderately
+coherent bins but few nearly perfect ones. In addition to the prior
+checks, a causal transfer estimate can support a second direction
+whose strongest bins do not follow the primary over time. Earlier
+proposals created false partners on stops and fades. The retained
+check requires multiple slices, spectral spread and more than six
+equivalent votes in the recent frames. Existing rays keep precedence.
+
+At −18 dB, the previous voice pair group improved 11 → 14/76
+complete with the same 74 competitor matches. New phrases stayed
+at 4/56 complete with 52 competitor matches. The original noise
+interferer still allowed only 6/40 targets with 40/40 competitors.
+On another 12 synthetic phrase pairs, complete sets improved
+35 → 36/147 at −18 dB, 74 → 77/235 at −15 dB and 89 → 94/301 at
+−12 dB. No matched competitor was lost. Three extra estimates
+occurred in unresolved intervals. On the 47 fresh −18 dB misses
+with just the correct competitor, only 22 unfiltered hypotheses
+were near the target and only one exceeded the vote requirement.
+Source recovery under severe masking remains unproven.
+
+### Stereo near endfire
+
+The two horizontal candidates remain one observation. A bounded
+diffuse-field correction can reduce bias toward broadside for a
+weak delay. The fresh comparison gained 130 separated matches
+and lost six (1,867 → 1,991/2,354). Close to endfire it improved
+66 → 69/158. Those near-axis cases only exercised fore-aft turns.
+A crossed check covered each axis at 56, 72 and 90 mm during turns.
+Near endfire it gained 29 without a loss (534 → 563/924), while
+separated pairs fell 234 → 227/276. Direct near-axis results
+were much stronger than reflected ones. Neither comparison selected
+a single ray. A room-specific bias remains possible.
+
+### Timely delivery
+
+At 60 Hz physics the new optional 30 Hz path accepts successive
+533, 533 and 534 sample blocks at 16 kHz. All five 64-second runs
+with 64 bodies and 15 Hz RGB-D passed the original quality and
+timing screens. The native static and analytic turning controls
+gave 375/375 and 383/383 complete sets at 10 Hz. On native turns
+with the same input, every cue eventually matched.
+
+| Reads | Complete | Matched by binned offset | Delivered by offset | SDK / scheduled delivery p95 |
+| --- | ---: | ---: | ---: | ---: |
+| 10 Hz | 367/375 | 48/88 | 40/88 | 14.6 / 24.9 ms |
+| 20 Hz | 639/679 | 80/88 | 64/88 | 14.2 / 23.8 ms |
+| 30 Hz | 918/974 | 88/88 | 72/88 | 14.5 / 24.9 ms |
+
+Three times the 10 Hz inference rate left little margin. At 30 Hz,
+25 steady simulation, SDK and consumer windows exceeded 33.3 ms.
+Two knocks per cycle still arrived late. Fresh replay with different
+offsets matched 49, 68 and 72 of 72 by offset respectively, without
+a wall-clock measurement. These are bounded development results.
+
+Earlier controls retained 784/791 motion sets, 63/63 original and
+48/48 subsequent bursts, 691/773 fades and 352/369 stops. Across
+36 stationary inputs both adaptive versions scored 404/760 complete
+compared with 670/760 using the earlier WPE profile.

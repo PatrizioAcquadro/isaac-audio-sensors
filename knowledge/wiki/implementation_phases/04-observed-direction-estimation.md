@@ -123,3 +123,10 @@ a half-wavelength spatial alias on the same array.
 The adaptive stereo and raised-array paths can use an early tonal
 arrival before a strong reflection. A delayed plane-wave test checks
 the raised direction and preservation of the stereo pair.
+
+Sustained tonal recovery additionally checks up to 1.6 seconds of
+causal evidence for a stable channel response. Stereo can discount
+a diffuse contribution without choosing a mirror. For a masked
+secondary planar source the optional transfer check estimates channel
+ratios over 800 ms and votes only on recent slices. See the
+[adaptive study](../experiments/sdk-adaptive-localization.md).

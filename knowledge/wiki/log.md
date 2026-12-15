@@ -440,3 +440,16 @@ support used to supplement a single planar direction in
 Documented the 533, 533, 534 sample cadence, partial-tail energy,
 absolute endpoints and actual delivery in [[topics/isaac-lab-integration]],
 [[topics/public-contracts-and-recording]] and the indoor benchmark.
+
+## 2026-12-15 — experiment: Check tonal continuity, masked speech and 30 Hz
+
+Updated [[experiments/sdk-adaptive-localization]], the status page,
+phase notes and index. Recorded the fixed and turning 3D results,
+limited weak-source transfer, separated stereo losses and the cost of
+earlier delivery. Retained negative trials and all previous recordings.
+
+## 2026-12-15 — lint: Verify the continuity study
+
+Checked 55 pages, 490 wiki links, 51 local report and trial references,
+the phase notes, example settings and working diff. No unresolved links
+or whitespace errors. Prior evidence and raw sources were unchanged.

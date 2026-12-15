@@ -145,6 +145,14 @@ pairs on fresh simulated variants. The raised array avoided some severe
 errors by returning fewer directions. No gain in fresh 3D completeness
 was established. Historical profiles and defaults remain available.
 
+The [December 15 continuity check](experiments/sdk-adaptive-localization.md#sustained-tones-masked-speech-and-30-hz)
+recovered reflected tones on the raised array, including 142 → 188/316
+complete 3D sets on new simulated variants. The optional 30 Hz path
+delivered 72/88 repeated cues by offset on one loaded native turn.
+Weak voices at −18 dB remain difficult. The new three-phrase group
+stayed at 4/56 complete pairs. Stereo retains both candidates with
+some losses on separated mirrors. The default profile is unchanged.
+
 The [SDK paper runtime study](experiments/sdk-paper-runtime.md) established
 a short 3A baseline at both camera rates. All 12 perception launches met the
 existing timing and quality gates on one repeated signal. Acquisition led
