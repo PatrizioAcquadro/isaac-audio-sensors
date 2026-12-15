@@ -22,64 +22,26 @@ from isaac_audio_sensors.core.microphone_array import create_microphone_array
 from isaac_audio_sensors.core.types import (
     AcousticSurfaceSpec,
     AudioSceneSnapshot,
-    AudioSourceSpec,
     AudioTimeWindow,
     MicrophoneSignalBlock,
     SourceOcclusion,
 )
+from tests.analytic_helpers import SAMPLE_RATE_HZ
+from tests.analytic_helpers import emitter as _source
+from tests.analytic_helpers import receiver as _array
+from tests.analytic_helpers import scene as _scene
 from tests.helpers import (
     CaptureSink,
-    FakeMaterial,
-    FakeMicrophoneArray,
     FakeShoeBox,
+    install_fake_pyroom,
     run_frame_pipeline,
 )
 
-SAMPLE_RATE_HZ = 48_000
 WINDOW = AudioTimeWindow(
     start_time_s=0.0,
     end_time_s=0.1,
     frame_index=0,
 )
-
-
-def _array(
-    position_world=(0.0, 0.0, 1.0),
-    orientation_world_quat=(0.0, 0.0, 0.0, 1.0),
-):
-    return create_microphone_array(
-        array_id="rig",
-        prim_path="/World/Rig",
-        layout_name="quad_front",
-        position_world=position_world,
-        orientation_world_quat=orientation_world_quat,
-        sample_rate_hz=SAMPLE_RATE_HZ,
-    )
-
-
-def _source(position_world=(2.0, 0.0, 1.0)) -> AudioSourceSpec:
-    return AudioSourceSpec(
-        source_id="speaker",
-        prim_path="/World/Speaker",
-        class_label="Speech",
-        audio_asset_path="generated://impulse",
-        position_world=position_world,
-        orientation_world_quat=None,
-        start_time_s=0.0,
-        duration_s=1.0,
-        gain_db=0.0,
-    )
-
-
-def _scene(environment, *, array=None, source=None) -> AudioSceneSnapshot:
-    array = _array() if array is None else array
-    source = _source() if source is None else source
-    return AudioSceneSnapshot(
-        stage_id="analytic_test",
-        sources=(source,),
-        arrays=(array,),
-        environment=environment,
-    )
 
 
 def _occlusion(
@@ -595,7 +557,7 @@ def test_shoebox_routes_to_pyroom_with_per_surface_materials(monkeypatch) -> Non
     assert frame.diagnostics["analytic_solver"] == {
         "solver_id": "pyroom_shoebox",
         "provider": "pyroomacoustics",
-        "provider_version": "fake-analytic",
+        "provider_version": "fake-test",
         "environment_kind": "shoebox",
     }
     assert set(module.ShoeBox.instances[-1].kwargs["materials"]) == {
@@ -730,15 +692,7 @@ class _FakeRoomApi:
 
 
 def _install_closed_room_fake(monkeypatch):
-    import types
-
-    module = types.ModuleType("pyroomacoustics")
-    module.__version__ = "fake-analytic"
-    module.Material = FakeMaterial
-    module.MicrophoneArray = FakeMicrophoneArray
-    module.ShoeBox = FakeShoeBox
+    module = install_fake_pyroom(monkeypatch)
     module.Room = _FakeRoomApi
-    FakeShoeBox.instances = []
     _FakeRoomApi.instances = []
-    monkeypatch.setitem(sys.modules, "pyroomacoustics", module)
     return module

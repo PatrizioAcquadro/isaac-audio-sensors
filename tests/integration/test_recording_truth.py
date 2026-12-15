@@ -11,15 +11,12 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from isaac_audio_sensors.core import AudioObservation, AudioTimeWindow
+from isaac_audio_sensors.core import AudioObservation
 from isaac_audio_sensors.recording import (
-    AnnotationRecord,
     DatasetLayoutError,
-    FrameTruth,
     LearningDataset,
     SessionDataset,
     SessionRecorder,
-    TruthEvent,
     export_session_flac,
     replay_session,
     validate_dataset,
@@ -31,69 +28,16 @@ from isaac_audio_sensors.recording._records import (
 )
 from isaac_audio_sensors.recording.serialization import manifest_from_dict
 from tests.helpers import signal_block_for_frame
-from tests.integration.test_recording_writer import (
-    _audio,
-    _configuration,
-    _frame,
-    _kwargs,
+from tests.recording_helpers import (
+    append_supervised,
+    frame_audio,
+    gap_configuration,
+    gap_frame,
+    recorder_kwargs,
+    recording_config,
+    recording_frame,
+    supervision,
 )
-
-
-def supervision(frame, index):
-    # Exercise unavailable, known-empty, and populated truth in the same session.
-    annotation = AnnotationRecord(
-        annotation_id=f"a{index}",
-        label="reviewed",
-        provenance="manual_annotation:reviewer",
-    )
-    if index % 3 == 0:
-        return None, (annotation,)
-    events = (
-        ()
-        if index % 3 == 1
-        else (
-            TruthEvent(
-                source_id="authored",
-                class_label="Speech",
-                position_world_m=(1, 0, 0),
-                orientation_world_xyzw=(0.1, 0.2, 0.3, 0.4),
-                bearing_deg=0,
-                elevation_deg=0,
-                distance_m=1,
-                prim_path="/World/Source",
-                audio_asset_path="generated://tone",
-                schedule_overlap=True,
-                emission_rms=0.2,
-                received_rms={mic: 0.1 for mic in frame.channel_validity},
-            ),
-        )
-    )
-    truth = FrameTruth(
-        frame_id=frame.frame_id,
-        array_id=frame.array_id,
-        time_window=AudioTimeWindow(
-            start_time_s=frame.start_time_s,
-            end_time_s=frame.end_time_s,
-            frame_index=frame.frame_index,
-        ),
-        sample_rate_hz=frame.sample_rate_hz,
-        truth_events=events,
-        mixture_residual_rms={mic: 0.01 for mic in frame.channel_validity},
-    )
-    if events:
-        annotation = replace(annotation, source_id="authored")
-    return truth, (annotation,)
-
-
-def append(recorder, index, *, local_index=None, with_audio=True, is_reset=False):
-    frame = _frame(index, index if local_index is None else local_index)
-    truth, annotations = supervision(frame, index)
-    block = signal_block_for_frame(frame, _audio(index)) if with_audio else None
-    result = recorder.append_frame(
-        frame, block, truth=truth, annotations=annotations, is_reset=is_reset
-    )
-    assert result.accepted, result.reason
-    return truth, annotations
 
 
 @pytest.mark.parametrize("aligned", [False, True])
@@ -102,13 +46,15 @@ def test_supervision_round_trip_across_shards_episodes_and_resets(
     tmp_path, aligned, with_audio
 ):
     root = tmp_path / "session"
-    recorder = SessionRecorder(root, _configuration(aligned=aligned), **_kwargs())
+    recorder = SessionRecorder(
+        root, recording_config(aligned=aligned), **recorder_kwargs()
+    )
     expected = []
     for episode, count in enumerate((2, 5)):
         recorder.begin_episode("scene", f"env{episode}", "scene")
         for local_index in range(count):
             expected.append(
-                append(
+                append_supervised(
                     recorder,
                     len(expected),
                     local_index=local_index,
@@ -151,9 +97,11 @@ def test_invalid_supervision_is_rejected_before_frame_state_advances(
     tmp_path, mismatch
 ):
     root = tmp_path / "invalid"
-    recorder = SessionRecorder(root, _configuration(aligned=False), **_kwargs())
+    recorder = SessionRecorder(
+        root, recording_config(aligned=False), **recorder_kwargs()
+    )
     recorder.begin_episode("scene", "env", "scene")
-    frame = _frame(1, 1)
+    frame = recording_frame(1, 1)
     truth, annotations = supervision(frame, 1)
     if mismatch in {"frame_id", "array_id"}:
         truth = replace(truth, **{mismatch: "wrong"})
@@ -167,13 +115,13 @@ def test_invalid_supervision_is_rejected_before_frame_state_advances(
         annotations = annotations * 2
     result = recorder.append_frame(
         frame,
-        signal_block_for_frame(frame, _audio(1)),
+        signal_block_for_frame(frame, frame_audio(1)),
         truth=truth,
         annotations=annotations,
     )
     assert not result.accepted
     assert recorder.next_dataset_frame_index == 0
-    append(recorder, 1)
+    append_supervised(recorder, 1)
     recorder.end_episode()
     recorder.finalize()
     assert (
@@ -193,23 +141,24 @@ def test_crash_resume_preserves_committed_supervision_and_replays_only_unpublish
     code = f"""
 import os, sys
 from isaac_audio_sensors.recording import SessionRecorder
-from tests.integration.test_recording_writer import _configuration, _kwargs
-from tests.integration.test_recording_truth import append
-recorder = SessionRecorder(sys.argv[1], _configuration(aligned={aligned}), **_kwargs())
+from tests.recording_helpers import append_supervised, recording_config, recorder_kwargs
+recorder = SessionRecorder(
+    sys.argv[1], recording_config(aligned={aligned}), **recorder_kwargs()
+)
 recorder.begin_episode(
     "scene", "env", "scene", trajectory_id="route", source_asset_ids=("tone",)
 )
 for index in range(4):
-    append(recorder, index)
+    append_supervised(recorder, index)
 os._exit(0)
 """
     subprocess.run([sys.executable, "-c", code, str(root)], check=True)
     recorder = SessionRecorder.resume(
-        root, _configuration(aligned=aligned), **_kwargs()
+        root, recording_config(aligned=aligned), **recorder_kwargs()
     )
     assert recorder.next_dataset_frame_index == 3
     for index in range(3, 6):
-        append(recorder, index)
+        append_supervised(recorder, index)
     recorder.end_episode()
     manifest = recorder.finalize()
     assert manifest.session_id == manifest.dataset_id
@@ -217,7 +166,7 @@ os._exit(0)
     assert manifest.episodes[0].source_asset_ids == ("tone",)
     records = list(SessionDataset.open(root).iter_records())
     assert [(item.truth, item.annotations) for item in records] == [
-        supervision(_frame(index, index), index) for index in range(6)
+        supervision(recording_frame(index, index), index) for index in range(6)
     ]
     learned = list(LearningDataset.open([root]).iter_samples(with_supervision=True))
     assert [(s.truth, s.annotations) for s in learned] == [
@@ -229,12 +178,14 @@ os._exit(0)
 def test_finalization_recovery_and_flac_preserve_supervision(tmp_path, monkeypatch):
     root = tmp_path / "session"
     recorder = SessionRecorder(
-        root, {**_configuration(aligned=False), "session_id": "capture"}, **_kwargs()
+        root,
+        {**recording_config(aligned=False), "session_id": "capture"},
+        **recorder_kwargs(),
     )
     recorder.begin_episode(
         "scene", "env", "scene", trajectory_id="route", source_asset_ids=()
     )
-    expected = [append(recorder, index) for index in range(3)]
+    expected = [append_supervised(recorder, index) for index in range(3)]
     recorder.end_episode()
     import isaac_audio_sensors.recording.recorder as module
 
@@ -276,7 +227,7 @@ def test_finalization_recovery_and_flac_preserve_supervision(tmp_path, monkeypat
 
 def test_frame_record_rejects_misaligned_malformed_and_legacy_supervision():
     frame = replace(
-        _frame(2, 2),
+        recording_frame(2, 2),
         observations=(
             AudioObservation(
                 observation_id="obs", origin="external_system", detector_id="external"
@@ -327,18 +278,27 @@ def test_frame_record_rejects_misaligned_malformed_and_legacy_supervision():
 
 
 def test_analytic_truth_production_to_dataset(tmp_path):
-    from tests.contract.test_dataset_truth import scene_with, simulate
-    from tests.helpers import source
+    from isaac_audio_sensors.core import AudioPerceptionPipeline
+    from isaac_audio_sensors.core.acoustics import free_field_environment
+    from isaac_audio_sensors.core.backends.analytic import AnalyticAcoustics
+    from isaac_audio_sensors.recording import simulate_dataset_frame
+    from tests.analytic_helpers import scene, window
 
-    frame, block, truth = simulate(scene_with(source("speaker", (1, 0, 0))))
+    frame, block, truth = simulate_dataset_frame(
+        AnalyticAcoustics(),
+        scene(free_field_environment(environment_id="free")),
+        "rig",
+        window(0, 0.1, 3),
+        perception=AudioPerceptionPipeline(),
+    )
     configuration = {
-        **_configuration(aligned=True),
+        **recording_config(aligned=True),
         "backend_id": "analytic_acoustics",
         "channel_order": list(block.microphone_ids),
         "window_sample_count": block.samples.shape[1],
         "hop_sample_count": block.samples.shape[1],
     }
-    kwargs = _kwargs()
+    kwargs = recorder_kwargs()
     kwargs["creation"] = replace(kwargs["creation"], backend_id="analytic_acoustics")
     root = tmp_path / "analytic"
     recorder = SessionRecorder(root, configuration, **kwargs)
@@ -356,18 +316,8 @@ def test_analytic_truth_production_to_dataset(tmp_path):
 
 
 def test_gap_padding_does_not_shift_truth_time_window(tmp_path):
-    from tests.integration.test_recording_time_gaps import (
-        _configuration as gap_configuration,
-    )
-    from tests.integration.test_recording_time_gaps import (
-        _frame as gap_frame,
-    )
-    from tests.integration.test_recording_time_gaps import (
-        _kwargs as gap_kwargs,
-    )
-
     root = tmp_path / "gaps"
-    recorder = SessionRecorder(root, gap_configuration(), **gap_kwargs())
+    recorder = SessionRecorder(root, gap_configuration(), **recorder_kwargs())
     recorder.begin_episode("scene", "env", "scene")
     expected = []
     for index, timestamp in enumerate((0, 4, 12)):

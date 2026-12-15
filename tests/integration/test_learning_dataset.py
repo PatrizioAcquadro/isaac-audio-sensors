@@ -24,11 +24,13 @@ from isaac_audio_sensors.recording import (
     export_session_flac,
 )
 from tests.helpers import signal_block_for_frame
-from tests.integration.test_recording_truth import supervision
-from tests.integration.test_recording_writer import (
-    _configuration,
-    _frame,
-    _kwargs,
+from tests.recording_helpers import (
+    mutate_record,
+    record_gap,
+    recorder_kwargs,
+    recording_config,
+    recording_frame,
+    supervision,
 )
 
 
@@ -50,13 +52,13 @@ def write_session(
     window=6,
 ):
     dataset_id = dataset_id or root.name
-    configuration = _configuration(aligned=aligned, dataset_id=dataset_id)
+    configuration = recording_config(aligned=aligned, dataset_id=dataset_id)
     configuration["session_id"] = session_id or dataset_id
     configuration["sample_rate_hz"] = sample_rate
     configuration["window_sample_count"] = window
     if reverse_channels:
         configuration["channel_order"].reverse()
-    recorder = SessionRecorder(root, configuration, **_kwargs())
+    recorder = SessionRecorder(root, configuration, **recorder_kwargs())
     global_index = 0
     for episode, count in enumerate(counts):
         recorder.begin_episode(
@@ -68,7 +70,7 @@ def write_session(
         )
         for local_index in range(count):
             frame = replace(
-                _frame(global_index, local_index),
+                recording_frame(global_index, local_index),
                 sample_rate_hz=sample_rate,
                 end_time_s=local_index / 1000 + window / sample_rate,
             )
@@ -460,10 +462,8 @@ def test_corruption_cannot_enter_samples_or_splits(tmp_path, corruption):
 
 
 def test_learning_preserves_gap_audio_ranges_and_reset_context(tmp_path):
-    from tests.integration.test_recording_time_gaps import _record
-
     root = tmp_path / "gaps"
-    _record(root)
+    record_gap(root)
     samples = list(LearningDataset.open([root]).iter_samples())
     source = SessionDataset.open(root)
     records = list(source.iter_records())
@@ -479,10 +479,12 @@ def test_learning_preserves_gap_audio_ranges_and_reset_context(tmp_path):
 
 def test_mid_episode_reset_does_not_become_an_episode_start(tmp_path):
     root = tmp_path / "reset"
-    recorder = SessionRecorder(root, _configuration(aligned=False), **_kwargs())
+    recorder = SessionRecorder(
+        root, recording_config(aligned=False), **recorder_kwargs()
+    )
     recorder.begin_episode("scene", "env", "scene")
     for index in range(3):
-        frame = _frame(index, index)
+        frame = recording_frame(index, index)
         assert recorder.append_frame(
             frame,
             signal_block_for_frame(frame, np.ones((2, 6), np.float32)),
@@ -524,8 +526,6 @@ def test_invalid_split_options_are_explicit(tmp_path, options):
 
 @pytest.mark.parametrize("field", ["sample_rate_hz", "channel_validity"])
 def test_frame_and_audio_metadata_must_describe_the_same_capture(tmp_path, field):
-    from tests.integration.test_recording_validation import _mutate_record
-
     root = write_session(tmp_path / "a")
 
     def mutate(record):
@@ -536,7 +536,7 @@ def test_frame_and_audio_metadata_must_describe_the_same_capture(tmp_path, field
             record["frame"][field] = {"other": True, "rear": True}
             record["frame"]["aggregate_per_mic_rms"] = {"other": 0.1, "rear": 0.1}
 
-    _mutate_record(root, 0, mutate)
+    mutate_record(root, 0, mutate)
     corpus = LearningDataset.open([root])
     with pytest.raises(DatasetLayoutError, match="frame .*disagree"):
         list(corpus.iter_samples())
@@ -556,17 +556,19 @@ def test_manifest_cannot_relabel_recorded_audio_channels(tmp_path):
 
 def test_metadata_only_capture_rejects_mismatched_channels_before_advancing(tmp_path):
     recorder = SessionRecorder(
-        tmp_path / "a", _configuration(aligned=False), **_kwargs()
+        tmp_path / "a", recording_config(aligned=False), **recorder_kwargs()
     )
     recorder.begin_episode("scene", "env", "scene")
     frame = replace(
-        _frame(0, 0), channel_validity={"other": True}, aggregate_per_mic_rms={}
+        recording_frame(0, 0),
+        channel_validity={"other": True},
+        aggregate_per_mic_rms={},
     )
     rejected = recorder.append_frame(frame, None)
     assert not rejected.accepted
     assert "channel_validity" in rejected.reason
     assert recorder.next_dataset_frame_index == 0
-    assert recorder.append_frame(_frame(0, 0), None).accepted
+    assert recorder.append_frame(recording_frame(0, 0), None).accepted
     recorder.end_episode()
     recorder.finalize()
 

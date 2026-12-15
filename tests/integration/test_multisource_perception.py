@@ -25,7 +25,7 @@ from isaac_audio_sensors.recording import (
     SessionRecorder,
     validate_dataset,
 )
-from tests.integration.test_recording_writer import _configuration, _kwargs
+from tests.recording_helpers import recorder_kwargs, recording_config
 from tools.smoke.multisource_reference import reference_scenes
 
 
@@ -38,7 +38,7 @@ def test_real_multisource_common_consumers(tmp_path, monkeypatch, array_index):
     pipeline = _build_standard_perception_pipeline(
         energy_threshold_dbfs=-60, doa_enabled=True
     )
-    config = _configuration(aligned=True)
+    config = recording_config(aligned=True)
     config.update(
         backend_id="analytic_acoustics",
         sample_rate_hz=16000,
@@ -46,7 +46,7 @@ def test_real_multisource_common_consumers(tmp_path, monkeypatch, array_index):
         window_sample_count=800,
         hop_sample_count=800,
     )
-    provenance = _kwargs()
+    provenance = recorder_kwargs()
     provenance["creation"] = replace(
         provenance["creation"], backend_id="analytic_acoustics"
     )

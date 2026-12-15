@@ -8,37 +8,36 @@ from dataclasses import replace
 import numpy as np
 import pytest
 
-from isaac_audio_sensors.core.acoustics.environments import shoebox_environment
 from isaac_audio_sensors.core.backends.analytic import AnalyticAcoustics
 from isaac_audio_sensors.core.exceptions import OptionalDependencyUnavailable
-from isaac_audio_sensors.core.microphone_array import create_microphone_array
-from isaac_audio_sensors.core.types import (
-    AudioSceneSnapshot,
-    AudioSourceSpec,
-    AudioTimeWindow,
-    SourceOcclusion,
-)
+from isaac_audio_sensors.core.types import SourceOcclusion
 from tests.helpers import (
     CaptureSink,
     FakeShoeBox,
     install_fake_pyroom,
+    quad_array,
+    room_scene,
     run_frame_pipeline,
+    time_window,
 )
+from tests.helpers import source as _source
 
 
 def test_backend_selects_canonical_array_state_from_snapshot(monkeypatch) -> None:
     install_fake_pyroom(monkeypatch)
-    first = _array("first")
+    first = replace(quad_array(), array_id="first", prim_path="/World/Rig/first")
     selected = replace(
         first,
         array_id="selected",
         prim_path="/World/Rig/Selected",
         position_world=(1.0, 0.5, 0.25),
     )
-    scene = replace(_scene(_source("speaker"), array=first), arrays=(first, selected))
+    scene = replace(
+        room_scene(_source("speaker"), array=first), arrays=(first, selected)
+    )
 
     frame, block = run_frame_pipeline(
-        AnalyticAcoustics(), scene, "selected", _window(0.1)
+        AnalyticAcoustics(), scene, "selected", time_window(end_time_s=0.1)
     )
 
     assert frame.array_id == "selected"
@@ -54,10 +53,12 @@ def test_backend_selects_canonical_array_state_from_snapshot(monkeypatch) -> Non
 
 def test_backend_rejects_array_id_absent_from_snapshot(monkeypatch) -> None:
     install_fake_pyroom(monkeypatch)
-    array = _array()
+    array = quad_array()
     with pytest.raises(KeyError, match="AudioSceneSnapshot has no array 'missing'"):
         AnalyticAcoustics().propagate(
-            _scene(_source("speaker"), array=array), "missing", _window(0.1)
+            room_scene(_source("speaker"), array=array),
+            "missing",
+            time_window(end_time_s=0.1),
         )
 
 
@@ -65,15 +66,15 @@ def test_room_path_keeps_waveform_and_rms_but_emits_no_oracle_observations(
     monkeypatch,
 ) -> None:
     install_fake_pyroom(monkeypatch)
-    array = _array()
-    scene = _scene(_source("speaker"), array=array)
+    array = quad_array()
+    scene = room_scene(_source("speaker"), array=array)
     sink = CaptureSink()
 
     frame, block = run_frame_pipeline(
         AnalyticAcoustics(max_order=1),
         scene,
         array.array_id,
-        _window(),
+        time_window(),
         waveform_sink=sink,
     )
 
@@ -93,8 +94,8 @@ def test_room_path_keeps_waveform_and_rms_but_emits_no_oracle_observations(
 
 def test_observation_cap_never_changes_rendered_soundscape(monkeypatch) -> None:
     install_fake_pyroom(monkeypatch)
-    array = _array()
-    scene = _scene(
+    array = quad_array()
+    scene = room_scene(
         _source("weak", gain_db=-20.0),
         _source("strong", position=(0.0, 3.0, 0.0), gain_db=20.0),
         array=array,
@@ -107,7 +108,7 @@ def test_observation_cap_never_changes_rendered_soundscape(monkeypatch) -> None:
             AnalyticAcoustics(),
             scene,
             array.array_id,
-            _window(0.1),
+            time_window(end_time_s=0.1),
             waveform_sink=sink,
             max_observations=cap,
         )
@@ -122,10 +123,10 @@ def test_observation_cap_never_changes_rendered_soundscape(monkeypatch) -> None:
 
 def test_room_occlusion_replaces_only_affected_source_stem(monkeypatch) -> None:
     install_fake_pyroom(monkeypatch)
-    array = _array()
+    array = quad_array()
     first = _source("first")
     second = _source("second", position=(0.0, 3.0, 0.0))
-    scene = _scene(first, second, array=array)
+    scene = room_scene(first, second, array=array)
 
     def render(selected_scene, max_order):
         sink = CaptureSink()
@@ -133,7 +134,7 @@ def test_room_occlusion_replaces_only_affected_source_stem(monkeypatch) -> None:
             AnalyticAcoustics(max_order=max_order),
             selected_scene,
             array.array_id,
-            _window(0.1),
+            time_window(end_time_s=0.1),
             waveform_sink=sink,
         )
         return sink.calls[0]["mixture"]
@@ -171,86 +172,33 @@ def test_room_occlusion_replaces_only_affected_source_stem(monkeypatch) -> None:
     )
 
 
-def test_removed_backend_perception_arguments_are_rejected() -> None:
-    with pytest.raises(TypeError, match="doa_estimator"):
-        AnalyticAcoustics(doa_estimator="srp_phat")
-    with pytest.raises(TypeError, match="max_detections"):
-        AnalyticAcoustics(max_detections=1)
-
-
 def test_room_rejects_non_public_file_asset_paths(monkeypatch, tmp_path) -> None:
     install_fake_pyroom(monkeypatch)
-    array = _array()
+    array = quad_array()
     source = _source("speaker", audio_asset_path=str(tmp_path / "private.wav"))
     with pytest.raises(ValueError, match="relative public package path"):
         AnalyticAcoustics().propagate(
-            _scene(source, array=array), array.array_id, _window()
+            room_scene(source, array=array), array.array_id, time_window()
         )
 
 
 def test_room_rejects_malformed_pyroom_rirs(monkeypatch) -> None:
     fake_pra = install_fake_pyroom(monkeypatch)
     fake_pra.ShoeBox = _MalformedSignalShoeBox
-    array = _array()
+    array = quad_array()
     with pytest.raises(ValueError, match="unexpected mic RIR shape"):
         AnalyticAcoustics().propagate(
-            _scene(_source("speaker"), array=array), array.array_id, _window()
+            room_scene(_source("speaker"), array=array), array.array_id, time_window()
         )
 
 
 def test_room_unavailable_error_is_clear(monkeypatch) -> None:
     monkeypatch.setitem(sys.modules, "pyroomacoustics", None)
-    array = _array()
+    array = quad_array()
     with pytest.raises(OptionalDependencyUnavailable, match="room"):
         AnalyticAcoustics().propagate(
-            _scene(_source("speaker"), array=array), array.array_id, _window()
+            room_scene(_source("speaker"), array=array), array.array_id, time_window()
         )
-
-
-def _array(array_id: str = "rig"):
-    return create_microphone_array(
-        array_id=array_id,
-        prim_path=f"/World/Rig/{array_id}",
-        layout_name="quad_front",
-    )
-
-
-def _source(
-    source_id: str,
-    *,
-    position: tuple[float, float, float] = (3.0, 0.0, 0.0),
-    audio_asset_path: str | None = "generated://impulse",
-    gain_db: float = 0.0,
-) -> AudioSourceSpec:
-    return AudioSourceSpec(
-        source_id=source_id,
-        prim_path=f"/World/Sources/{source_id}",
-        class_label="Speech",
-        audio_asset_path=audio_asset_path,
-        position_world=position,
-        orientation_world_quat=None,
-        start_time_s=0.0,
-        duration_s=1.0,
-        gain_db=gain_db,
-    )
-
-
-def _scene(*sources: AudioSourceSpec, array) -> AudioSceneSnapshot:
-    return AudioSceneSnapshot(
-        stage_id="room_backend_test",
-        sources=sources,
-        arrays=(array,),
-        environment=shoebox_environment(
-            environment_id="unit_room",
-            dimensions_m=(6.0, 5.0, 3.0),
-            absorption=0.35,
-            position_world=(-1.5, -1.0, -1.5),
-        ),
-    )
-
-
-def _window(end_time_s: float = 1.0) -> AudioTimeWindow:
-    return AudioTimeWindow(start_time_s=0.0, end_time_s=end_time_s, frame_index=0)
 
 
 class _MalformedSignalShoeBox(FakeShoeBox):

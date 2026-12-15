@@ -16,8 +16,10 @@ from isaac_audio_sensors.core.motion import (
     WindowMotionSegment,
 )
 from isaac_audio_sensors.core.motion.orientation import interpolate_orientation
-from tests.integration.test_analytic_acoustics import _array, _scene, _source
-from tests.integration.test_propagation_continuity import window
+from tests.analytic_helpers import emitter as _source
+from tests.analytic_helpers import receiver as _array
+from tests.analytic_helpers import scene as _scene
+from tests.analytic_helpers import window
 
 
 def yaw(angle):

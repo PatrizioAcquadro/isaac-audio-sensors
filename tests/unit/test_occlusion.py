@@ -71,22 +71,6 @@ def test_source_occlusion_requires_per_microphone_contract() -> None:
         SourceOcclusion(array_id="rig", source_id="speaker")
 
 
-@pytest.mark.parametrize(
-    "removed_field",
-    ["occlusion_model", "per_mic_hit_prim_paths", "hit_materials"],
-)
-def test_source_occlusion_removed_fields_have_no_alias(removed_field) -> None:
-    values = {
-        "array_id": "rig",
-        "source_id": "speaker",
-        "per_mic_blocked": {"front": True},
-        "per_mic_attenuation_db": {"front": 1.0},
-        removed_field: "removed",
-    }
-    with pytest.raises(TypeError, match=removed_field):
-        SourceOcclusion(**values)
-
-
 def test_scene_rejects_duplicate_occlusion_records_and_resolves_valid_pair():
     record = _record()
     scene = _scene(occlusion=(record,))

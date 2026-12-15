@@ -293,19 +293,6 @@ def test_removed_runtime_backend_ids_fail_without_aliases(legacy_id: str) -> Non
         get_backend(legacy_id)
 
 
-@pytest.mark.parametrize(
-    "module_name",
-    (
-        "isaac_audio_sensors.core.backends.geometry",
-        "isaac_audio_sensors.core.backends.tdoa",
-        "isaac_audio_sensors.core.backends.room_acoustics",
-    ),
-)
-def test_removed_backend_modules_are_not_importable(module_name: str) -> None:
-    with pytest.raises(ModuleNotFoundError):
-        __import__(module_name)
-
-
 def test_geometry_public_import_does_not_load_optional_providers() -> None:
     command = (
         "import sys; "

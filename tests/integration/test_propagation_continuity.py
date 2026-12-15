@@ -12,12 +12,10 @@ from isaac_audio_sensors.core.acoustics import (
     shoebox_environment,
 )
 from isaac_audio_sensors.core.backends.analytic import AnalyticAcoustics
-from isaac_audio_sensors.core.types import AudioTimeWindow
-from tests.integration.test_analytic_acoustics import _array, _scene, _source
-
-
-def window(start, end, index=0):
-    return AudioTimeWindow(start_time_s=start, end_time_s=end, frame_index=index)
+from tests.analytic_helpers import emitter as _source
+from tests.analytic_helpers import receiver as _array
+from tests.analytic_helpers import scene as _scene
+from tests.analytic_helpers import window
 
 
 @pytest.mark.parametrize("distance", [2.0, 10.0, 40.0])

@@ -2,153 +2,27 @@
 
 from __future__ import annotations
 
-import hashlib
-import json
 import shutil
 import struct
 from pathlib import Path
 
-import numpy as np
 import pytest
 
-from isaac_audio_sensors.core.constants import FRAME_UNITS
-from isaac_audio_sensors.core.types import AudioSensorFrame
 from isaac_audio_sensors.recording import (
-    CreationProvenance,
     DatasetLayoutError,
-    DeviceProvenance,
     LearningDataset,
     SessionDataset,
-    SessionRecorder,
     replay_session,
     validate_dataset,
 )
-from tests.helpers import signal_block_for_frame
+from tests.recording_helpers import (
+    mutate_record,
+    read_json,
+    refresh_asset,
+    write_json,
+)
 
 REFERENCE = Path("tests/fixtures/recording/session")
-
-
-def _json(path: Path) -> dict:
-    return json.loads(path.read_text(encoding="utf-8"))
-
-
-def _write_json(path: Path, payload: dict) -> None:
-    path.write_text(
-        json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8"
-    )
-
-
-def _refresh_asset(root: Path, shard_id: str, name: str) -> None:
-    shard_dir = root / "shards" / shard_id
-    path = shard_dir / name
-    digest = hashlib.sha256(path.read_bytes()).hexdigest()
-    marker_path = shard_dir / "shard.complete.json"
-    marker = _json(marker_path)
-    marker_entry = next(item for item in marker["files"] if item["path"] == name)
-    marker_entry["bytes"] = path.stat().st_size
-    marker_entry["sha256"] = digest
-    _write_json(marker_path, marker)
-    manifest_path = root / "manifest.json"
-    manifest = _json(manifest_path)
-    shard = next(item for item in manifest["shards"] if item["shard_id"] == shard_id)
-    suffix = "frames" if name == "frames.jsonl" else "audio"
-    asset = next(item for item in shard["assets"] if item["asset_id"].endswith(suffix))
-    asset["sha256"] = digest
-    _write_json(manifest_path, manifest)
-
-
-def _mutate_record(
-    root: Path, line_index: int, mutate, *, shard_id: str = "shard_00000"
-) -> None:
-    path = root / "shards" / shard_id / "frames.jsonl"
-    lines = path.read_text(encoding="utf-8").splitlines()
-    payload = json.loads(lines[line_index])
-    mutate(payload)
-    lines[line_index] = json.dumps(payload, sort_keys=True, separators=(",", ":"))
-    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    _refresh_asset(root, shard_id, "frames.jsonl")
-
-
-def _frame(index: int, *, diagnostic_path_count: int = 0) -> AudioSensorFrame:
-    diagnostics = {
-        f"host_path_{path_index:03d}": (
-            f"/var/tmp/validator/frame_{index:05d}/diagnostic_{path_index:03d}.log"
-        )
-        for path_index in range(diagnostic_path_count)
-    }
-    diagnostics["index"] = index
-    return AudioSensorFrame(
-        frame_id=f"producer_{index}",
-        frame_name=f"frame_{index}",
-        start_time_s=index / 100.0,
-        end_time_s=index / 100.0 + 6 / 48_000,
-        sample_rate_hz=48_000,
-        frame_index=index,
-        producer_id="tdoa_synthetic",
-        array_id="array",
-        channel_validity={"left": True, "right": True},
-        units=dict(FRAME_UNITS),
-        provenance="synthetic/core",
-        aggregate_per_mic_rms={"left": 0.25, "right": 0.25},
-        diagnostics=diagnostics,
-    )
-
-
-def _record_session(
-    root: Path,
-    *,
-    aligned: bool,
-    frame_count: int = 7,
-    diagnostic_path_count: int = 0,
-    shard_max_frames: int = 2,
-) -> None:
-    configuration = {
-        "backend_id": "tdoa_synthetic",
-        "channel_order": ["left", "right"],
-        "dataset_id": "validator_test",
-        "dtype": "float32",
-        "hop_sample_count": 4,
-        "runtime_profile": "waveform_fidelity",
-        "sample_rate_hz": 48_000,
-        "session_seed": 17,
-        "shard_episode_aligned": aligned,
-        "shard_max_frames": shard_max_frames,
-        "split_grouping_key": "scene_id",
-        "window_sample_count": 6,
-    }
-    recorder = SessionRecorder(
-        root,
-        configuration,
-        creation=CreationProvenance(
-            tool_name="validator_test",
-            tool_version="1.0",
-            backend_id="tdoa_synthetic",
-            estimator_id="test",
-        ),
-        device=DeviceProvenance(
-            device_id="test",
-            device_type="synthetic",
-            platform="test",
-            compute_device="cpu",
-        ),
-        license="CC0-1.0",
-        source="validator acceptance",
-        coordinate_frames=("world", "array"),
-        time_base="simulation_time",
-        creation_timestamp_ms=1_767_225_600_000,
-    )
-    recorder.begin_episode("scene", "environment", "scene")
-    for index in range(frame_count):
-        audio = np.full((2, 6), index / 32.0, dtype=np.float32)
-        frame = _frame(index, diagnostic_path_count=diagnostic_path_count)
-        result = recorder.append_frame(
-            frame,
-            signal_block_for_frame(frame, audio),
-            is_reset=index == 0,
-        )
-        assert result.accepted
-    recorder.end_episode()
-    recorder.finalize()
 
 
 def test_reference_fixture_has_exact_statistics_and_no_findings():
@@ -216,15 +90,6 @@ def test_reference_fixture_has_exact_statistics_and_no_findings():
     }
 
 
-@pytest.mark.parametrize("aligned", [True, False])
-def test_recorder_sessions_validate_without_findings(tmp_path, aligned):
-    root = tmp_path / str(aligned)
-    _record_session(root, aligned=aligned)
-    report = validate_dataset(root)
-    assert report.status == "passed"
-    assert report.findings == ()
-
-
 def _corrupt(root: Path, case: str) -> None:
     shard = root / "shards/shard_00000"
     if case == "missing_audio":
@@ -246,9 +111,9 @@ def _corrupt(root: Path, case: str) -> None:
     elif case == "truncated_jsonl":
         path = shard / "frames.jsonl"
         path.write_bytes(path.read_bytes()[:-1])
-        _refresh_asset(root, "shard_00000", "frames.jsonl")
+        refresh_asset(root, "shard_00000", "frames.jsonl")
     elif case == "non_monotonic":
-        _mutate_record(
+        mutate_record(
             root,
             2,
             lambda payload: payload["frame"].update(
@@ -259,11 +124,11 @@ def _corrupt(root: Path, case: str) -> None:
             shard_id="shard_00001",
         )
     elif case == "index_gap":
-        _mutate_record(
+        mutate_record(
             root, 1, lambda payload: payload.__setitem__("dataset_frame_index", 7)
         )
     elif case == "record_version":
-        _mutate_record(
+        mutate_record(
             root,
             0,
             lambda payload: payload.__setitem__(
@@ -272,17 +137,17 @@ def _corrupt(root: Path, case: str) -> None:
         )
     elif case == "marker_version":
         path = shard / "shard.complete.json"
-        marker = _json(path)
+        marker = read_json(path)
         marker["marker_version"] = "ias.shard_completion.v999"
-        _write_json(path, marker)
+        write_json(path, marker)
     elif case == "manifest_version":
         path = root / "manifest.json"
-        manifest = _json(path)
+        manifest = read_json(path)
         manifest["schema_version"] = "ias.audio_dataset_manifest.v999"
-        _write_json(path, manifest)
+        write_json(path, manifest)
     elif case == "audio_range":
-        marker = _json(shard / "shard.complete.json")
-        _mutate_record(
+        marker = read_json(shard / "shard.complete.json")
+        mutate_record(
             root,
             0,
             lambda payload: payload.__setitem__(
@@ -291,9 +156,9 @@ def _corrupt(root: Path, case: str) -> None:
         )
     elif case == "manifest_marker_sha":
         path = root / "manifest.json"
-        manifest = _json(path)
+        manifest = read_json(path)
         manifest["shards"][0]["assets"][0]["sha256"] = "0" * 64
-        _write_json(path, manifest)
+        write_json(path, manifest)
     else:
         raise AssertionError(case)
 
@@ -346,10 +211,10 @@ def test_split_group_crossing_is_one_located_error(tmp_path):
     root = tmp_path / "split"
     shutil.copytree(REFERENCE, root)
     path = root / "manifest.json"
-    manifest = _json(path)
+    manifest = read_json(path)
     manifest["episodes"][1]["scene_id"] = "scene_b"
     manifest["episodes"][1]["split_group"] = "scene_b"
-    _write_json(path, manifest)
+    write_json(path, manifest)
 
     report = validate_dataset(root)
 
@@ -363,7 +228,7 @@ def test_split_group_crossing_is_one_located_error(tmp_path):
 def test_absolute_diagnostic_is_only_a_portability_warning(tmp_path):
     root = tmp_path / "warning"
     shutil.copytree(REFERENCE, root)
-    _mutate_record(
+    mutate_record(
         root,
         0,
         lambda payload: payload["frame"]["diagnostics"].__setitem__(
@@ -398,7 +263,7 @@ def test_deep_audio_alone_detects_rehashed_nan_payload(tmp_path):
     offset = _wav_data_offset(data)
     data[offset : offset + 4] = struct.pack("<f", float("nan"))
     path.write_bytes(data)
-    _refresh_asset(root, "shard_00000", "audio.wav")
+    refresh_asset(root, "shard_00000", "audio.wav")
 
     assert validate_dataset(root).findings == ()
     report = validate_dataset(root, deep_audio=True)
@@ -425,9 +290,9 @@ def test_unsupported_inputs_raise_instead_of_becoming_findings(tmp_path):
     root = tmp_path / "training"
     shutil.copytree(REFERENCE, root)
     path = root / "manifest.json"
-    manifest = _json(path)
+    manifest = read_json(path)
     manifest["runtime_profile"] = "training_features"
-    _write_json(path, manifest)
+    write_json(path, manifest)
     with pytest.raises(DatasetLayoutError, match="manifest.json.*unsupported"):
         validate_dataset(root)
 

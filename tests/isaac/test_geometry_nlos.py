@@ -1,7 +1,6 @@
 """Opt-in Geometry producer NLOS, native geometry updates and stream ownership."""
 
 from dataclasses import replace
-from pathlib import Path
 
 import numpy as np
 import pytest
@@ -17,48 +16,23 @@ from isaac_audio_sensors.isaac.acoustic_scene import (  # noqa: E402
 )
 from isaac_audio_sensors.isaac.acoustic_scene.session import DYNAMIC  # noqa: E402
 from tests.isaac.geometry_helpers import (  # noqa: E402
+    PATHING_LIBRARY,
     SPECULAR_LIBRARY,
-    scene,
-    stage,
+    screen_scene,
     window,
 )
-
-LIBRARY = Path(__file__).resolve().parents[2] / "build/native/libias_pathing.so"
-
-
-def fixture_scene():
-    value = stage()
-    for name, position, scale in (
-        ("Floor", (0, 0, -0.05), (6, 6, 0.1)),
-        ("Screen", (0, 0, 1.5), (0.02, 1.2, 3)),
-    ):
-        prim = UsdGeom.Cube.Define(value, f"/{name}")
-        prim.GetSizeAttr().Set(1.0)
-        prim.AddTranslateOp().Set(position)
-        prim.AddScaleOp().Set(scale)
-        if name == "Screen":
-            prim.GetPrim().CreateAttribute(DYNAMIC, Sdf.ValueTypeNames.Token).Set(
-                "dynamic"
-            )
-    snapshot = scene()
-    snapshot = replace(
-        snapshot,
-        sources=(replace(snapshot.sources[0], position_world=(2, 0, 1.2)),),
-        arrays=(replace(snapshot.arrays[0], position_world=(-2, 0, 1.2)),),
-    )
-    return value, snapshot
 
 
 @pytest.fixture
 def prepared_nlos():
-    if not LIBRARY.exists() or not SPECULAR_LIBRARY.exists():
+    if not PATHING_LIBRARY.exists() or not SPECULAR_LIBRARY.exists():
         pytest.skip("Optional qualified native providers are unavailable.")
-    value, snapshot = fixture_scene()
+    value, snapshot = screen_scene()
     session = AcousticSceneSession(value)
     backend = GeometryAcoustics(
         acoustic_scene=session,
         geometry_config=GeometryAcousticsConfig(
-            library_path=str(LIBRARY),
+            library_path=str(PATHING_LIBRARY),
             specular_library_path=str(SPECULAR_LIBRARY),
             reflection_order=0,
             diagnostics=True,

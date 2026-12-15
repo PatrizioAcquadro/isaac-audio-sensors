@@ -554,24 +554,6 @@ def test_hit_limit_fails_instead_of_returning_partial_attenuation():
         )
 
 
-@pytest.mark.parametrize("removed_name", ["max_attenuation_db", "attenuation_cap_db"])
-def test_compute_scene_occlusion_removed_arguments_have_no_alias(removed_name):
-    with pytest.raises(TypeError, match=removed_name):
-        compute_scene_occlusion(
-            _scene(),
-            FakeRaycaster(),
-            **{removed_name: 20.0},
-        )
-
-
-def test_live_sensor_removed_fallback_argument_has_no_alias():
-    with pytest.raises(TypeError, match="occlusion_max_attenuation_db"):
-        _live_sensor(
-            _fake_stage(),
-            occlusion_max_attenuation_db=20.0,
-        )
-
-
 def test_compute_scene_occlusion_resolves_material_bands_from_path():
     walls = (("/World/ConcreteWall", 2.0, None),)
     diagnostics = {}

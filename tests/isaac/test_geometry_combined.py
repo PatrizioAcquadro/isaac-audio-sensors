@@ -22,15 +22,19 @@ from isaac_audio_sensors.isaac.acoustic_scene import (  # noqa: E402
     PRADiffuseConfig,
     SteamNLOSConfig,
 )
-from tests.isaac.geometry_helpers import SPECULAR_LIBRARY, window  # noqa: E402
-from tests.isaac.test_geometry_nlos import LIBRARY, fixture_scene  # noqa: E402
+from tests.isaac.geometry_helpers import (  # noqa: E402
+    PATHING_LIBRARY,
+    SPECULAR_LIBRARY,
+    screen_scene,
+    window,
+)
 
 RATE = 16000
 
 
 @pytest.fixture
 def combined_factory(tmp_path, monkeypatch):
-    if not LIBRARY.exists() or not SPECULAR_LIBRARY.exists():
+    if not PATHING_LIBRARY.exists() or not SPECULAR_LIBRARY.exists():
         pytest.skip("Optional qualified native providers are unavailable.")
     from scipy.io.wavfile import write
 
@@ -42,7 +46,7 @@ def combined_factory(tmp_path, monkeypatch):
     resources = []
 
     def create(*, nlos=True, diffuse=True, opened=False, effects=None, **kwargs):
-        stage, snapshot = fixture_scene()
+        stage, snapshot = screen_scene()
         # A rear wall provides visible reflection/scattering around the screen.
         wall = UsdGeom.Mesh.Define(stage, "/RearWall")
         wall.GetSubdivisionSchemeAttr().Set("none")
@@ -63,7 +67,7 @@ def combined_factory(tmp_path, monkeypatch):
         )
         session = AcousticSceneSession(stage)
         config = dict(
-            library_path=str(LIBRARY),
+            library_path=str(PATHING_LIBRARY),
             specular_library_path=str(SPECULAR_LIBRARY),
             reflection_order=1,
             max_delay_s=0.1,
@@ -369,7 +373,7 @@ def test_combined_reconfiguration_provider_replacement_and_close(combined_factor
     producer, session, snapshot = combined_factory()
     reference = render(producer, snapshot)
     old_fields = list(producer.diffuse_fields.values())
-    session.verify_provider(str(LIBRARY))
+    session.verify_provider(str(PATHING_LIBRARY))
     # Replacing the provider releases all prior streams even at the same clock.
     assert producer.propagate(snapshot, "array", window()).discontinuity
     for field in old_fields:

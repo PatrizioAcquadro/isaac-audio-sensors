@@ -35,6 +35,7 @@ def test_channel_shared_gain_preserves_residual_and_flags_missing_direct():
 
 
 def test_duplicates_and_quiet_extras_exclude_unresolved_tails():
+    pytest.importorskip("scipy.optimize")
     data = dict(
         directions=np.array([[[1.0, 0, 0]]] * 4),
         noise_power=np.ones(4),

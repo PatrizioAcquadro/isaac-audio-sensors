@@ -11,88 +11,34 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from isaac_audio_sensors.core.types import AudioSensorFrame, AudioTimeWindow
+from isaac_audio_sensors.core.types import AudioTimeWindow
 from isaac_audio_sensors.recording import (
-    CreationProvenance,
-    DeviceProvenance,
     SessionDataset,
     SessionRecorder,
     validate_dataset,
 )
 from tests.helpers import signal_block_for_frame, tree_bytes
+from tests.recording_helpers import (
+    frame_audio,
+    recorder_kwargs,
+    recording_config,
+    recording_frame,
+)
 
 
-def _configuration(*, aligned: bool, dataset_id: str = "recording_test") -> dict:
-    return {
-        "backend_id": "tdoa_synthetic",
-        "channel_order": ["front", "rear"],
-        "dataset_id": dataset_id,
-        "dtype": "float32",
-        "hop_sample_count": 4,
-        "runtime_profile": "waveform_fidelity",
-        "sample_rate_hz": 48_000,
-        "session_seed": 22,
-        "shard_episode_aligned": aligned,
-        "shard_max_frames": 3,
-        "split_grouping_key": "scene_id",
-        "window_sample_count": 6,
-    }
-
-
-def _kwargs() -> dict:
-    return {
-        "creation": CreationProvenance(
-            tool_name="recording_test",
-            tool_version="1",
-            backend_id="tdoa_synthetic",
-            estimator_id="test",
-        ),
-        "device": DeviceProvenance(
-            device_id="host",
-            device_type="synthetic",
-            platform="test",
-            compute_device="cpu",
-        ),
-        "license": "CC0-1.0",
-        "source": "recording test",
-        "coordinate_frames": ("world", "array"),
-        "time_base": "simulation_time",
-        "creation_timestamp_ms": 1_767_225_600_000,
-    }
-
-
-def _frame(global_index: int, local_index: int) -> AudioSensorFrame:
-    return AudioSensorFrame(
-        frame_id=f"producer_{local_index}",
-        frame_name=f"frame_{global_index}",
-        start_time_s=local_index / 1_000,
-        end_time_s=local_index / 1_000 + 6 / 48_000,
-        sample_rate_hz=48_000,
-        frame_index=local_index,
-        producer_id="tdoa_synthetic",
-        array_id="array",
-        channel_validity={"front": True, "rear": True},
-        provenance="synthetic/core",
-        aggregate_per_mic_rms={"front": 0.1, "rear": 0.1},
-        diagnostics={"index": global_index},
+def _record(root: Path, *, aligned: bool, episodes: tuple[int, ...]) -> None:
+    recorder = SessionRecorder(
+        root, recording_config(aligned=aligned), **recorder_kwargs()
     )
-
-
-def _audio(index: int) -> np.ndarray:
-    return np.full((2, 6), index / 32, dtype=np.float32)
-
-
-def _record(root: Path, *, aligned: bool) -> None:
-    recorder = SessionRecorder(root, _configuration(aligned=aligned), **_kwargs())
     global_index = 0
-    for episode, count in enumerate((2, 2, 3)):
+    for episode, count in enumerate(episodes):
         scene = "scene"
         recorder.begin_episode(scene, f"env_{episode}", scene)
         for local_index in range(count):
-            frame = _frame(global_index, local_index)
+            frame = recording_frame(global_index, local_index)
             assert recorder.append_frame(
                 frame,
-                signal_block_for_frame(frame, _audio(global_index)),
+                signal_block_for_frame(frame, frame_audio(global_index)),
                 is_reset=local_index == 0,
             ).accepted
             global_index += 1
@@ -101,26 +47,29 @@ def _record(root: Path, *, aligned: bool) -> None:
 
 
 @pytest.mark.parametrize("aligned", (False, True))
-def test_recording_is_deterministic_and_loadable(tmp_path, aligned):
+@pytest.mark.parametrize("episodes", [(2, 2, 3), (7,)])
+def test_recording_is_deterministic_and_loadable(tmp_path, aligned, episodes):
     first = tmp_path / "first"
     second = tmp_path / "second"
-    _record(first, aligned=aligned)
-    _record(second, aligned=aligned)
+    _record(first, aligned=aligned, episodes=episodes)
+    _record(second, aligned=aligned, episodes=episodes)
 
     assert tree_bytes(first) == tree_bytes(second)
-    assert len(list(SessionDataset.open(first).iter_records())) == 7
-    assert validate_dataset(first).status == "passed"
+    assert len(list(SessionDataset.open(first).iter_records())) == sum(episodes)
+    report = validate_dataset(first)
+    assert report.status == "passed"
+    assert report.findings == ()
 
 
 def test_cancel_publishes_only_verified_shards(tmp_path):
     recorder = SessionRecorder(
-        tmp_path / "cancel", _configuration(aligned=False), **_kwargs()
+        tmp_path / "cancel", recording_config(aligned=False), **recorder_kwargs()
     )
     recorder.begin_episode("scene", "env", "scene")
     for index in range(4):
-        frame = _frame(index, index)
+        frame = recording_frame(index, index)
         assert recorder.append_frame(
-            frame, signal_block_for_frame(frame, _audio(index))
+            frame, signal_block_for_frame(frame, frame_audio(index))
         ).accepted
     manifest = recorder.cancel()
 
@@ -146,11 +95,11 @@ def test_recorder_rejects_signal_block_mismatches_and_accounts_drop(
     tmp_path, mismatch, message
 ):
     recorder = SessionRecorder(
-        tmp_path / mismatch, _configuration(aligned=False), **_kwargs()
+        tmp_path / mismatch, recording_config(aligned=False), **recorder_kwargs()
     )
     recorder.begin_episode("scene", "env", "scene")
-    frame = _frame(0, 0)
-    block = signal_block_for_frame(frame, _audio(0))
+    frame = recording_frame(0, 0)
+    block = signal_block_for_frame(frame, frame_audio(0))
     if mismatch == "array":
         block = replace(block, array_id="other")
     elif mismatch == "producer":
@@ -188,12 +137,12 @@ def test_recorder_rejects_signal_block_mismatches_and_accounts_drop(
 
 def test_recorder_allows_frame_and_block_provenance_to_differ(tmp_path):
     recorder = SessionRecorder(
-        tmp_path / "provenance", _configuration(aligned=False), **_kwargs()
+        tmp_path / "provenance", recording_config(aligned=False), **recorder_kwargs()
     )
     recorder.begin_episode("scene", "env", "scene")
-    frame = replace(_frame(0, 0), provenance="isaac_live")
+    frame = replace(recording_frame(0, 0), provenance="isaac_live")
     block = signal_block_for_frame(
-        replace(frame, provenance="synthetic/core"), _audio(0)
+        replace(frame, provenance="synthetic/core"), frame_audio(0)
     )
 
     assert recorder.append_frame(frame, block).accepted
@@ -205,16 +154,18 @@ def test_resume_after_process_crash_matches_control(tmp_path):
         """
         import os, sys
         from isaac_audio_sensors.recording import SessionRecorder
-        from tests.integration.test_recording_writer import (
-            _audio, _configuration, _frame, _kwargs
+        from tests.recording_helpers import (
+            frame_audio, recording_config, recording_frame, recorder_kwargs
         )
-        from tests.helpers import signal_block_for_frame, tree_bytes
+        from tests.helpers import signal_block_for_frame
         root = sys.argv[1]
-        recorder = SessionRecorder(root, _configuration(aligned=False), **_kwargs())
+        recorder = SessionRecorder(
+            root, recording_config(aligned=False), **recorder_kwargs()
+        )
         recorder.begin_episode('scene', 'env', 'scene')
         for i in range(4):
-            frame = _frame(i, i)
-            recorder.append_frame(frame, signal_block_for_frame(frame, _audio(i)))
+            frame = recording_frame(i, i)
+            recorder.append_frame(frame, signal_block_for_frame(frame, frame_audio(i)))
         os._exit(0)
         """
     )
@@ -226,13 +177,13 @@ def test_resume_after_process_crash_matches_control(tmp_path):
     assert completed.returncode == 0
 
     recorder = SessionRecorder.resume(
-        crashed, _configuration(aligned=False), **_kwargs()
+        crashed, recording_config(aligned=False), **recorder_kwargs()
     )
     assert recorder.next_dataset_frame_index == 3
     for index in range(3, 5):
-        frame = _frame(index, index)
+        frame = recording_frame(index, index)
         assert recorder.append_frame(
-            frame, signal_block_for_frame(frame, _audio(index))
+            frame, signal_block_for_frame(frame, frame_audio(index))
         ).accepted
     recorder.end_episode()
     recorder.finalize()
@@ -243,11 +194,13 @@ def test_resume_after_process_crash_matches_control(tmp_path):
 
 def test_finalization_recovery_never_exposes_false_complete(tmp_path, monkeypatch):
     root = tmp_path / "recover"
-    recorder = SessionRecorder(root, _configuration(aligned=False), **_kwargs())
+    recorder = SessionRecorder(
+        root, recording_config(aligned=False), **recorder_kwargs()
+    )
     recorder.begin_episode("scene", "env", "scene")
     for index in range(3):
-        frame = _frame(index, index)
-        recorder.append_frame(frame, signal_block_for_frame(frame, _audio(index)))
+        frame = recording_frame(index, index)
+        recorder.append_frame(frame, signal_block_for_frame(frame, frame_audio(index)))
     recorder.end_episode()
 
     import isaac_audio_sensors.recording.recorder as recorder_module
@@ -278,7 +231,7 @@ def test_recording_preserves_common_signal_diagnostics_and_explicit_reset(tmp_pa
     )
 
     block = replace(
-        signal_block_for_frame(_frame(0, 0), _audio(0)),
+        signal_block_for_frame(recording_frame(0, 0), frame_audio(0)),
         discontinuity=True,
         channel_clipping=(True, None),
         clock_domain="device:take_1",
@@ -297,7 +250,9 @@ def test_recording_preserves_common_signal_diagnostics_and_explicit_reset(tmp_pa
         ),
     )
     frame = AudioPerceptionPipeline().process(block, array, frame_id="common_signal")
-    recorder = SessionRecorder(tmp_path, _configuration(aligned=True), **_kwargs())
+    recorder = SessionRecorder(
+        tmp_path, recording_config(aligned=True), **recorder_kwargs()
+    )
     recorder.begin_episode("scene", "environment", "scene")
     assert recorder.append_frame(frame, block, is_reset=True).accepted
     recorder.end_episode()

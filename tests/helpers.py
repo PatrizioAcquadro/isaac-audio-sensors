@@ -300,9 +300,10 @@ def quad_array():
 
 def source(
     source_id: str,
-    position: tuple[float, float, float],
+    position: tuple[float, float, float] = (3.0, 0.0, 0.0),
     *,
     audio_asset_path: str | None = "generated://impulse",
+    gain_db: float = 0.0,
     start_time_s: float = 0.0,
     duration_s: float | None = 1.0,
 ) -> AudioSourceSpec:
@@ -315,7 +316,7 @@ def source(
         orientation_world_quat=None,
         start_time_s=start_time_s,
         duration_s=duration_s,
-        gain_db=0.0,
+        gain_db=gain_db,
     )
 
 

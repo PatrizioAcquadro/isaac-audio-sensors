@@ -8,15 +8,18 @@ pytest.importorskip("pxr")
 from isaac_audio_sensors.kit.acoustic_scene import AcousticScenePanel  # noqa: E402
 from isaac_audio_sensors.kit.controller import ExtensionController  # noqa: E402
 from isaac_audio_sensors.kit.state import CurrentStageContext  # noqa: E402
-from tests.isaac.geometry_helpers import SPECULAR_LIBRARY  # noqa: E402
-from tests.isaac.test_geometry_nlos import LIBRARY, fixture_scene  # noqa: E402
+from tests.isaac.geometry_helpers import (  # noqa: E402
+    PATHING_LIBRARY,
+    SPECULAR_LIBRARY,
+    screen_scene,
+)
 
 
 @pytest.fixture
 def controller():
-    if not LIBRARY.exists() or not SPECULAR_LIBRARY.exists():
+    if not PATHING_LIBRARY.exists() or not SPECULAR_LIBRARY.exists():
         pytest.skip("Qualified native libraries are required")
-    stage, _ = fixture_scene()
+    stage, _ = screen_scene()
     from pxr import UsdGeom
 
     UsdGeom.Xform.Define(stage, "/World/Emitter").AddTranslateOp().Set((2, 0, 1.2))
@@ -26,7 +29,7 @@ def controller():
     state = host.state
     state.backend = "geometry_acoustics"
     state.environment_resolution_mode = "manual_free_field"
-    state.geometry_library_path = str(LIBRARY)
+    state.geometry_library_path = str(PATHING_LIBRARY)
     state.geometry_specular_library_path = str(SPECULAR_LIBRARY)
     state.geometry_reflection_order = 1
     state.geometry_max_delay_s = 0.1

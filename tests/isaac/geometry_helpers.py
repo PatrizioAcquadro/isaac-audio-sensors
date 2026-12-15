@@ -1,8 +1,9 @@
 """Shared native geometry fixtures."""
 
+from dataclasses import replace
 from pathlib import Path
 
-from pxr import Usd, UsdGeom
+from pxr import Sdf, Usd, UsdGeom
 
 from isaac_audio_sensors.core.acoustics import free_field_environment
 from isaac_audio_sensors.core.microphone_array import create_microphone_array
@@ -11,6 +12,7 @@ from isaac_audio_sensors.isaac.acoustic_scene.propagation import (
     GeometryAcoustics,
     GeometryAcousticsConfig,
 )
+from isaac_audio_sensors.isaac.acoustic_scene.session import DYNAMIC
 from tests.helpers import source
 
 LIBRARY = (
@@ -20,6 +22,7 @@ LIBRARY = (
 SPECULAR_LIBRARY = (
     Path(__file__).resolve().parents[2] / "build/native/libias_specular.so"
 )
+PATHING_LIBRARY = Path(__file__).resolve().parents[2] / "build/native/libias_pathing.so"
 
 
 def window(start=0, end=0.1, index=0):
@@ -57,3 +60,26 @@ def backend(prepared, **kwargs):
             **kwargs,
         ),
     )
+
+
+def screen_scene():
+    value = stage()
+    for name, position, scale in (
+        ("Floor", (0, 0, -0.05), (6, 6, 0.1)),
+        ("Screen", (0, 0, 1.5), (0.02, 1.2, 3)),
+    ):
+        prim = UsdGeom.Cube.Define(value, f"/{name}")
+        prim.GetSizeAttr().Set(1.0)
+        prim.AddTranslateOp().Set(position)
+        prim.AddScaleOp().Set(scale)
+        if name == "Screen":
+            prim.GetPrim().CreateAttribute(DYNAMIC, Sdf.ValueTypeNames.Token).Set(
+                "dynamic"
+            )
+    snapshot = scene()
+    snapshot = replace(
+        snapshot,
+        sources=(replace(snapshot.sources[0], position_world=(2, 0, 1.2)),),
+        arrays=(replace(snapshot.arrays[0], position_world=(-2, 0, 1.2)),),
+    )
+    return value, snapshot
