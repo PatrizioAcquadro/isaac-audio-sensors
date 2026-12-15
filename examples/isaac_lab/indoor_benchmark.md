@@ -441,6 +441,14 @@ tones. A sharp onset can help before the first strong echo. Slowly
 rising tones or a turn since the onset can defeat that check.
 Historical profiles and activity-only defaults remain available.
 
+To inspect masked speech when you can identify an interfering direction,
+use the [optional planar waveform filter](../../knowledge/wiki/topics/isaac-lab-integration.md#suppressing-an-interfering-direction-in-recorded-pcm)
+on the received four-channel recording. Compare the result against
+microphone zero at the same endpoint. An incorrect choice can attenuate
+the desired speaker. Compare both the standard filter and the stronger
+`postfilter=True` option. Keep the original PCM for localization and scoring.
+The filter is a separate call and its time is outside the benchmark.
+
 For a separate speech comparison repeat with a licensed eight-second
 mono WAV, fresh output names and omit `--transients` from scoring.
 `receiver` rotates in place. `translate` moves the receiver along world Y

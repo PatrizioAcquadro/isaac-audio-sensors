@@ -515,3 +515,9 @@ limits and sparse solver tests in Phase 07 and the Lab integration topic.
 Linked the standalone planar beamformer from Phase 04. Added a practical
 example, input and output units, latency and source selection limitations
 to the Lab integration topic.
+
+## 2026-12-15 — update: Expose optional coherent interference attenuation
+
+Added postfilter guidance to the Lab topic and indoor example. Both
+settings preserve the original event path. Stronger filtering can
+attenuate wanted speech.

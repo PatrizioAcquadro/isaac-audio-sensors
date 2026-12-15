@@ -371,6 +371,10 @@ so allow for block latency and possible seams between calls.
 The filter combines frequency bins favoring a different spatial region
 and applies a loaded minimum-variance beamformer. The interference
 covariance emphasizes bins coherent with the specified direction.
+Set `postfilter=True` to additionally reduce time-frequency bins
+dominated by the interfering plane wave. This can increase the ratio
+between voices at the cost of lower target level and more distortion.
+The default beamformer applies no additional mask.
 With no distinct support it returns the last 100 ms from channel zero.
 The remaining audio can contain reflections, ambient noise or the wrong
 voice. Closely spaced arrivals and motion can also suppress wanted audio.

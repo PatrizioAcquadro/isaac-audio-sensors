@@ -98,11 +98,17 @@ def _weights(xp, spectrum, positions, azimuth):
     covariance += xp.clip(loading, 1e-14, None)[:, :, None, None] * eye
     w = xp.linalg.solve(covariance, v[..., None])[..., 0]
     response = (v.conj() * w).sum(2, keepdims=True).real
-    return w / xp.clip(response, 1e-20, None), length[:, 0] > 0
+    return w / xp.clip(response, 1e-20, None), length[:, 0] > 0, coherence
 
 
-def _render(xp, spectrum, window, weights):
+def _render(xp, spectrum, window, weights, coherence=None):
     mono = (xp.moveaxis(spectrum, 3, 1) * weights.conj()[..., None]).sum(2)
+    if coherence is not None:
+        # Reduce leakage where most microphone energy fits the null.
+        # A bounded soft mask avoids dropping entire frequency bins.
+        residual = xp.clip(1 - coherence, 0, 1)
+        gain = xp.sqrt(1.1 * residual / (residual + 0.1))
+        mono *= xp.clip(gain, 0.15, 1)
     frames = xp.fft.irfft(xp.swapaxes(mono, 1, 2), _FFT) * window
     # Sum the four overlapping quarters of the periodic Hann. Their
     # squared sum is 1.5. Only synthesize the last 100 ms.
@@ -111,7 +117,9 @@ def _render(xp, spectrum, window, weights):
     return output.reshape(len(frames), -1)[:, -1600:] / 1.5
 
 
-def suppress_planar_direction(samples, microphone_positions_m, azimuth_deg):
+def suppress_planar_direction(
+    samples, microphone_positions_m, azimuth_deg, *, postfilter=False
+):
     """Filter the last 100 ms of a four-mic, 16 kHz horizontal recording.
 
     Supply 800 ms or more of received PCM, in channel order, and the
@@ -119,6 +127,10 @@ def suppress_planar_direction(samples, microphone_positions_m, azimuth_deg):
     (batch, 4, samples). Use one angle per recording. Returns mono PCM
     referenced to mic zero, with the same batch convention. NumPy and
     PyTorch tensors are supported. Tensor output stays on the input device.
+
+    Set postfilter=True for stronger suppression of time-frequency bins
+    coherent with the specified direction. It can attenuate or distort
+    the wanted signal too. Keep the original recording for comparison.
 
     This is an interference-reduction aid. A residual may be noise or a
     reflection. It does not establish source presence or direction. With
@@ -154,7 +166,7 @@ def suppress_planar_direction(samples, microphone_positions_m, azimuth_deg):
     if not (m[:, 2] == m[0, 2]).all() or xp.linalg.matrix_rank(m[:, :2] - m[0, :2]) < 2:
         raise ValueError("Expected a horizontal, noncollinear array.")
     spectrum, window = _analysis(xp, x)
-    weights, supported = _weights(xp, spectrum, m, az)
-    output = _render(xp, spectrum, window, weights)
+    weights, supported, coherence = _weights(xp, spectrum, m, az)
+    output = _render(xp, spectrum, window, weights, coherence if postfilter else None)
     output = xp.where(supported[:, None], output, x[:, 0, -1600:])
     return output[0] if samples.ndim == 2 else output
