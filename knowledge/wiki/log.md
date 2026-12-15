@@ -263,3 +263,15 @@ replay and loaded comparisons, cutoff controls and Markdown whitespace.
 Updated the Core and Lab follow-ups, index and
 [[topics/isaac-lab-integration#Peak contrast for overlapping speech|peak contrast documentation]]
 for the shared decay calculation and runnable soft-return example.
+
+## 2026-12-15 — experiment: Check reflection decay against matched stops
+
+Recorded [two live fade recoveries](experiments/sdk-paper-overlap.md#predicting-reflection-decay),
+a fresh pair, matched stops, mixed noise results and the unchanged
+motion limitations in the overlap study. Updated status and roadmap.
+
+## 2026-12-15 — lint: Verify reflection decay results
+
+Checked wiki structure, links, coverage, code, thresholds and
+measurements. Verified the two target counts by noise level against
+the per-update records and checked Markdown whitespace.

@@ -742,3 +742,119 @@ Local evidence in `build/validation/sdk-fading-speech-20261214/`
 includes `PLAN.md`, `SELECTION-2.md`, `REPORT.md`, `COMMANDS.md`,
 `TABLES.md`, `LIVE.md`, `scores/paired.csv`, `counter-sdk.csv`,
 `cutoff-audit.csv`, `live-controls.csv` and `rejected/candidate.patch`.
+
+## Predicting reflection decay
+
+December 15, 2026. Revision `161fe19` compared with `9850410`. The
+[[topics/isaac-lab-integration#Peak contrast for overlapping speech|shared decay check]]
+is enabled through the existing peak contrast option. The prior two
+deep fades were still visible in the microphone mixture. At 5.3 s
+the new energy arrived mainly after the first 50 ms of the update.
+At 5.6 s it arrived mainly in the last 40 ms. The full-window peak
+at 85° remained even when the second speaker stopped at 5.5 s.
+
+### Separating new speech from a tail
+
+[Habets, Gannot and Cohen](https://www.eng.biu.ac.il/~gannot/articles/Late%20reverberant.pdf)
+describe exponential decay of reverberant energy in frequency bands.
+The SDK uses a short local approximation. It estimates no room
+parameters. Removing the primary beam alone missed both targets
+and admitted a 105° extra in weak2. Removing its opposite too
+exposed a rise in the low-frequency projection. For the second
+fade the candidate finished 5.1 dB above background with continued
+speech versus 1.6 dB when stopped. Testing just the rise also
+admitted echoes with the primary rising or a similar spectrum.
+The revision checks their envelopes and cross amplitude as well.
+
+The method was frozen before 24 development pairs with new text,
+controlled fades, natural and alternating speech, matched solo
+speakers and earlier stops. Two sets of ordered pairs used the
+same four synthesized voices. Some runs varied absorption, pose,
+gain and yaw. The version omitting decay prediction produced
+nine gains and seven false additions across those schedules
+and controls, including repeated prefixes. Its first error was
+at 2.8 s on the first new pair. The full rule raised weak overlap
+matches from 300 to 301 of 498 and complete sets from 547 to 548
+of 804 on the 24 pairs. The gain was outside the imposed ramps.
+Active extras stayed at 27, including 11 duplicates. Quiet events
+stayed at 22 in 843 quiet reads. Matched solos and stops were
+unchanged. Evidence for broader improvement remains limited.
+
+### Live room and matched cutoff results
+
+The standard native room retained order-three reflections, absorption
+0.4, −65 dBFS noise, −9 dB second emitter, 16 kHz four-microphone
+array, 100 ms updates, 200 ms context, 0.98 coherence and WPE off.
+Keep the 20° match and grid exclusion, 30° refined separation and
+0.025 threshold. Measured runs used an RTX 4090 with 64 moving bodies
+and 15 Hz RGB-D. Each before and after comparison used identical
+microphone samples. Seven startup updates were excluded from quality
+scoring. Three additional updates were unresolved on the main pair.
+
+| Standard room | Previous | Updated |
+| --- | ---: | ---: |
+| Weak matches in overlap | 24/28 | 26/28 |
+| Weak matches overall | 31/35 | 33/35 |
+| Complete active sets | 56/64 | 59/64 |
+| Misses | 7 | 4 |
+| Active extras and duplicates | 1 and 0 | 1 and 0 |
+| Quiet events | 2/6 | 2/6 |
+| Active coverage | 63/64 | 63/64 |
+| Assigned error p95 | 2.15° | 2.33° |
+| SDK p95 | 12.35 ms | 13.07 ms |
+| Scheduled delivery p95 | 22.63 ms | 23.60 ms |
+| Peak framebuffer | 4,729 MB | 4,729 MB |
+
+The added bearings were 90° at 5.3 s and 85° at 5.6 s for the 90°
+speaker and 0° at 2.5 s for the other speaker. At 92.2% complete
+the run passed the 90% screen with no 500 ms gaps and 100–200 ms
+direction responses. The original 180° echo at 2.9 s remains. The
+quieter voice still fails at 2.2 and 5.0 s. The first voice is
+missed at 4.6 and 6.5 s. Quiet events remain at 6.4 and 7.5 s.
+
+Both target gains disappeared on their respective live cutoffs.
+The new pair improved from 11 to 12 weak overlaps of 24. Its
+95° gain at 3.6 s also disappeared when stopped. All 98 post-stop
+updates across the three live controls retained previous bearings
+including unresolved tails. The analytic pair gained one primary
+match. Static speech and yaw were unchanged. All eight updated runs
+passed timing. Five passed both gates versus two previously, including
+the two cutoffs with shared prefixes. The new pair, its stop and
+the analytic pair still missed quality. All 640 measured updates
+matched CUDA replay. The 240 post-reset updates passed clock checks.
+One cutoff used 256 MB more peak framebuffer while Torch peak
+allocations were unchanged.
+
+### Replay limits
+
+Across 385 schedules, previous and updated predictions differed by
+21 added matches, 13 of them weak overlaps. No lost match or added
+false direction on resolved reads at zero or ±3 dB. The +3 dB
+score excludes one unresolved gain. The 67 deliberate stops kept
+all post-stop bearings. Core and CUDA agreed across 30,800 reads
+and 16,756 bearings within 0.00015°. The original 2A results stayed
+at 145/190 complete and 33/64 weak overlaps. All 440 synthetic probe
+rows and all 63 burst response times were unchanged. The previous
+fast-turn failures persist.
+
+Three independent microphone noise seeds per level gave the
+following recoveries on the same two target updates in replay.
+
+| Noise | 5.3 s | 5.6 s |
+| --- | ---: | ---: |
+| −68 dBFS | 2/3 | 3/3 |
+| −65 dBFS | 1/3 | 3/3 |
+| −62 dBFS | 0/3 | 0/3 |
+
+Every seed still proposed a bearing within 5° of the speaker.
+The first recovery often failed the earlier coherent-bin or power
+check. The second failed only the excess over predicted decay.
+Next compare the spatial background with a per-band estimate
+from earlier quiet frames. Use matched cutoffs, small array
+translations and controls without prior quiet audio. No change
+to defaults or physical qualification.
+
+Local evidence in `build/validation/sdk-decay-20261215/` includes
+`PLAN.md`, `SELECTION.md`, `REPORT.md`, `COMMANDS.md`, `TABLES.md`,
+`LIVE.md`, `live-controls.csv`, `scores/paired.csv`, `cutoff-audit.csv`,
+`noise-limits.csv` and the rejected comparisons in `shape.csv`.

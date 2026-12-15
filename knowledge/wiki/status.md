@@ -94,8 +94,16 @@ The [fading-speech check](experiments/sdk-paper-overlap.md#fading-speech-and-mat
 raised weak overlap matches to 24/28 and complete sets to 56/64.
 The original reflection at 2.9 s remains. The rule uses a fresh
 low-frequency rise to confirm consistent directions. It recovered
-six weak matches across 24 new simulated speech pairs. The deeper
-5.3 and 5.6 s fades remain unresolved by the estimator. See the
+six weak matches across 24 new simulated speech pairs.
+
+On December 15 the [decay check](experiments/sdk-paper-overlap.md#predicting-reflection-decay)
+recovered the 5.3 and 5.6 s fades in the standard live room and one
+additional direction at 2.5 s. Weak overlaps reached 26/28 and
+complete sets reached 59/64. No false directions were added in the
+comparisons. One previous active extra, two quiet events and two weak
+overlap misses remain. With independent microphone noise the target
+gains survived in 3/9 and 6/9 replays respectively. Another 24 new
+simulated speech pairs gained one weak match. See the
 [checkout example](../../examples/core/overlapping_sources.py).
 Peak contrast stays off by default.
 
