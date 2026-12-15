@@ -137,18 +137,19 @@ separate from the reruns after the clock corrections.
 | 3A · Profile | Compare audio off, acquisition only, full perception and recording enabled on the [same workload](../experiments/consumer-audio-runtime-performance.md). Measure propagation, copies, localization, rendering and writing. Count valid camera frames. |
 | 3B · GPU execution | Investigate measured allocation, batching, transfer and synchronization costs. Compare equivalent work on the same GPU. |
 | 3C · Component cost | Optimize propagation and localization separately. Check audio, masks, clocks and estimated directions after each change. |
-| 3D · Live delivery | Target 10 Hz observations at 15 and 30 Hz RGB-D. Measure quality and delivery together using the criteria below. |
+| 3D · Live delivery | Retain the 10 Hz controls at 15 and 30 Hz RGB-D. Compare 20, 30 and 60 Hz observations. Measure quality and delivery together using the criteria below. |
 | 3E · Free field | Start at 1, 4 and 16 independent environments. Explore 32, 64 and larger batches only while isolation, memory and timing remain measurable. |
 | 3F · Reflective rooms | Test 1 and 2 independent native sessions, then 4 if feasible. Compare each environment with a solo run. Distinguish shared and per-environment camera loads. |
-| 3G · Endurance | Include a 10-minute drift run. Report startup, p50/p95/p99 latency, peak host and GPU memory, memory growth, dropped windows, backlog and clock drift. |
+| 3G · Endurance | The [ten-minute development run](../experiments/sdk-paper-runtime.md#ten-minutes-of-continuous-recording) met scheduled p95 and p99 on one setup. Recheck the tail, memory growth, queue, clock and shutdown on each claimed system. |
 | 3H · Configuration guide | Publish settings by intended use with measured accuracy, responsiveness, throughput and limits. Report aggregate simulated seconds per wall second and rates per environment separately. |
 
 ## Phase 4. Make the SDK portable and dependable
 
 December 15 development evidence covers [4F, 4C, 4A and 4B](../experiments/sdk-paper-runtime.md#december-15-follow-up-with-public-readers)
-on the prepared workstation. Session recording uses fixed widths. Use
-readers for variable blocks. Delivery and shard rollover remain timing
-limits. [Phase 4D](../experiments/sdk-paper-runtime.md#clean-installation-on-december-15)
+on the prepared workstation. The [streaming follow-up](../experiments/sdk-paper-runtime.md#streaming-at-60-hz)
+adds measured intervals, ordered background writing and recovery after
+interruption. The single-host trials address 3B–3D and 3G. Report the
+delivery tail, producer stalls and shutdown costs separately. [Phase 4D](../experiments/sdk-paper-runtime.md#clean-installation-on-december-15)
 verified clean Python, launcher, local Kit and native builds on the same host.
 Use the installed candidate and saved samples for 4E and 4G. Retain the
 combined-screen accuracy failure. The Kit target version, independent

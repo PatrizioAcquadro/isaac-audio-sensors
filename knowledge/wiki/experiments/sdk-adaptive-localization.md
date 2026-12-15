@@ -18,6 +18,11 @@ At 16 kHz add `localization_adaptive=True` to the 200 ms dynamic profile
 with WPE off, peak contrast and 0.98 spatial coherence. Use the indoor
 −60 dBFS threshold only as a development reference.
 
+The [60 Hz streaming study](sdk-paper-runtime.md#streaming-at-60-hz)
+uses this detector and localizer with a different camera schedule and
+synchronized recording. Its repeated cues measure delivery on development
+inputs. They add no independent speakers or rooms.
+
 ## What changed
 
 A loud 30° tone still reached the microphones at 1.4 s, but only two

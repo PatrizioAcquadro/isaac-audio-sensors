@@ -87,6 +87,13 @@ Steps 4C, 4A and 4B corrected fractional window alignment, checked isolated
 sessions, exposed per-row acquisition faults and added [synchronized recording](../topics/public-contracts-and-recording.md#recording-from-isaac-lab).
 See [the development controls](../experiments/sdk-paper-runtime.md#december-15-follow-up-with-public-readers).
 
+The follow-up records the actual number of samples consumed by each
+observation. The [streaming example](../../../examples/isaac_lab/streaming_session.py)
+uses 60 Hz acquisition and perception, an independent 20 Hz reader, a
+selective reset and an ordered background writer. See the
+[loaded measurements](../experiments/sdk-paper-runtime.md#streaming-at-60-hz)
+for the separate camera scheduling experiment.
+
 ## Artifacts
 
 The [36-recording reference](../experiments/lab-perception-runtime.md)

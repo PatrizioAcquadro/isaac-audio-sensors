@@ -5,6 +5,11 @@ measured delivery under simulated load. The indoor trial below also measures
 accuracy on the same samples. The [[experiments/consumer-audio-indoor-quality|wider indoor study]]
 covers competing voices and the limitations of the selected profile.
 
+For higher observation rates and synchronized recording, see the
+[60 Hz SDK study](sdk-paper-runtime.md#streaming-at-60-hz). That workload
+uses a controlled moving array and rigid bodies. The articulated robot
+results below retain their original timing and accuracy criteria.
+
 ## Combined indoor qualification — 2026-10-14
 
 Two fresh 30-second processes with different speech clips met the delivery

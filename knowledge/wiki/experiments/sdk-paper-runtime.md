@@ -367,3 +367,134 @@ Restoring the session to a new eLab1 directory passed dataset validation
 with zero warnings or errors. Standalone replay and the control comparison
 passed again. This transfer tested storage. Phase 4H still requires an
 independent build and live execution on another machine.
+
+## Streaming at 60 Hz
+
+On December 15 the installed SDK from `de8f456` ran the same development
+turn as the [public reader control](#public-access-cost-under-load). The
+receiver rotates. The source stays fixed in this trajectory. Inputs include
+four microphones at 16 kHz, third-order Geometry, seeded self-noise,
+200 ms adaptive localization, 64 rigid bodies and a shared 640 × 480 RGB-D
+camera at 15 Hz. Timing excludes one second of startup. Cue scoring includes
+startup and uses the original 10 ms support and 20° matching rules.
+
+### Where the time went
+
+Of the 254 late observations in the reproduced serial control, 248 fell on
+camera ticks. Median RGB-D readout took 7.62 ms. The CUDA event interval
+from acquisition to perception had a 5.98 ms median. Waiting on the image
+after finishing perception simply displaced the stall. In the
+[overlapped loop](../topics/isaac-lab-integration.md#overlap-independent-camera-readout),
+the current mixture is available before dispatch. A separate CUDA stream
+lets camera readout proceed while localization runs. Readiness waits for
+both. The SDK wall interval therefore includes concurrent image work.
+Compare scheduled delivery and whole ticks across schedules.
+
+Moving synchronous appends to a thread removed most producer work. The
+first implementation still took 19.38 ms at scheduled p95. Shard promotion
+parsed a burst of records while the simulation was running. Yielding
+between records brought this to 17.85 ms. Checking each serialized record
+at append, then checking hashes, file sizes and marker contents at
+promotion, reached 14.40 ms in a 16-second development control.
+Finalization and recovery still check the published recording.
+
+### Recording integrity
+
+Use [measured intervals and background recording](../topics/public-contracts-and-recording.md#measured-intervals)
+for a 60 Hz or 30 Hz stream. The 3,601-frame tests ended at 960,266 and
+1,920,533 samples per channel, respectively. Both used 36 shards. Exact
+episode times and shard offsets survive changes in interval length.
+The installed 32-second turn matched the baseline PCM and observations.
+CUDA replay agreed on every one of 1,920 steps. The maximum scalar
+angular difference was below 0.000043°. All 44 cues arrived before offset
+and 897/941 active direction sets were complete.
+
+A process died after writing 117 bytes of a WAV payload. Only 20 of 30
+accepted frames had published markers. Replaying the rest from retained
+input reproduced 290 files byte for byte. The recorder cannot reconstruct
+a missing live input. Six other interruptions covered all three sample
+phases at each fractional cadence. The installed int16 FLAC export stayed
+within half a quantization step.
+
+The local study is in `build/validation/sdk-stream-20261215/`. See
+`PLAN.md`, `REPORT.md`, `TABLES.md`, `COMMANDS.md` and the per-tick reports.
+
+### Installed controls and the final wheel
+
+The first installed 32-second pair, repeated in reverse order, reached
+14.27 and 15.31 ms scheduled p95 with public audio disabled. With active
+readers and background recording, p95 was 14.98 and 15.13 ms. The worst
+full tick included a 69.06 ms RGB-D read. The original 10 Hz probes also
+wrote a continuous WAV. Peak producer time fell from 26.17 to 0.64 ms for
+ten-frame shards with 15 Hz RGB-D, and from 22.10 to 0.88 ms for twenty
+frames with 30 Hz RGB-D. The worker still pays the promotion cost.
+
+A clean 80-second run traced a 102.21 ms full Python collection during
+103.35 ms of writer service. Scheduled delay reached 110.53 ms. A matched
+repeat moved full collections to episode boundaries. The maximum fell
+to 34.71 ms at a cost of 92 and 97 ms before and after the trial. P99
+rose from 16.20 to 18.28 ms. Only a dedicated finite process should
+consider this [launcher option](../../../examples/isaac_lab/indoor_benchmark.md#synchronized-sessions-and-collection-pauses).
+It leaves young collections active and restores thresholds on exit.
+
+The final installed wheel from `df95c9b` fixes float32 wraparound and
+supports batched CUDA graphs for small planar arrays. All 29,520 CUDA
+records across 369 development mixtures matched the installed Phase 4D
+control. The table uses final-wheel repeats. The 60 Hz rows cover 32 s.
+The lower rates cover 8, 8 and 32 s respectively. The camera cadence
+varies. The combined runs include the optional full-collection schedule.
+
+| Observation / RGB-D Hz | Recording | Wall Hz | Scheduled p95 / p99 (ms) | Complete active sets | Cues delivered by offset |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 10 / 15 | Async | 9.98 | 15.67 / 16.43 | 45/46 | 5/11 |
+| 20 / 30 | Async | 19.97 | 15.69 / 16.03 | 80/84 | 9/11 |
+| 30 / 30 | Async | 29.99 | 16.43 / 17.32 | 458/486 | 39/44 |
+| 60 / 15 | Disabled | 59.98 | 14.30 / 15.84 | 897/941 | 44/44 |
+| 60 / 15 | Async | 59.97 | 14.42 / 16.36 | 897/941 | 44/44 |
+
+The final combined 32-second trial missed 15/1,860 scheduled deadlines.
+Producer cost was 0.56 ms median and 0.62 ms p95. The first wheel with
+30 Hz RGB-D at 60 Hz perception took 16.84 ms p95. Moving both the
+receiver and source produced only 383/470 complete sets at either camera
+rate. All 22 cues arrived by offset. The older wheel produced identical
+observations. This case fails the 90% quality criterion.
+
+Two free-field environments with one shared camera and one recorded
+row improved from 39.11 to 59.89 Hz per environment. Median CUDA event
+time fell from 30.05 to 6.63 ms. PCM and masks agreed exactly. One bearing
+differed by 0.0000153°. Scheduled p95 was 16.51 ms but whole-tick p95
+was 17.75 ms. The four-row source control reached 19.20 ms scheduled p95.
+These short throughput probes do not qualify a scale limit. A separate
+three-environment native check recorded all three rows and replayed
+450 frames including two selective resets exactly.
+
+### Ten minutes of continuous recording
+
+The first attempt preserved every sample but failed timing. The monitor
+detected desktop graphics activity and scheduled delay reached 198 ms.
+After the collection diagnosis, a second ten-minute run used the final
+wheel, the bounded process option and an idle desktop. All 1,107 monitoring
+samples were free of disqualifying activity. The repeated native turn,
+15 Hz RGB-D, two readers and asynchronous twenty-frame shards ran together.
+
+| Metric | Final ten-minute measurement |
+| --- | --- |
+| Rate and continuity | 59.999 Hz, 36,000 observations, 9,600,000 samples per channel, 9,000 valid camera frames, no gaps or skipped outputs |
+| Scheduled readiness | Mean 9.17 ms, p50 9.80, p95 14.19, p99 15.92, maximum 28.02 |
+| One-tick misses | 149/35,940 steady deliveries, up to 11 consecutive. Peak backlog one tick, final zero. End minus first steady delay 8.71 ms |
+| Whole scheduled tick | P95 15.29 ms, p99 17.04 ms. Work exceeded one tick 481 times and scheduled completion 584 times |
+| Producer | Median 0.57 ms, p95 0.63, p99 0.79, maximum 2.003. Peak three pending, zero capacity waits or drops |
+| Writer | 1,800 promotions, median 20.30 ms on the worker. Queue drain 0.08 ms, end and close 17.29 s |
+| Direction quality | 16,872/17,697 complete after startup, angular p95 15°, 825/825 repeated cues delivered before offset |
+
+Sample counts, policy fields, timestamps and masks matched the independent
+capture in isolated Python. The extra three-second reset segment also
+matched. The benchmark retains independent waveform, tensor, pose and
+timing data to prove parity. Over the first 595 seconds resident memory
+grew by 683 MiB and allocated Torch memory by 256 MiB. The queue was
+bounded. Constant memory for an indefinite session remains unproven.
+
+This supports sustained real-time throughput on the measured system.
+Leave margin for individual misses, rendering variability, storage stalls,
+full collections and shutdown. A p99 within one tick for SDK readiness
+does not guarantee a deadline for every downstream consumer.

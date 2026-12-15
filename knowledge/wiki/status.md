@@ -3,9 +3,10 @@
 Updated: 2026-12-15. Package version: `3.0.0`.
 
 Isaac Audio Sensors simulates what each microphone receives and derives activity
-and direction from the combined audio. **One moving-array trial sustained 10 Hz
-with a single indoor voice.** Weak overlapping voices, consistent delivery of
-short cues and transfer to physical microphones remain open.
+and direction from the combined audio. **A ten-minute simulated turn
+sustained 60 Hz perception and recording with 15 Hz RGB-D on one RTX 4090.**
+Some individual deadlines still slipped. Weak overlapping voices, combined
+source and receiver motion and transfer to physical microphones remain open.
 
 [Run the first example](topics/getting-started.md) · [Inspect the indoor benchmark](../../examples/isaac_lab/indoor_benchmark.md) · [Review the ONR films](topics/onr-video-production.md) · [Browse the wiki](index.md)
 
@@ -51,8 +52,15 @@ guided development and use different inputs and denominators.
   matched baseline audio and observations in 16 short runs. Development
   checks covered two moving signals, three environments, selective reset
   and byte-identical recovery from known input. Seeded noise still depends
-  on the physical environment slot. Session shard rollover delayed writing
-  by tens of milliseconds. The 60 Hz scheduled p95 exceeded one physics tick.
+  on the physical environment slot. The original synchronous recorder
+  spent tens of milliseconds on some rollovers.
+- **Streaming.** [Measured intervals and background writing](experiments/sdk-paper-runtime.md#streaming-at-60-hz)
+  support synchronized 16 kHz recording at 10, 20, 30 and 60 Hz.
+  A [ten-minute turn](experiments/sdk-paper-runtime.md#ten-minutes-of-continuous-recording)
+  with 15 Hz RGB-D delivered 36,000 observations at 59.999 Hz. Scheduled
+  readiness p95 was 14.19 ms, with 149/35,940 steady deliveries over one
+  tick. All 825 repeated cues arrived before offset. The separate combined
+  source and receiver motion case failed set accuracy at 383/470.
 
 ## Open issues
 
@@ -65,8 +73,8 @@ guided development and use different inputs and denominators.
    [directional lag](experiments/consumer-audio-dynamic-quality.md) and
    [array and room transfer](experiments/sdk-paper-transfer.md). A uniform 100 ms
    response, source identity and general speech separation remain unsupported.
-3. **Delivery and scale.** Establish sustained throughput, camera exposure timing
-   and independent native installation. Test portability on another workstation. [Consumer trials](implementation_phases/squadbot-audio-runtime-readiness.md)
+3. **Delivery and scale.** Measure sustained delivery across rooms and batch sizes,
+   camera exposure timing and independent native installation. Test portability on another workstation. [Consumer trials](implementation_phases/squadbot-audio-runtime-readiness.md)
    leave optimizer throughput, learned behavior and physical success open.
 4. **Evaluation.** Keep development inputs separate from reserved comparisons.
    The [publication roadmap](decisions/publication-roadmap.md) targets a first
@@ -74,6 +82,11 @@ guided development and use different inputs and denominators.
    and the criteria for narrowing claims.
 
 ## Distribution
+
+- **Streaming candidate.** The local wheel from `df95c9b` passed the
+  [installed streaming controls](experiments/sdk-paper-runtime.md#installed-controls-and-the-final-wheel)
+  on Python 3.12 and the prepared Isaac Lab launcher. It shares the 3.0.0
+  version with earlier builds. No new release was published.
 
 - **Development build.** [Clean installs on eLab1](experiments/sdk-paper-runtime.md#clean-installation-on-december-15)
   passed on Python 3.10–3.12, with and without the room extra. The candidate

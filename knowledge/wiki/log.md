@@ -127,3 +127,16 @@ installation. Restored a 40-frame session from the verified eLab3 batch.
 Checked the wiki structure, index, headings, links, release boundaries,
 example paths, qualification rules and Markdown whitespace. Confirmed the
 package inputs match the audited build and the raw tree is unchanged.
+
+## 2026-12-15 — update: Record synchronized streaming and measured delivery
+
+Updated the recording and Lab contracts, phases 05 and 07, status, validation
+and roadmap. Added the [camera-loaded measurements](experiments/sdk-paper-runtime.md#streaming-at-60-hz),
+including failed trials, recovery, the installed controls and the ten-minute
+run. The new evidence covers a single development system.
+
+## 2026-12-15 — lint: Check the streaming evidence and interfaces
+
+Verified wiki structure, page indexing, internal links and headings,
+example paths, phase notes and Markdown whitespace. Checked the operating
+limits against installed replay and timing evidence. Raw inputs are unchanged.

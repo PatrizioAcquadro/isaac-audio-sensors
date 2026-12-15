@@ -90,6 +90,30 @@ on the same inputs and camera load. Inspect scheduled delay, lost ranges
 and reset prefixes in addition to throughput. The [session measurements](../experiments/sdk-paper-runtime.md#faults-and-recording)
 include the cost of shard rollover.
 
+For a variable-width end-to-end check use a new destination under an
+existing directory. Activate the installed SDK in each environment. In
+the Lab command, keep the staged wheel dependencies on the launcher path.
+
+```bash
+out="$PWD/build/validation/stream-$(date +%s)"
+PYTHONPATH="$deps" isaaclab -p examples/isaac_lab/streaming_session.py "$out"
+python -I examples/isaac_lab/streaming_session.py "$out" --replay
+```
+
+Check for 120 frames split at a selective reset, 49 in the first episode
+and 71 in the second. Each new episode starts with 266 samples. Verify
+every valid range and the independent waveform reader. Run the recording
+and fault tests with the optional audio dependencies for FLAC coverage.
+
+```bash
+python -m pytest -q tests/integration/test_async_recorder.py tests/integration/test_recording*.py
+```
+
+The [loaded trials](../experiments/sdk-paper-runtime.md#streaming-at-60-hz)
+also measure RGB-D, shutdown time and the published prefix. Distinguish
+queue acceptance, append completion, shard publication and a complete
+session. Replay lost input only when the original data are available.
+
 For tensor semantics, clocks and isolation, use `make test-isaac`. If
 the launcher lacks pytest, stage it separately. On the Python 3.12 host
 with packaging already installed, run from the checkout with the audio
