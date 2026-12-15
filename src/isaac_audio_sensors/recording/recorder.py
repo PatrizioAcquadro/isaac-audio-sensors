@@ -869,6 +869,8 @@ class SessionRecorder:
                 != open_shard.boundary_start + line_number - 1
             ):
                 raise SessionRecorderError("Nonconsecutive frame index")
+            if parsed.frame["frame_id"] != payload["frame_id"]:
+                raise SessionRecorderError("Unexpected producer ID in frame record")
             if parsed.episode_id != open_shard.episode_ids[-1]:
                 raise SessionRecorderError("Unexpected episode in frame record")
             _validate_record_pair(
@@ -1303,23 +1305,22 @@ class SessionRecorder:
     def _finalize_manifest(self, *, completion_state: str) -> AudioDatasetManifest:
         if completion_state not in {"complete", "incomplete"}:
             raise ValueError("completion_state must be 'complete' or 'incomplete'")
-        verified = tuple(
-            verify_shard_completion(
-                path,
-                max_overlap_samples=self._max_overlap,
-            )
+        # Publication validates records incrementally or in the packed shard.
+        # Resume validates the entire prefix. Recheck bytes and require the
+        # same markers, even if a replacement has internally consistent hashes.
+        markers = tuple(
+            verify_shard_files(path)
             for path in sorted(
                 self._shards_root.iterdir() if self._shards_root.exists() else (),
                 key=lambda item: item.name,
             )
             if path.is_dir() and (path / "shard.complete.json").exists()
         )
-        verify_shard_tiling(verified)
-        if completion_state == "complete" and len(verified) != len(self._published):
+        verify_shard_tiling(markers)
+        if markers != tuple(self._published):
             raise SessionRecorderError(
                 f"session {self.session_root}: published shard inventory changed"
             )
-        markers = tuple(item.marker for item in verified)
         episodes = self._episode_records(markers)
         manifest = build_manifest(
             configuration=self.configuration,

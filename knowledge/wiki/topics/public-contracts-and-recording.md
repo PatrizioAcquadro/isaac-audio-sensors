@@ -307,8 +307,12 @@ print(session.stats.committed)
 
 For continuous capture use `shard_episode_aligned=False`. The writer checks
 each serialized record as it arrives and verifies file digests and header
-at promotion. Finalization and recovery scan published records. Aligned
-episode packing still buffers and checks the packed shard at rollover.
+at promotion. Aligned episode packing buffers and checks the packed shard
+at rollover. Close and cancellation recheck the complete file inventory,
+hashes, headers, shard order and original markers. An altered marker, even
+with matching replacement hashes, prevents publication. Recovery and
+standalone validation still parse the records from disk. Close time scales
+with the stored bytes and shard count.
 
 ## Learning Samples
 

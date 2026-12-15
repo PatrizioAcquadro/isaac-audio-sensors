@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 import subprocess
 import sys
 import textwrap
@@ -15,8 +17,10 @@ from isaac_audio_sensors.core.types import AudioTimeWindow
 from isaac_audio_sensors.recording import (
     SessionDataset,
     SessionRecorder,
+    SessionRecorderError,
     validate_dataset,
 )
+from isaac_audio_sensors.recording._shards import serialize_shard_completion
 from tests.helpers import signal_block_for_frame, tree_bytes
 from tests.recording_helpers import (
     frame_audio,
@@ -269,3 +273,26 @@ def test_recording_preserves_common_signal_diagnostics_and_explicit_reset(tmp_pa
     )
     assert len(dataset.manifest.episodes[0].reset_markers) == 1
     np.testing.assert_array_equal(dataset.read_frame_audio(record), block.samples)
+
+
+@pytest.mark.parametrize("cancel", [False, True])
+def test_replaced_published_audio_with_updated_marker(tmp_path, cancel):
+    root = tmp_path / "replaced"
+    writer = SessionRecorder(root, recording_config(aligned=False), **recorder_kwargs())
+    writer.begin_episode("scene", "env", "scene")
+    for i in range(5):
+        frame = recording_frame(i, i)
+        writer.append_frame(frame, signal_block_for_frame(frame, frame_audio(i)))
+    writer.end_episode()
+    path = next(root.glob("shards/*/shard.complete.json"))
+    audio = path.with_name("audio.wav")
+    content = bytearray(audio.read_bytes())
+    content[-4] ^= 1
+    audio.write_bytes(content)
+    marker = json.loads(path.read_text())
+    entry = next(item for item in marker["files"] if item["path"] == audio.name)
+    entry["sha256"] = hashlib.sha256(content).hexdigest()
+    path.write_text(serialize_shard_completion(marker))
+    with pytest.raises(SessionRecorderError, match="published shard inventory"):
+        writer.cancel() if cancel else writer.finalize()
+    assert not (root / "manifest.json").exists()
