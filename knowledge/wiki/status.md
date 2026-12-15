@@ -73,9 +73,16 @@ solo speech controls. The second revision raised weak
 matches from 44 to 47 of 75 on new synthetic overlaps. In live native
 Geometry it raised overlapping weak matches from 14 to 17 of 28 with
 one active extra. Analytic rose from 26 to 29 of 35 with none.
-Both passed timing and missed the 90% complete-set target. Independent
-signals with identical harmonic spectra remain unresolved. See the
-[checkout example](../../examples/core/overlapping_sources.py).
+Both passed timing and missed the 90% complete-set target.
+
+The [shared-spectrum update](experiments/sdk-paper-overlap.md#independent-signals-with-shared-spectra)
+recovered the weaker harmonic signal in 41/41 live analytic overlaps,
+up from 9/41. Native Geometry rose from 3 to 14/41 with higher absorption
+but stayed at 1/41 in the standard room. Analytic speech gained three
+complete sets. Weak speech recall and delayed-copy errors were unchanged.
+Three of seven loaded runs passed quality and timing. Next investigate
+how to separate reflected speech from independent evidence across
+frequency bands. See the [checkout example](../../examples/core/overlapping_sources.py).
 Defaults are unchanged.
 
 The [2C and 2D motion study](experiments/sdk-paper-motion.md) separated

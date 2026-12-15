@@ -412,11 +412,82 @@ Of the 31 original weak misses remaining during overlap, 29 had
 insufficient contrast and two had no anchor. All eleven native live
 weak misses were below the contrast threshold.
 
-The next experiment should compare changes in interchannel phase over
-time within each frequency against a stable delayed copy. Keep source
-levels and spectra matched, use only past frames and measure both
-independent-source recovery and new echoes.
-
 Local evidence in `build/validation/sdk-overlap-sustain-20261214/` includes
 `PLAN.md`, the three selection notes, `REPORT.md`, `COMMANDS.md`, `paired.md`,
 `scores/`, `live.csv` and `probe-diagnosis.csv`. The SDK revision is `c42fbb8`.
+
+## Independent signals with shared spectra
+
+SDK commit `be62a09` extends
+[[topics/isaac-lab-integration#Peak contrast for overlapping speech|opt-in peak contrast]]
+from `b0458c0`. This comparison uses the same 200 ms, no-WPE, 0.98
+profile, 100 ms updates and scoring. We used
+[relative microphone transfer functions](https://link.springer.com/article/10.1186/s13636-021-00203-w)
+to motivate testing whether the channel ratios vary over time.
+[Recursive projection](https://neuroimage.usc.edu/paperspdf/Rap_Music_Final.pdf)
+motivated projecting the steering table off the primary.
+
+Simply nulling the primary found both independent signals on 20/24
+matched probes and returned 13 extras on delayed copies. A fixed
+complex transfer fit exposed the first useful difference. Independent
+signals left 62–77% of the off-axis energy unexplained against 0.7–47%
+for copies. Longer delays and strong narrow tones broke that distinction.
+Checking delayed correlation and frequency breadth protected those
+controls. A joint two-wave fit still introduced 15 extra directions in
+earlier streams. The adopted rule requires one bearing to explain most
+of the off-axis energy through changes in channel ratios.
+
+### Replay and fresh simulation
+
+The original same-spectrum probes improved from 0/24 to 24/24 complete.
+Different pitches stayed at 24/24 and echoes at 20/24 with one duplicate.
+On fresh synthetic pairs the fixed rule gained 66 weak directions,
+from 6/72 to 72/72. Matched echoes stayed at 68/72 with two extra
+directions. These are variations on six placements. In three longer
+reflected harmonic episodes, weak overlap matches rose from 3 to 21
+of 123 with zero active extras. All gains came from one episode at
+0.85 absorption. Its weak onset response fell from 4,100 to 300 ms.
+The other rooms gained nothing. All three solo controls stayed complete
+on 153/153 active updates.
+
+No earlier replay changed bearings. Original weak speech stayed at
+33/64 during overlap and 38/72 overall, with 145/190 complete sets.
+Three fresh Flite mixtures stayed at 24/49 during overlap and 44/75
+complete. Solos and alternating speech had no loss. The two motion
+stimuli retained all 63 burst matches, the same 0–80 ms fitted lag
+where supported and five stale misses on each turn path. Core and
+CUDA agreed on assignments, counts, availability, activity and clocks
+across 6,400 updates. Maximum discrepancy was below 0.001°. Replay p95
+rose from 6.64 to 7.36 ms on the original three episodes. CUDA peak
+allocation stayed at 44.77 MiB.
+
+### Short loaded comparisons
+
+Each row compares the preceding and updated SDK on identical live PCM.
+The harmonic pair used a 90° separation and −9 dB gain difference. Both
+native rooms include third-order reflections. These short repeats and
+their correlated windows do not establish generalization to other rooms.
+
+| Live Isaac Lab | Complete | Weak during overlap | Misses | Active extras | Quiet events | Scheduled p95 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Harmonic, analytic | 29→61 / 61 | 9→41 / 41 | 32→0 | 0 | 0 / 12 | 20.97→22.54 |
+| Harmonic, native 0.4 | 20 / 60 | 1 / 41 | 48 | 0 | 2 / 12 | 20.27→21.68 |
+| Harmonic, native 0.85 | 22→33 / 60 | 3→14 / 41 | 38→27 | 0 | 0 / 12 | 21.96→22.45 |
+| Speech, analytic | 56→59 / 71 | 29 / 35 | 16→13 | 0 | 0 / 2 | 21.22→23.29 |
+| Speech, native 0.4 | 50 / 64 | 17 / 28 | 14 | 1 | 2 / 6 | 20.85→21.81 |
+
+The three speech gains were the higher-gain emitter at 2.5, 3.7 and
+4.6 s. Native static speech and smooth-yaw cues stayed at 65/66 and
+44/47. Those two and the analytic harmonic pair passed both gates.
+All seven met timing under 15 Hz RGB-D with 64 moving bodies. CUDA replay
+matched live directions and reset prefixes reproduced PCM and observations.
+Strong reflections remain limiting. Only one of eleven remaining native
+speech misses had a residual maximum near the weak speaker. Equalizing
+band powers placed more maxima near weak directions in the original
+episodes but failed to supply reliable additional peaks. Next test
+whether independent groups of frequency bands agree after accounting
+for the room response, using new speech and matched solo controls.
+
+Local evidence in `build/validation/sdk-overlap-phase-20261214/` includes
+`PLAN.md`, `SELECTION.md`, `REPORT.md`, `COMMANDS.md`, `TABLES.md`, `LIVE.md`,
+`scores/paired.csv` and `failure.csv`. All inputs were development only.

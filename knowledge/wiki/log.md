@@ -206,3 +206,15 @@ clock and reset parity. The two-voice quality failures remain explicit.
 Updated the Core and Lab follow-ups and the
 [[topics/isaac-lab-integration#Peak contrast for overlapping speech|peak contrast topic]]
 for the causal residual test, delayed-copy guard and matched example.
+
+## 2026-12-14 — experiment: Check independent signals with shared spectra
+
+Recorded the preserved speech and echo controls, harmonic gains,
+standard-room failures and loaded checks in
+[[experiments/sdk-paper-overlap|the overlap study]]. Updated the current
+status and the 2A and 2B decisions.
+
+## 2026-12-14 — lint: Check shared-spectrum references and comparisons
+
+Verified the index and internal links, checked whitespace and reconciled
+the results with matched CUDA and Core replay, loaded runs and resets.
