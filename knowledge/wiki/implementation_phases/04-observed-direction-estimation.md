@@ -115,3 +115,7 @@ December 15, 2026. Recent steered power can qualify sparse directions, update a 
 ## Files
 
 `src/isaac_audio_sensors/core/plugins/`, `core/perception.py`, `lab/_torch_perception.py`, `lab/_torch_localizer.py`; the experiment record owns replay locations.
+
+The later adaptive four-channel path also checks sparse bands for
+simultaneous arrivals. Tests distinguish an opposing arrival from
+a half-wavelength spatial alias on the same array.

@@ -249,6 +249,12 @@ physics or scheduling delays.
   separation and less than 30° disagreement. The second requires
   more than 45° separation. Both implementations compare grid steps
   to keep the exact boundaries consistent.
+  For a changing mixture with energy concentrated in a few bands,
+  a third check can supplement a single supported direction. It
+  requires a separate peak more than 65° away across multiple slices.
+  Bins fitting the primary almost as well cannot support a second
+  arrival. This reduces false directions near a half-wave spacing.
+  These empirical checks do not determine the number of sources.
   Reflections can still create false partners. A weak second voice can
   remain undetected, especially when both voices change rapidly.
 - Noncoplanar arrays use spherical steering for the recent check and

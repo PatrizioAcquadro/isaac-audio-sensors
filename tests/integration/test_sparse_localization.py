@@ -461,3 +461,37 @@ def test_planar_partner_boundaries_are_exact_across_zero():
     np.testing.assert_array_equal(
         _planar_separation(np, first, second), [60, 60, 45, 45, 30, 180]
     )
+
+
+def test_sparse_partner_requires_a_distinguishable_delay():
+    from isaac_audio_sensors.core.plugins import _adaptive_localization as recent
+
+    positions = np.array(
+        [[-0.033, -0.033, 0], [-0.033, 0.033, 0], [0.033, 0.033, 0], [0.033, -0.033, 0]]
+    )
+    angles = np.deg2rad(np.arange(0, 360, 5))
+    vectors = np.column_stack((np.cos(angles), np.sin(angles), np.zeros_like(angles)))
+    grid = recent.steering(positions, vectors)
+    time = np.arange(3200) / 16000
+
+    def tone(hz, node):
+        delay = positions @ vectors[node] / 343
+        return np.sin(2 * np.pi * hz * (time + delay[:, None]))
+
+    primary = sum(tone(hz, 0) for hz in [735, 1235, 2040])
+    # Opposite directions give the same phase at the half-wave baseline.
+    for hz, expected in [(1500, True), (343 / (2 * 0.066), False)]:
+        other = tone(hz, 36) * np.clip((time - 0.11) * 100, 0, 1)
+        first, second, present = recent._partner(
+            np,
+            (primary + 0.35 * other)[None],
+            grid,
+            vectors,
+            np.hanning(512),
+            vectors[:1],
+            np.array([True]),
+        )
+        assert bool(present[0]) == expected
+        if expected:
+            np.testing.assert_allclose(first[0], vectors[0], atol=0.01)
+            np.testing.assert_allclose(second[0], vectors[36], atol=0.01)

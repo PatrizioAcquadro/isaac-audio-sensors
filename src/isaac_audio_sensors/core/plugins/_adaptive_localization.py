@@ -151,7 +151,9 @@ def refine(xp, samples, grid, vectors, window, found, mask, *, three_d, vote_win
         )
     mask &= supported[:, None]
     if not three_d and m == 4:
-        anchor, other, ok = _partner(xp, samples, grid, vectors, vote_window)
+        anchor, other, ok = _partner(
+            xp, samples, grid, vectors, vote_window, found[:, 0], count == 1
+        )
         # A new direction must not displace a supported primary.
         add = (
             ok
@@ -200,7 +202,7 @@ def _planar_separation(xp, first, second):
     return 5 * xp.minimum(distance, 72 - distance)
 
 
-def _partner(xp, samples, grid, vectors, window):
+def _partner(xp, samples, grid, vectors, window, reference, single):
     # Broadband anchor and distinct, independently supported changes in
     # local inter-channel ratios. Six latest 32 ms slices, 50% overlap.
     frames = (
@@ -269,10 +271,10 @@ def _partner(xp, samples, grid, vectors, window):
         weight = e * (xp.clip(peak - 0.85, 0, None) / 0.15) ** 2
         vote = weight / xp.clip(e.sum((1, 2))[:, None, None], 1e-15, None)
         secondary = histogram(index, vote) * (separation > 60)
-        return secondary.argmax(-1), xp.amax(secondary, -1), peak, index
+        return secondary.argmax(-1), xp.amax(secondary, -1), peak, index, e, fit
 
-    other, mass, peak, index = votes(z, atom[None])
-    independent, score, _, _ = votes(residual, projected)
+    other, mass, peak, index, mixed, fit = votes(z, atom[None])
+    independent, score, _, _, _, _ = votes(residual, projected)
     # Discard secondary lobes visible only after nulling. Near a deep
     # null a weak mirror can dominate the entire residual.
     valid = (
@@ -306,4 +308,72 @@ def _partner(xp, samples, grid, vectors, window):
     votes_extra *= separation > 45
     candidate = votes_extra.argmax(-1)
     eligible = strong & (xp.amax(votes_extra, 1) > 0.5)
-    return primary, vectors[xp.where(valid, other, candidate)], valid | eligible
+
+    # Two changing, spectrally sparse arrivals may have no stable
+    # broadband anchor. Only supplement an existing single direction.
+    sparse = flat < power[:, -6:].mean((1, 2)) / 4
+    second, clear = _sparse_partner(
+        xp, vectors, nodes, reference, peak, index, mixed, fit
+    )
+    broadband = valid | eligible
+    return (
+        xp.where(broadband[:, None], primary, reference),
+        xp.where(
+            broadband[:, None], vectors[xp.where(valid, other, candidate)], second
+        ),
+        broadband | (single & sparse & clear),
+    )
+
+
+def _sparse_partner(xp, vectors, nodes, reference, peak, index, energy, fit):
+    focus = (reference @ vectors.T).argmax(1)
+    rows = (
+        np.arange(len(peak)) if xp is np else xp.arange(len(peak), device=peak.device)
+    )
+
+    # If the primary fits a bin almost as well as the winner, that
+    # bin cannot distinguish a second direction from a spatial alias.
+    primary_fit = fit[rows, :, focus]
+    primary_bin = _planar_separation(xp, index, focus[:, None, None]) <= 15
+    peak = peak * (primary_bin | (peak > primary_fit + 0.04))
+    # Keep very coherent time-frequency bins. Soft whitening limits
+    # the contribution of one loud band without amplifying quiet bins.
+    coherence = xp.clip((peak - 0.98) / 0.02, 0, None) ** 2
+    votes = coherence * energy / (energy + 0.1 * energy.mean(1, keepdims=True) + 1e-15)
+    shape = (len(peak), peak.shape[2], len(nodes))
+    if xp is np:
+        hist = np.zeros(shape, dtype=votes.dtype)
+        np.add.at(
+            hist, (rows[:, None, None], np.arange(shape[1])[None, None], index), votes
+        )
+    else:
+        hist = votes.new_zeros(shape)
+        hist.scatter_add_(2, index.transpose(1, 2), votes.transpose(1, 2))
+    # Check local maxima before excluding the primary. Otherwise the
+    # shoulder of its lobe can become the largest remaining peak.
+    pooled = sum(xp.roll(hist, j, 2) for j in range(-3, 4))
+    strength = pooled.sum(1)
+    distance = _planar_separation(xp, focus[:, None], nodes)
+    local = xp.amax(xp.stack([xp.roll(strength, j, 1) for j in range(-4, 5)], 1), 1)
+    peaks = strength * ((distance > 65) & (strength >= local))
+    node = peaks.argmax(1)
+    level = peaks[rows, node]
+    centered = _planar_separation(xp, node[:, None], nodes)
+    competing = xp.amax(peaks * (centered > 30), 1)
+    dominant = xp.amax(strength * (distance <= 15), 1)
+    slices = pooled[rows, :, node]
+    weights = hist.sum(1) * (centered <= 15)
+    ray = weights @ vectors
+    ray /= xp.clip((ray**2).sum(1, keepdims=True) ** 0.5, 1e-12, None)
+    # Empirical support in equivalent full votes. Require a distinct
+    # runner-up spanning multiple slices with recent evidence.
+    clear = (
+        (level > 2)
+        & (dominant > 2)
+        & (level > 0.1 * dominant)
+        & (level > 2 * competing)
+        & (xp.amax(slices, 1) < 0.75 * level)
+        & (slices[:, -3:].sum(1) > 0.25 * level)
+        & ((ray * reference).sum(1) < np.cos(np.deg2rad(65)))
+    )
+    return ray, clear

@@ -397,3 +397,9 @@ unresolved links or whitespace errors. Raw sources were unchanged.
 
 Updated Lab guidance and Phase 7 after comparing eager CUDA and graph
 outputs on a saved turn and checking reset and output ownership.
+
+## 2026-12-15 — update: Distinguish sparse arrivals from spatial aliases
+
+Documented the shared Core and CUDA check after the stop controls
+exposed duplicate directions near half-wave spacing. The earlier
+broadband checks and public defaults remain unchanged.
