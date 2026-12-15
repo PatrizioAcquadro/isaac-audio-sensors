@@ -66,6 +66,11 @@ The adapter removes PRA's fixed fractional-filter latency once, retaining physic
 path delays. Gains and signed source-departure/mic-arrival directivity apply once.
 The direct path batches channel delay kernels and sums into a single response
 buffer per microphone. Each channel retains its own Steam filter and delay.
+For omnidirectional endpoints with flat material response, the adapter
+also batches reflected delays across receivers. It keeps the per-channel
+path order and omits invisible and direct paths from this sum. Larger banks
+(over 8,192 candidate image and microphone combinations), directional
+patterns and colored materials use the per-channel path.
 Banded specular material synthesis uses native minimum-phase filters, not measured
 material phase. Normalize the material spectrum before that conversion and apply
 its level, geometric spreading and signed directivity afterward: the numerical

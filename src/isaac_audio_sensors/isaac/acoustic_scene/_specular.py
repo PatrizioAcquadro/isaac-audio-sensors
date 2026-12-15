@@ -204,10 +204,53 @@ class SpecularScene:
         )
         return images, damping, directions, orders, visible.astype(bool)
 
+    def _flat_impulses(self, positions, images, damping, visible, max_delay_s):
+        """Batch frequency-independent omnidirectional paths in receiver order."""
+        channels, paths = np.nonzero(visible)
+        incoming = images[paths] - native(positions)[channels]
+        distances = np.linalg.norm(incoming, axis=1)
+        if np.any(distances / self.speed > max_delay_s):
+            raise ValueError("Specular arrival exceeds max_delay_s.")
+        samples = distances / self.speed * self.rate
+        integer = np.floor(samples).astype(np.int32)
+        kernels = np.zeros((len(paths), 81), np.float32)
+        if len(paths):
+            fractional = (samples - integer).astype(np.float32)
+            self.pra.libroom.fractional_delay(kernels, fractional, 20, 1)
+            level = np.ones(len(paths)) / np.maximum(distances, 1e-6) / (4 * np.pi)
+            kernels *= damping[paths, :1] * level[:, None]
+        result = []
+        start = 0
+        for end in visible.sum(axis=1).cumsum():
+            if end == start:
+                result.append(np.zeros(1, np.float32))
+                continue
+            offsets = integer[start:end]
+            rir = np.zeros(int(offsets.max()) + kernels.shape[1], np.float32)
+            self.pra.libroom.delay_sum(kernels[start:end], offsets, rir, 1)
+            result.append(rir[40:])
+            start = end
+        return result
+
     def impulses(self, source, array, positions, max_delay_s):
         from pyroomacoustics.simulation.ism import multi_convolve
 
         paths = self.paths(source.position_world, positions)
+        if paths is not None:
+            images, damping, directions, orders, visible = paths
+            # Limit the temporary 81-tap bank to 2.6 MiB. Larger path sets
+            # and directional or banded responses retain channel-wise DSP.
+            if (
+                visible.size <= 8192
+                and pattern_coefficient(source.directivity) == 1
+                and all(
+                    pattern_coefficient(m.directivity) == 1 for m in array.microphones
+                )
+                and np.allclose(damping, damping[:, :1], rtol=1e-6, atol=0)
+            ):
+                return self._flat_impulses(
+                    positions, images, damping, visible & (orders > 0), max_delay_s
+                )
         result = []
         for m, (microphone, position) in enumerate(
             zip(array.microphones, native(positions), strict=True)
@@ -215,7 +258,6 @@ class SpecularScene:
             if paths is None:
                 result.append(np.zeros(1, np.float32))
                 continue
-            images, damping, directions, orders, visible = paths
             mask = visible[m] & (orders > 0)
             if not mask.any():
                 result.append(np.zeros(1, np.float32))
