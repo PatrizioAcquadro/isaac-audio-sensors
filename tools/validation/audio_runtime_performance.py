@@ -616,6 +616,22 @@ def _measure(sensor, sim, camera, args, monitor, move, reset, cleanup):
     # the original independent tap. Normal capture reads the public stream.
     reader = sensor.audio_reader() if perceive and args.pcm_access == "public" else None
     public_checks = []
+    spool = None
+    if args.spool_capture:
+        from tools.validation._capture_spool import CaptureSpool
+
+        spool = CaptureSpool(cleanup, args.out)
+        capture_columns = dict(
+            counts=valid_counts,
+            pcm=chunks,
+            source=source_chunks,
+            observations=observation_frames,
+            frames=frame_trace,
+            camera=render_stats,
+            poses=poses,
+            clock=clock_trace,
+            checks=public_checks,
+        )
 
     def capture(ids, values, counts, **kwargs):
         # All environments share acquisition clocks; row zero has no padded samples.
@@ -650,6 +666,14 @@ def _measure(sensor, sim, camera, args, monitor, move, reset, cleanup):
     physics_start = sim.get_physics_step_count()
     render_start = sim.render_generation if camera is not None else None
     torch.cuda.synchronize()
+    if args.measurement_cpu is not None:
+        if not hasattr(os, "sched_getaffinity"):
+            raise ValueError("--measurement-cpu needs thread affinity support")
+        previous_cpus = os.sched_getaffinity(0)
+        if args.measurement_cpu not in previous_cpus:
+            raise ValueError("Choose an allowed CPU for --measurement-cpu")
+        cleanup.callback(os.sched_setaffinity, 0, previous_cpus)
+        os.sched_setaffinity(0, {args.measurement_cpu})
     origin = time.perf_counter()
     previous_sample = 0
     stride = 60 // args.observation_hz
@@ -802,6 +826,12 @@ def _measure(sensor, sim, camera, args, monitor, move, reset, cleanup):
             row["writer_d2h_ms"] = (time.perf_counter() - start) * 1000
             recorder.append(row, samples)
             row["writer_ms"] = (time.perf_counter() - start) * 1000
+        if spool is not None:
+            start = time.perf_counter()
+            spool.write(rows, stride, **capture_columns)
+            capture_times.clear()
+            source_capture_times.clear()
+            row["capture_spool_ms"] = (time.perf_counter() - start) * 1000
         if session and due:
             start = time.perf_counter()
             index = (tick + 1) // stride - 1
@@ -827,15 +857,14 @@ def _measure(sensor, sim, camera, args, monitor, move, reset, cleanup):
         rows.append(row)
     torch.cuda.synchronize()
     end = time.perf_counter()
+    total_ticks = round(seconds * 60)
     result = dict(
         physics_start=physics_start,
         frame_start=camera_start[0] if camera_start else None,
         render_start=render_start,
-        rows=rows,
         wall_elapsed_s=end - origin,
-        simulated_s=len(rows) / 60,
-        ticks_per_wall_s=len(rows) / (end - origin),
-        max_tick_backlog=max(r["overdue_ticks"] for r in rows),
+        simulated_s=total_ticks / 60,
+        ticks_per_wall_s=total_ticks / (end - origin),
         last_tick_backlog=rows[-1]["overdue_ticks"],
         updates=0,
         interactive_timing_pass=None,
@@ -858,10 +887,18 @@ def _measure(sensor, sim, camera, args, monitor, move, reset, cleanup):
             stats=asdict(session.stats),
         )
         if (
-            session.stats.committed != len(rows) // stride
-            or next_sample != len(rows) * 16000 // 60
+            session.stats.committed != total_ticks // stride
+            or next_sample != total_ticks * 16000 // 60
         ):
             raise ValueError("Session and physics clocks differ")
+    if spool is not None:
+        start = time.perf_counter()
+        rows = spool.read_rows(rows)
+        spool.restore(**capture_columns)
+        result["restore_capture_s"] = time.perf_counter() - start
+    if len(rows) != total_ticks:
+        raise ValueError("Capture lost timing rows")
+    result.update(rows=rows, max_tick_backlog=max(r["overdue_ticks"] for r in rows))
     if public_checks and not torch.stack(public_checks).all():
         raise ValueError(
             "Public audio delivery lost samples or changed channel validity"
@@ -1195,6 +1232,18 @@ def main():
     parser.add_argument("--dynamic-localization", action="store_true")
     parser.add_argument("--motion", choices=MOTIONS, default="joint")
     parser.add_argument("--translation-speed-m-s", type=float, default=1.0)
+    parser.add_argument(
+        "--measurement-cpu",
+        type=int,
+        help="Pin only the calling thread during each Linux measurement. "
+        "Restore its previous affinity on exit.",
+    )
+    parser.add_argument(
+        "--spool-capture",
+        action="store_true",
+        help="Spool timing and parity data to temporary files during simulation. "
+        "Post-run scoring still loads the complete evidence into host memory.",
+    )
     parser.add_argument(
         "--trace-poses",
         action="store_true",

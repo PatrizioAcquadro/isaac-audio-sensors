@@ -276,6 +276,23 @@ unbounded sessions. Include setup, shutdown and both collection costs
 when budgeting repeated episodes. See the
 [streaming study](../../knowledge/wiki/experiments/sdk-paper-runtime.md#streaming-at-60-hz).
 
+### Longer measurements on hybrid CPUs
+
+Use `--spool-capture` to write timing rows, sensor outputs, poses and both
+PCM references to temporary files in the output directory during the trial.
+Allow space for both temporary data and exported results. Include
+`capture_spool_ms` in the tick budget. Report generation reads back the
+complete trial into host memory after the session closes. Budget for that
+peak and `restore_capture_s`. Use the session directories for recovery.
+The temporary buffers only support measurement.
+
+On Linux, compare the default scheduler with `--measurement-cpu N` on
+an available performance core identified with `lscpu -e=CPU,CORE,MAXMHZ`.
+The runner pins its calling thread after setup and restores the original
+affinity when the trial exits. Existing worker threads keep their own
+affinity. Check the actual CPU topology, contention and per-tick tails
+before choosing a setting. The SDK leaves scheduling to the application.
+
 ## Independent streams and reset
 
 Use the development probe, libraries, Lab environment and GPU reservation
