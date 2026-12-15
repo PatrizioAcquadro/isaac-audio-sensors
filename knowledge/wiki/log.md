@@ -244,3 +244,16 @@ Updated the Core and Lab follow-ups, index and
 [[topics/isaac-lab-integration#Peak contrast for overlapping speech|peak contrast topic]]
 for the within-window consistency check, fresh support and matched
 fade and stop example.
+
+## 2026-12-14 — experiment: Measure fading speech against matched stops
+
+Recorded the [live comparison and stop controls](experiments/sdk-paper-overlap.md#fading-speech-and-matched-stops)
+and updated status and roadmap. The original pair gained two weak
+overlaps. One extra direction and four weak misses remain. The earlier
+rule that added a direction on a stopped voice was rejected.
+
+## 2026-12-14 — lint: Check fading speech evidence
+
+Checked wiki structure, coverage, links and changed references against
+the SDK, examples, test logs and per-run measurements. Verified the
+replay and loaded comparisons, cutoff controls and Markdown whitespace.

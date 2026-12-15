@@ -602,3 +602,143 @@ Local evidence in `build/validation/sdk-room-speech-20261214/` includes
 `PLAN.md`, `SELECTION-4.md`, `REPORT.md`, `COMMANDS.md`, `TABLES.md`,
 `LIVE.md`, `scores/paired.csv`, `live-controls.csv`, `remaining.log` and
 the rejected integrated version in `rejected-live/`.
+
+## Fading speech and matched stops
+
+December 14, 2026. Revision `3b620cc` compared with `89870b8`.
+The opt-in [[topics/isaac-lab-integration#Peak contrast for overlapping speech|peak contrast check]]
+can confirm a direction from consistent microphone evidence when its
+support is fading. It uses the current context and keeps all previously
+accepted bearings. No extra update of latency or stored tracking state.
+
+### Why earlier evidence was misleading
+
+At 2.9 and 4.8 s in the preceding live pair, the quieter speaker had
+fewer coherent observations in the later half of the analysis frames.
+Direct power changed by less than one dB. The distinct direction was
+fading more than the signal level. At 5.3 and 5.6 s the actual direct
+level dropped by about 12 and 7 dB. Both deeper fades remain misses.
+
+[Madmoni and Rafaely](https://new.eurasip.org/Proceedings/Eusipco/Eusipco2018/papers/1570431432.pdf)
+examined false selection of reverberant time-frequency bins.
+[Hammer et al.](https://link.springer.com/article/10.1186/s13636-021-00203-w)
+examined online multispeaker localization. These motivated testing
+consistent plane-wave votes across intervals while preserving the
+0.98 coherence cutoff and the existing peak and assignment thresholds.
+
+Weighting by energy outside the primary recovered one original weak
+overlap but added an opposite bearing on another pair. Consistent
+counts recovered two but introduced duplicates near the primary.
+Squaring the existing angular weight and requiring actual occupied
+bandwidth in both halves removed those errors. The first apparent
+new recovery during a 10 dB drop nevertheless repeated when the
+speaker was stopped just before that update. The scorer marked the
+tail unresolved. The same five bins came from frames 9–11 in both
+signals. All three 64 ms frames straddled the cutoff. The version
+was rejected and those inputs became development controls.
+
+The revised check requires a rise below the array sampling limit
+in a frame beginning in the newest half of the analyzed audio.
+The 200 ms context has 18 frames, with indices 13–17 available for
+this evidence. At 2.9 and 4.8 s there was support in frame 17.
+A separate 32 ms transform found no clear target evidence at
+5.3 s and one bin at 5.6 s. It added no reliable distinction and
+stayed out of the SDK.
+
+### Confirmation without retuning
+
+The frozen revision was tested on 24 new development speech pairs,
+their primary-only controls and matched earlier stops of the other
+speaker. Two sets of ordered pairs reused four synthesized voices.
+The fixtures used new text, standard and varied placements, different
+gains, imposed ramps, yaw and alternating speech. The table counts
+whole schedules. Gains can occur outside an imposed ramp. No new
+false direction or lost match was found on resolved updates at any
+of the original three presence settings.
+
+| Schedule | Complete | Weak in overlap | Misses | Active extras | Quiet events |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Eight with 3 dB ramps | 183→184/270 | 89→91/159 | 85→83 | 10 | 4/280 |
+| Eight with 6 dB ramps | 181→182/276 | 86→87/166 | 92→91 | 5 | 5/280 |
+| Seven natural overlaps | 146→149/226 | 83→86/143 | 76→72 | 12 | 6/263 |
+| Alternating speech | 24/25 | — | 1 | 0 | 2/44 |
+| Earlier stops | 670→672/798 | 111→112/196 | 118→116 | 18 | 20/888 |
+| Primary only | 794/818 | — | 17 | 11 | 19/894 |
+
+Six of the seven new matches on fresh pairs were of the quieter
+emitter. The two gains on earlier stops were shared prefixes before
+the stop. Repeated prefixes, windows, noise conditions and motion
+paths do not count as independent evidence. On the original three
+2A episodes the earlier 145/190 complete sets and 33/64 weak overlaps
+were preserved. The original and additional reflected solos stayed
+at 36/36 and 175/181 complete with no duplicates. The 14 motion
+paths repeated two stimuli. All 63 bursts kept their response times.
+Five stale misses per fast turn remained.
+
+Core and CUDA agreed on 25,040 reads across 313 replay streams.
+Direction differences were below 0.00015° on 13,509 bearings.
+All 440 synthetic probe rows retained their earlier directions.
+The existing false delayed-copy detection is still possible.
+
+### Standard-room live checks
+
+Same 0.4 absorption, order-three native reflections, −65 dBFS
+microphone noise, −9 dB second emitter, 16 kHz array and 100 ms
+update. The 200 ms context, WPE off, 20° scoring gate, 20° peak
+exclusion, 30° refined spacing and 0.025 threshold are unchanged.
+The previous SDK and updated version used the same PCM in the live
+comparison. The primary demonstration uses the original speech pair.
+
+| Original pair | Previous | Updated |
+| --- | ---: | ---: |
+| Weak matches during overlap | 22/28 | 24/28 |
+| Weak matches overall | 29/35 | 31/35 |
+| Complete active sets | 55/64 | 56/64 |
+| Missed directions | 9 | 7 |
+| Extras and duplicates | 1 and 0 | 1 and 0 |
+| Quiet events | 2/6 | 2/6 |
+| Active coverage | 63/64 | 63/64 |
+| Assigned direction error p95 | 1.96° | 2.15° |
+| Scheduled delivery p95 | 22.31 ms | 22.63 ms |
+| SDK p95 | 12.04 ms | 12.35 ms |
+| Peak framebuffer | 4,729 MB | 4,729 MB |
+
+The two additions at 2.9 and 4.8 s were at 85° for the 90° speaker.
+A previously detected 180° echo at 2.9 s still prevented a complete
+set. The existing 90% completeness target was missed at 87.5%.
+On the live run with a controlled 3 dB ramp the rule recovered the
+2.9 s match. The matched 6 dB replay did not improve. The new
+preselected pair gained a direction at 2.0 and 4.8 s, the latter
+during a 4.9 dB drop in direct power. Its matched stop at 2.4 s
+shared only the earlier recovery. The previous apparent recovery
+during a 10 dB drop is now absent with or without the early stop.
+
+For each of the seven new matches on the fresh pairs, an additional
+native render stopped the recovered source before the relevant
+100 ms block. All seven additions disappeared in CUDA replay.
+Across 43 other deliberate stops in replay and three in live runs,
+all 2,095 and 162 post-stop updates respectively kept the previous
+direction counts and angles within 0.1°. These checks include tails
+that the usual presence score excludes. They test for new errors.
+The previous SDK already produced some false directions.
+
+All 17 updated live runs passed timing with the RTX 4090, 64 moving
+bodies and 15 Hz RGB-D. Scheduled delivery p95 ranged from 22.10 to
+23.65 ms. Each of the 1,360 measured updates agreed with CUDA replay.
+All 510 post-reset updates had the expected clocks. The analytic
+comparison was unchanged. The number of runs passing both quality
+and timing rose from two to three. Only static speech, yaw and the
+early-stop control of the new pair passed both. A missed onset in
+the new pair and its shared prefix became a 200 ms response.
+The incremental gain supports keeping the option. It does not
+qualify a new default.
+
+Next, test whether the microphone signals at 5.3 and 5.6 s contain
+directional energy above a prediction of the previous sound's decay.
+Compare the same speech continued and stopped before each block.
+Keep the separate opposite-direction echo failure visible.
+
+Local evidence in `build/validation/sdk-fading-speech-20261214/`
+includes `PLAN.md`, `SELECTION-2.md`, `REPORT.md`, `COMMANDS.md`,
+`TABLES.md`, `LIVE.md`, `scores/paired.csv`, `counter-sdk.csv`,
+`cutoff-audit.csv`, `live-controls.csv` and `rejected/candidate.patch`.

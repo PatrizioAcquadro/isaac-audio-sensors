@@ -88,8 +88,15 @@ from 50 to 55 of 64. The original active extra and two quiet events
 remain. Four of six live native speech pairs improved and two stayed
 unchanged. No new false directions or lost matches were observed on
 resolved reads. All ten revised runs passed timing. Only the solo
-and yaw controls passed both gates. The next check is fading speech
-versus lingering echoes. See the [checkout example](../../examples/core/overlapping_sources.py).
+and yaw controls passed both gates.
+
+The [fading-speech check](experiments/sdk-paper-overlap.md#fading-speech-and-matched-stops)
+raised weak overlap matches to 24/28 and complete sets to 56/64.
+The original reflection at 2.9 s remains. The rule uses a fresh
+low-frequency rise to confirm consistent directions. It recovered
+six weak matches across 24 new simulated speech pairs. The deeper
+5.3 and 5.6 s fades remain unresolved by the estimator. See the
+[checkout example](../../examples/core/overlapping_sources.py).
 Peak contrast stays off by default.
 
 The [2C and 2D motion study](experiments/sdk-paper-motion.md) separated
