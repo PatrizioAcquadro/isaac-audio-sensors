@@ -4,9 +4,11 @@ import numpy as np
 import pytest
 
 pytest.importorskip("pyroomacoustics")
-pytest.importorskip("nara_wpe")
-
-from isaac_audio_sensors.core.plugins._multisource_sparse import GroupSparseCovariance
+from isaac_audio_sensors.core.plugins._multisource_sparse import (
+    GroupSparseCovariance,
+    direction_grid,
+)
+from tests.helpers import adaptive_estimator
 
 
 @pytest.mark.parametrize("coherence", [None, 0.98])
@@ -58,7 +60,7 @@ def test_silence_geometry_and_unbounded_event_selection(three_d, coherence):
     assert diagnostic["status"] == "no_events"
     with pytest.raises(ValueError, match="non-collinear"):
         estimator.localize(samples[:2], positions[:2], 16000)
-    _, (vectors, _, near) = estimator.prepare(samples, positions, 16000)
+    vectors, near = direction_grid(three_d)
     truth = np.array([[1, 0, 0], [-1, 0, 0], [0, 0, 1] if three_d else [0, 1, 0]])
     histogram = np.zeros(len(vectors))
     histogram[np.argmax(vectors @ truth.T, axis=0)] = 1 / 3
@@ -292,7 +294,6 @@ def test_dynamic_localization_correlates_band_limited_motion_across_slices():
 
 
 def test_dynamic_localization_late_arrival_respects_detector_and_context():
-    pytest.importorskip("auditok")
     from examples.core.dynamic_localization import observe, received_samples
     from isaac_audio_sensors.core.plugins.auditok import AuditokActivityDetector
     from isaac_audio_sensors.core.plugins.multisource import MaintainedEventLocalizer
@@ -329,19 +330,6 @@ def test_dynamic_localization_late_arrival_respects_detector_and_context():
         assert not inactive.observations
 
 
-def adaptive_estimator():
-    from isaac_audio_sensors.core.plugins.multisource import MaintainedEventLocalizer
-
-    return MaintainedEventLocalizer(
-        context_duration_s=0.2,
-        dereverberation_enabled=False,
-        spatial_coherence_threshold=0.98,
-        peak_contrast=True,
-        dynamic=True,
-        adaptive=True,
-    )
-
-
 def test_adaptive_stereo_is_one_unselected_pair_in_either_channel_order():
     from isaac_audio_sensors.core.plugins.multisource import MaintainedEventLocalizer
 
@@ -373,7 +361,6 @@ def test_adaptive_stereo_is_one_unselected_pair_in_either_channel_order():
 
 
 def test_adaptive_current_energy_and_recorded_confidence():
-    pytest.importorskip("auditok")
     from examples.core.dynamic_localization import observe, received_samples
     from isaac_audio_sensors.core.io.traces import (
         frame_from_trace_dict,

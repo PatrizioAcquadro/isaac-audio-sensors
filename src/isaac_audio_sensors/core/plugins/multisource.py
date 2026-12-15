@@ -41,23 +41,33 @@ def validate_spatial_coherence_threshold(
         raise ValueError("Peak contrast requires spatial coherence below 1.")
 
 
-def validate_dynamic_localization(
-    enabled, context_s, dereverberation, peak_contrast, *, adaptive=False
-):
+def validate_localization(
+    context_s: float,
+    dereverberation_enabled: bool,
+    spatial_coherence_threshold: float | None,
+    *,
+    peak_contrast: bool,
+    dynamic: bool,
+    adaptive: bool = False,
+) -> int:
+    """Validate a scalar or Lab profile and return its context at 16 kHz."""
+    samples = localization_context_samples(context_s)
+    if not isinstance(dereverberation_enabled, bool):
+        raise TypeError("dereverberation_enabled must be a boolean.")
+    validate_spatial_coherence_threshold(
+        spatial_coherence_threshold, peak_contrast=peak_contrast
+    )
     if not isinstance(adaptive, bool):
         raise TypeError("adaptive must be a boolean.")
-    if adaptive and not enabled:
+    if adaptive and not dynamic:
         raise ValueError("Adaptive localization requires dynamic localization.")
-    if not isinstance(enabled, bool):
+    if not isinstance(dynamic, bool):
         raise TypeError("dynamic must be a boolean.")
-    if enabled and (
-        not peak_contrast
-        or dereverberation
-        or localization_context_samples(context_s) != 3200
-    ):
+    if dynamic and (not peak_contrast or dereverberation_enabled or samples != 3200):
         raise ValueError(
             "Dynamic localization requires peak contrast, 0.2 s context and WPE off."
         )
+    return samples
 
 
 class MaintainedEventLocalizer:
@@ -80,13 +90,12 @@ class MaintainedEventLocalizer:
     adaptive=True is also set. This experimental 16 kHz extension uses
     recent steered power and reports per-direction support, including on
     noncoplanar arrays. Horizontal stereo reports two unselected rays.
-    Standard Auditok reads at 10, 20 or 30 Hz use current-block energy.
+    Standard Auditok reads at 10, 20, 30 or 60 Hz use current-block energy.
     Physical recordings and arbitrary rooms are unqualified.
     Legacy stereo and other planar rates retain the single-event role.
     All dependencies remain lazy.
     """
 
-    consumer_context_duration_s = 0.75
     consumer_jump_threshold_deg = 150.0
     consumer_confirmation_tolerance_deg = 30.0
 
@@ -101,33 +110,25 @@ class MaintainedEventLocalizer:
         dynamic: bool = False,
         adaptive: bool = False,
     ) -> None:
-        if not isinstance(dereverberation_enabled, bool):
-            raise TypeError("dereverberation_enabled must be a boolean.")
-        self.dereverberation_enabled = dereverberation_enabled
-        validate_spatial_coherence_threshold(
-            spatial_coherence_threshold, peak_contrast=peak_contrast
-        )
-        self.peak_contrast = peak_contrast
-        validate_dynamic_localization(
-            dynamic,
+        self.context_samples = validate_localization(
             context_duration_s,
             dereverberation_enabled,
-            peak_contrast,
+            spatial_coherence_threshold,
+            peak_contrast=peak_contrast,
+            dynamic=dynamic,
             adaptive=adaptive,
         )
+        self.dereverberation_enabled = dereverberation_enabled
+        self.spatial_coherence_threshold = spatial_coherence_threshold
+        self.peak_contrast = peak_contrast
         self.dynamic = dynamic
         self.adaptive = adaptive
-        self.spatial_coherence_threshold = spatial_coherence_threshold
-        self.context_samples = localization_context_samples(context_duration_s)
         self.consumer_context_duration_s = self.context_samples / 16000
         self._stereo = MaintainedDoaEstimator(runtime_profile=runtime_profile)
         self._spatial = None
-        self._geometry: bytes | None = None
 
     def reset(self) -> None:
-        # Bound optional steering caches to the current valid-channel geometry.
         self._spatial = None
-        self._geometry = None
 
     def consumer_history_samples(self, sample_rate_hz: int) -> int:
         """Optional past evidence is separate from the required fit window."""
@@ -219,9 +220,6 @@ class MaintainedEventLocalizer:
             return (), {"status": "unavailable", "reason": "unsupported_sample_rate"}
         if values.shape[1] < self.context_samples:
             return (), {"status": "unavailable", "reason": "insufficient_context"}
-        if positions.tobytes() != self._geometry:
-            self.reset()
-            self._geometry = positions.tobytes()
         if self._spatial is None:
             try:
                 from isaac_audio_sensors.core.plugins._multisource_sparse import (
@@ -255,7 +253,9 @@ class MaintainedEventLocalizer:
             values[:, -self.context_samples :], positions, sample_rate_hz
         )
         if self.adaptive:
-            vectors = self._spatial.cache[(positions.tobytes(), sample_rate_hz)][0]
+            from ._multisource_sparse import direction_grid
+
+            vectors, _ = direction_grid(rank == 3)
             grid = recent.steering(positions, vectors)
             found = np.zeros((1, max(2, len(directions)), 3))
             if len(directions):

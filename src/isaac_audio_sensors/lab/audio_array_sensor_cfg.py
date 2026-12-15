@@ -11,11 +11,7 @@ from isaaclab.utils.configclass import configclass
 from isaac_audio_sensors.core.backends.base import registered_backend_ids
 from isaac_audio_sensors.core.constants import DEFAULT_SPEED_OF_SOUND_MPS
 from isaac_audio_sensors.core.effects import EffectsConfig
-from isaac_audio_sensors.core.plugins.multisource import (
-    localization_context_samples,
-    validate_dynamic_localization,
-    validate_spatial_coherence_threshold,
-)
+from isaac_audio_sensors.core.plugins.multisource import validate_localization
 from isaac_audio_sensors.lab.audio_array_sensor import AudioArraySensor
 from isaac_audio_sensors.lab.audio_array_sensor_data import _validate_capacity
 
@@ -61,18 +57,12 @@ class AudioArraySensorCfg(SensorBaseCfg):
                 raise ValueError("energy_threshold_dbfs must be finite.")
         if not isinstance(self.doa_enabled, bool):
             raise TypeError("doa_enabled must be a boolean.")
-        localization_context_samples(self.localization_context_s)
-        validate_spatial_coherence_threshold(
-            self.localization_spatial_coherence,
-            peak_contrast=self.localization_peak_contrast,
-        )
-        if not isinstance(self.localization_dereverberation, bool):
-            raise TypeError("localization_dereverberation must be a boolean.")
-        validate_dynamic_localization(
-            self.localization_dynamic,
+        validate_localization(
             self.localization_context_s,
             self.localization_dereverberation,
-            self.localization_peak_contrast,
+            self.localization_spatial_coherence,
+            peak_contrast=self.localization_peak_contrast,
+            dynamic=self.localization_dynamic,
             adaptive=self.localization_adaptive,
         )
         if self.localization_adaptive and not self.doa_enabled:

@@ -15,6 +15,71 @@ from isaac_audio_sensors.core.plugins import _dynamic_localization as dynamic_do
 from isaac_audio_sensors.core.plugins.adapters import _validate_doa_inputs
 from isaac_audio_sensors.core.plugins.pyroomacoustics import _stft
 
+NFFT = 1024
+SMOOTHING_DEG = 10
+
+
+@lru_cache(maxsize=2)
+def direction_grid(three_d):
+    """The search directions and smoothing neighborhoods depend only on rank."""
+    if three_d:
+        from pyroomacoustics.doa import GridSphere
+
+        vectors = GridSphere(n_points=642).cartesian.T
+    else:
+        azimuth = np.radians(np.arange(0, 360, 5))
+        vectors = np.column_stack(
+            [np.cos(azimuth), np.sin(azimuth), np.zeros_like(azimuth)]
+        )
+    vectors.setflags(write=False)
+    near = cKDTree(vectors).query_ball_point(
+        vectors, 2 * np.sin(np.radians(SMOOTHING_DEG) / 2)
+    )
+    return vectors, near
+
+
+def spatial_grid(positions, sample_rate):
+    """Prepare the same search space for scalar fitting and device setup."""
+    if (
+        positions.ndim != 2
+        or positions.shape[1] != 3
+        or not np.isfinite(positions).all()
+    ):
+        raise ValueError("Expected finite microphone positions of shape [channels, 3].")
+    rank = np.linalg.matrix_rank(positions - positions[0]) if len(positions) >= 3 else 0
+    if rank < 2:
+        raise ValueError("Multisource localization requires non-collinear geometry")
+    if rank == 2 and not np.allclose(positions[:, 2], positions[0, 2], atol=1e-9):
+        raise ValueError("Planar localization requires array-local XY geometry")
+    vectors, near = direction_grid(rank == 3)
+    frequencies = np.fft.rfftfreq(NFFT, 1 / sample_rate)
+    bins = np.flatnonzero((frequencies >= 300) & (frequencies <= 6000))
+    return vectors, near, bins, frequencies[bins]
+
+
+def steering_matrix(positions, vectors, frequencies):
+    return np.exp(
+        2j * np.pi * frequencies[:, None, None] * (positions @ vectors.T)[None] / 343
+    )
+
+
+def covariance_dictionary(positions, frequencies, steering):
+    """Stack real and imaginary parts of direction, white and diffuse atoms."""
+    m = len(positions)
+    atoms = np.einsum("fmg,fng->fmng", steering, steering.conj())
+    distances = np.linalg.norm(positions[:, None] - positions[None, :], axis=-1)
+    noise = np.stack(
+        [
+            np.broadcast_to(np.eye(m), (len(frequencies), m, m)),
+            np.sinc(2 * frequencies[:, None, None] * distances / 343),
+        ],
+        axis=-1,
+    )
+    atoms = (
+        np.concatenate([atoms, noise], axis=-1).reshape(len(frequencies), m * m, -1) / m
+    )
+    return np.concatenate([atoms.real, atoms.imag], axis=1).astype(np.float32)
+
 
 def fit_groups(dictionary, observed, penalty, *, rho=1.0, iterations=100):
     """Nonnegative group Lasso; the final two columns are unpenalized noise."""
@@ -349,57 +414,20 @@ class GroupSparseCovariance:
         self.dynamic = dynamic
         self.spatial_coherence_threshold = spatial_coherence_threshold
         self.threshold = threshold
-        self.nfft, self.hop = 1024, 128
-        self.smoothing_deg = 10
-        self.sphere_points = 642
-        self.cache = {}
         self.regularization = regularization
         self.energy_floor = energy_floor
 
-    def prepare(self, samples, positions, sample_rate):
-        samples, positions = _validate_doa_inputs(samples, positions, sample_rate)
-        rank = np.linalg.matrix_rank(positions - positions[0])
-        if len(positions) < 3 or rank < 2:
-            raise ValueError("Multisource localization requires non-collinear geometry")
-        if rank == 2 and not np.allclose(positions[:, 2], positions[0, 2], atol=1e-9):
-            raise ValueError("Planar localization requires array-local XY geometry")
-        key = (positions.tobytes(), sample_rate)
-        if key not in self.cache:
-            three_d = rank == 3
-            if three_d:
-                from pyroomacoustics.doa import GridSphere
-
-                vectors = GridSphere(n_points=self.sphere_points).cartesian.T
-            else:
-                azimuth = np.radians(np.arange(0, 360, 5))
-                vectors = np.column_stack(
-                    [np.cos(azimuth), np.sin(azimuth), np.zeros_like(azimuth)]
-                )
-            frequencies = np.fft.rfftfreq(self.nfft, 1 / sample_rate)
-            bins = np.flatnonzero((frequencies >= 300) & (frequencies <= 6000))
-            near = cKDTree(vectors).query_ball_point(
-                vectors, 2 * np.sin(np.radians(self.smoothing_deg) / 2)
-            )
-            self.cache[key] = vectors, bins, near
-        data = self.cache[key]
-        return _stft(samples, self.nfft, self.hop)[:, data[1]], data
-
     def localize(self, samples, positions, sample_rate):
-        x, (vectors, bins, near) = self.prepare(samples, positions, sample_rate)
+        samples, positions = _validate_doa_inputs(samples, positions, sample_rate)
+        vectors, near, bins, frequencies = spatial_grid(positions, sample_rate)
+        x = _stft(samples, NFFT, 128)[:, bins]
         microphones, _, snapshots = x.shape
         power = np.mean(np.abs(x) ** 2, axis=(0, 2))
         active = power > max(power.max() * self.energy_floor, 1e-20)
         diagnostic = {}
         evidence = None
         if self.spatial_coherence_threshold is not None:
-            frequencies = np.fft.rfftfreq(self.nfft, 1 / sample_rate)[bins]
-            steering = np.exp(
-                2j
-                * np.pi
-                * frequencies[:, None, None]
-                * (positions @ vectors.T)[None]
-                / 343
-            )
+            steering = steering_matrix(positions, vectors, frequencies)
             total = (np.abs(x) ** 2).sum(axis=0)
             projection = np.zeros_like(total)
             if self.peak_contrast:
@@ -442,28 +470,14 @@ class GroupSparseCovariance:
             np.unique(np.linspace(0, len(active) - 1, min(len(active), 48)).astype(int))
         ]
         x = x[:, active] / np.sqrt(power[active])[None, :, None]
-        frequencies = np.fft.rfftfreq(self.nfft, 1 / sample_rate)[bins][active]
-        steering = np.exp(
-            2j
-            * np.pi
-            * frequencies[:, None, None]
-            * (positions @ vectors.T)[None]
-            / 343
-        )
+        frequencies = frequencies[active]
+        if self.spatial_coherence_threshold is None:
+            steering = steering_matrix(positions, vectors, frequencies)
+        else:
+            steering = steering[active]
+        dictionary = covariance_dictionary(positions, frequencies, steering)
         covariance = x.transpose(1, 0, 2) @ x.transpose(1, 2, 0).conj() / snapshots
-        atoms = np.einsum("fmg,fng->fmng", steering, steering.conj())
-        distances = np.linalg.norm(positions[:, None] - positions[None, :], axis=-1)
-        noise = np.stack(
-            [
-                np.broadcast_to(np.eye(microphones), covariance.shape),
-                np.sinc(2 * frequencies[:, None, None] * distances / 343),
-            ],
-            axis=-1,
-        )
-        atoms = np.concatenate([atoms, noise], axis=-1)
-        atoms = atoms.reshape(len(frequencies), microphones**2, -1) / microphones
         covariance = covariance.reshape(len(frequencies), microphones**2) / microphones
-        dictionary = np.concatenate([atoms.real, atoms.imag], axis=1)
         observed = np.concatenate([covariance.real, covariance.imag], axis=1)
         coefficients, solver_diagnostic = fit_groups(
             dictionary, observed, self.regularization * np.sqrt(len(frequencies))
@@ -522,7 +536,7 @@ class GroupSparseCovariance:
             strengths = np.concatenate((strengths[:1], scores))
         # A centroid avoids quantization without adding another DOA estimator.
         for i, v in enumerate(found):
-            selected = vectors @ v >= np.cos(np.radians(self.smoothing_deg))
+            selected = vectors @ v >= np.cos(np.radians(SMOOTHING_DEG))
             weights = histogram if i == 0 else refinement
             center = weights[selected] @ vectors[selected]
             found[i] = center / max(np.linalg.norm(center), 1e-20)

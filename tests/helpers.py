@@ -481,3 +481,16 @@ class FakeShoeBox:
                 premix[source_index, mic_index, : len(signal)] = signal
         self.mic_array.signals = premix.sum(axis=0)
         return premix if return_premix else None
+
+
+def adaptive_estimator():
+    from isaac_audio_sensors.core.plugins.multisource import MaintainedEventLocalizer
+
+    return MaintainedEventLocalizer(
+        context_duration_s=0.2,
+        dereverberation_enabled=False,
+        spatial_coherence_threshold=0.98,
+        peak_contrast=True,
+        dynamic=True,
+        adaptive=True,
+    )

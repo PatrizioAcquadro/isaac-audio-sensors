@@ -121,21 +121,22 @@ class TorchPerception:
         self.adaptive = localization_adaptive
         if self.adaptive:
             from isaac_audio_sensors.core.plugins.multisource import (
-                validate_dynamic_localization,
+                validate_localization,
             )
 
-            validate_dynamic_localization(
-                localization_dynamic,
+            validate_localization(
                 localization_context_s,
                 localization_dereverberation,
-                localization_peak_contrast,
+                localization_spatial_coherence,
+                peak_contrast=localization_peak_contrast,
+                dynamic=localization_dynamic,
                 adaptive=True,
             )
+            if doa_enabled and len(positions) == 2:
+                self.localizer = _Stereo(positions, device)
+                return
             self.vote_window = torch.tensor(np.hanning(512), device=device)
             self.short_window = torch.tensor(np.hanning(400), device=device)
-        if self.adaptive and doa_enabled and len(positions) == 2:
-            self.localizer = _Stereo(positions, device)
-            return
         self.localizer = (
             TorchEventLocalizer(
                 np.asarray(positions),

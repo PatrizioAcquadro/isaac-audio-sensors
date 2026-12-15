@@ -68,8 +68,6 @@ class TorchEventLocalizer:
     are independent for every environment. No source state enters this class.
     """
 
-    context_samples = 12000
-
     def __init__(
         self,
         positions: np.ndarray,
@@ -81,34 +79,28 @@ class TorchEventLocalizer:
         peak_contrast: bool = False,
         dynamic: bool = False,
     ) -> None:
-        from isaac_audio_sensors.core.plugins.multisource import (
-            localization_context_samples,
-            validate_dynamic_localization,
-            validate_spatial_coherence_threshold,
-        )
+        from isaac_audio_sensors.core.plugins.multisource import validate_localization
 
-        self.context_samples = localization_context_samples(context_duration_s)
-        validate_spatial_coherence_threshold(
-            spatial_coherence_threshold, peak_contrast=peak_contrast
+        self.context_samples = validate_localization(
+            context_duration_s,
+            dereverberation_enabled,
+            spatial_coherence_threshold,
+            peak_contrast=peak_contrast,
+            dynamic=dynamic,
         )
         self.peak_contrast = peak_contrast
-        validate_dynamic_localization(
-            dynamic, context_duration_s, dereverberation_enabled, peak_contrast
-        )
         self.spatial_coherence_threshold = spatial_coherence_threshold
-        if not isinstance(dereverberation_enabled, bool):
-            raise TypeError("dereverberation_enabled must be a boolean.")
         self.dereverberation_enabled = dereverberation_enabled
         from isaac_audio_sensors.core.plugins._multisource_sparse import (
-            GroupSparseCovariance,
+            SMOOTHING_DEG,
+            covariance_dictionary,
+            spatial_grid,
             spatial_sampling_limit,
+            steering_matrix,
         )
 
         positions = np.asarray(positions, dtype=float)
-        spatial = GroupSparseCovariance()
-        _, (vectors, bins, neighbors) = spatial.prepare(
-            np.zeros((len(positions), self.context_samples)), positions, 16000
-        )
+        vectors, neighbors, bins, frequencies = spatial_grid(positions, 16000)
         self.three_d = np.linalg.matrix_rank(positions - positions[0]) == 3
         self.dynamic = dynamic and len(positions) == 4 and not self.three_d
         if self.dynamic:
@@ -118,37 +110,17 @@ class TorchEventLocalizer:
         self.vectors = torch.tensor(vectors, dtype=torch.float64, device=device)
         self.bins = torch.tensor(bins, device=device)
         # Build in reference precision once; runtime fitting uses float32.
-        frequencies = np.fft.rfftfreq(1024, 1 / 16000)[bins]
         if self.peak_contrast:
             low = frequencies < spatial_sampling_limit(positions)
             self.low_bands = torch.tensor(low, device=device)
             self.low_count = int(low.sum())
-        steering = np.exp(
-            2j
-            * np.pi
-            * frequencies[:, None, None]
-            * (positions @ vectors.T)[None]
-            / 343
-        )
+        steering = steering_matrix(positions, vectors, frequencies)
         self.steering = (
             torch.tensor(steering, device=device)
             if spatial_coherence_threshold is not None
             else None
         )
-        m = len(positions)
-        atoms = np.einsum("fmg,fng->fmng", steering, steering.conj())
-        distances = np.linalg.norm(positions[:, None] - positions[None], axis=-1)
-        noise = np.stack(
-            [
-                np.broadcast_to(np.eye(m), (len(bins), m, m)),
-                np.sinc(2 * frequencies[:, None, None] * distances / 343),
-            ],
-            axis=-1,
-        )
-        atoms = (
-            np.concatenate([atoms, noise], axis=-1).reshape(len(bins), m * m, -1) / m
-        )
-        dictionary = np.concatenate([atoms.real, atoms.imag], axis=1).astype(np.float32)
+        dictionary = covariance_dictionary(positions, frequencies, steering)
         self.dictionary = torch.tensor(dictionary, device=device)
         gram = self.dictionary @ self.dictionary.transpose(-1, -2)
         identity = torch.eye(gram.shape[-1], device=device)
@@ -173,7 +145,10 @@ class TorchEventLocalizer:
             # boundaries. Matrix/matrix BLAS rounding changes two planar masks
             # and can move a centroid by degrees even with an identical fit.
             np.stack(
-                [vectors @ vector >= np.cos(np.radians(10)) for vector in vectors]
+                [
+                    vectors @ vector >= np.cos(np.radians(SMOOTHING_DEG))
+                    for vector in vectors
+                ]
             ).astype(np.float32),
             device=device,
         )
@@ -192,7 +167,9 @@ class TorchEventLocalizer:
         # stateless zero-context call does not enter acquisition/history or move
         # any clock; its cost belongs to sensor initialization.
         with torch.no_grad(), torch.profiler.record_function("audio.initialize"):
-            self.localize(torch.zeros((1, m, self.context_samples), device=device))
+            self.localize(
+                torch.zeros((1, len(positions), self.context_samples), device=device)
+            )
 
     def _initialize_solver_graph(self):
         """Cache single-array solver dispatch; other batch sizes remain eager."""

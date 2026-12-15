@@ -184,11 +184,12 @@ def test_symmetric_direct_channels_preserve_wpe_and_direction(positions, bearing
 def test_equal_peak_plateaus_preserve_events_across_precision_and_device(seed, cuda):
     from isaac_audio_sensors.core.plugins._multisource_sparse import (
         GroupSparseCovariance,
+        direction_grid,
     )
 
     positions = np.asarray(LAYOUTS[2])
     scalar = GroupSparseCovariance()
-    _, (vectors, _, near) = scalar.prepare(np.zeros((5, 12000)), positions, 16000)
+    vectors, near = direction_grid(True)
     rng = np.random.default_rng(seed)
     histogram = np.zeros(len(vectors), dtype=np.float32)
     # Sparse support creates equal neighborhood sums away from the threshold.
@@ -574,12 +575,13 @@ def test_activity_extreme_finite_thresholds_match_reference(cuda, threshold):
 def test_centroid_grid_boundaries_match_scalar_reduction(cuda, peak):
     from isaac_audio_sensors.core.plugins._multisource_sparse import (
         GroupSparseCovariance,
+        direction_grid,
     )
     from isaac_audio_sensors.lab._torch_localizer import TorchEventLocalizer
 
     positions = LAYOUTS[1]
     scalar = GroupSparseCovariance()
-    _, (vectors, _, near) = scalar.prepare(np.zeros((4, 3200)), positions, 16000)
+    vectors, near = direction_grid(False)
     histogram = np.zeros(len(vectors))
     histogram[(np.arange(peak - 2, peak + 3) % len(vectors))] = [
         0.03,
@@ -650,13 +652,11 @@ def test_adaptive_planar_solver_preserves_sparse_and_empty_fits(cuda):
 
 def test_peak_exclusion_matches_scalar_at_exact_grid_separation(cuda):
     from isaac_audio_sensors.core.plugins._multisource_sparse import (
-        GroupSparseCovariance,
+        direction_grid,
     )
 
     positions = np.array(LAYOUTS[1])
-    _, (vectors, _, _) = GroupSparseCovariance().prepare(
-        np.zeros((4, 3200)), positions, 16000
-    )
+    vectors, _ = direction_grid(False)
     model = TorchEventLocalizer(
         positions, device=cuda, context_duration_s=0.2, dereverberation_enabled=False
     )
@@ -781,7 +781,7 @@ def test_dynamic_localization_deferred_read_and_partial_reset(cuda):
 @pytest.mark.parametrize("positions", [LAYOUTS[1][:2], LAYOUTS[1], LAYOUTS[2]])
 def test_adaptive_localization_cuda_masks_and_partial_reset(cuda, positions):
     from isaac_audio_sensors.lab._torch_perception import TorchPerception
-    from tests.integration.test_sparse_localization import adaptive_estimator
+    from tests.helpers import adaptive_estimator
 
     settings = dict(
         positions=positions,
