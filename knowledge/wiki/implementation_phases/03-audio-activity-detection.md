@@ -53,6 +53,10 @@ Threshold is application-owned runtime configuration; example -60 dBFS is not a 
 
 Warm-up/inactivity can produce no observation. Phase 04 later adds event localization and Phase 07 actual CUDA perception; original empty entity tensors are superseded.
 
+## Later SDK follow-up for adaptive listening
+
+December 15, 2026. Current-block energy can replace the standard Auditok token decision at 50 or 100 ms. The original token remains in diagnostics. This optional 16 kHz path leaves the historical phase defaults intact. See [[topics/public-contracts-and-recording|current contract and limitations]].
+
 ## Artifacts
 
 Focused conversion/state tests, optional dependency packaging, host and actual Isaac/Kit/consumer gates passed. [[topics/public-contracts-and-recording|Current contracts]] and [[topics/acoustic-modeling|operating semantics]] own active behavior.

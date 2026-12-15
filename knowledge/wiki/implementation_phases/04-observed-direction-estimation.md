@@ -96,6 +96,10 @@ against a switch between fixed bearings. Additional tests cover
 band-limited turns, a late 30 ms arrival, independent noise, warm-up
 and custom detector timing. Fast, intermittent speech remains difficult.
 
+## Later SDK follow-up for adaptive listening
+
+December 15, 2026. Recent steered power can qualify sparse directions, update a moving peak and retain stereo mirror candidates. Selected rays expose a bounded support score. This optional 16 kHz path leaves the historical phase defaults intact. See [[topics/public-contracts-and-recording|current contract and limitations]].
+
 ## Artifacts
 
 [[experiments/04-4-multisource-localization|04.4 evidence]] owns protocols, numerical gates, rejected DP-RTF/weighted-SRP/ODAS/OnlineWPE and temporal controls. The maintained localizer passed actual RTX scalar/reference projection; CUDA adaptation belongs to Phase 07. Original 04.2 details remain in this path at `5cfe48d`.

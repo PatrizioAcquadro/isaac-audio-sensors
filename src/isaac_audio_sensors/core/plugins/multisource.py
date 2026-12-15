@@ -41,7 +41,13 @@ def validate_spatial_coherence_threshold(
         raise ValueError("Peak contrast requires spatial coherence below 1.")
 
 
-def validate_dynamic_localization(enabled, context_s, dereverberation, peak_contrast):
+def validate_dynamic_localization(
+    enabled, context_s, dereverberation, peak_contrast, *, adaptive=False
+):
+    if not isinstance(adaptive, bool):
+        raise TypeError("adaptive must be a boolean.")
+    if adaptive and not enabled:
+        raise ValueError("Adaptive localization requires dynamic localization.")
     if not isinstance(enabled, bool):
         raise TypeError("dynamic must be a boolean.")
     if enabled and (
@@ -70,9 +76,13 @@ class MaintainedEventLocalizer:
     and a return to the noise floor using the last 200 ms of received audio.
     In AudioPerceptionPipeline with standard Auditok timing, a coherent
     late arrival can activate a 100 ms read after context warm-up.
-    Other layouts retain their existing localization behavior.
+    Other layouts retain their existing localization behavior unless
+    adaptive=True is also set. This experimental 16 kHz extension uses
+    recent steered power and reports per-direction support, including on
+    noncoplanar arrays. Horizontal stereo reports two unselected rays.
+    Standard Auditok reads of 50 or 100 ms use current-block energy.
     Physical recordings and arbitrary rooms are unqualified.
-    Stereo and other planar sample rates keep the existing single-event role.
+    Legacy stereo and other planar rates retain the single-event role.
     All dependencies remain lazy.
     """
 
@@ -89,6 +99,7 @@ class MaintainedEventLocalizer:
         spatial_coherence_threshold: float | None = None,
         peak_contrast: bool = False,
         dynamic: bool = False,
+        adaptive: bool = False,
     ) -> None:
         if not isinstance(dereverberation_enabled, bool):
             raise TypeError("dereverberation_enabled must be a boolean.")
@@ -98,9 +109,14 @@ class MaintainedEventLocalizer:
         )
         self.peak_contrast = peak_contrast
         validate_dynamic_localization(
-            dynamic, context_duration_s, dereverberation_enabled, peak_contrast
+            dynamic,
+            context_duration_s,
+            dereverberation_enabled,
+            peak_contrast,
+            adaptive=adaptive,
         )
         self.dynamic = dynamic
+        self.adaptive = adaptive
         self.spatial_coherence_threshold = spatial_coherence_threshold
         self.context_samples = localization_context_samples(context_duration_s)
         self.consumer_context_duration_s = self.context_samples / 16000
@@ -133,6 +149,49 @@ class MaintainedEventLocalizer:
             samples, microphone_positions_m, sample_rate_hz
         )
         rank = np.linalg.matrix_rank(positions - positions[0])
+        if self.adaptive:
+            from . import _adaptive_localization as recent
+
+            if sample_rate_hz != 16000:
+                return (), {
+                    "status": "unavailable",
+                    "reason": "unsupported_sample_rate",
+                }
+            if len(positions) == 2:
+                try:
+                    tables = recent.stereo_tables(positions)
+                except ValueError:
+                    return (), {
+                        "status": "unavailable",
+                        "reason": "unsupported_geometry",
+                    }
+                if values.shape[1] < 4000:
+                    return (), {
+                        "status": "unavailable",
+                        "reason": "insufficient_context",
+                    }
+                pair, ok = recent.stereo(np, values[None], *tables)
+                events = (
+                    (
+                        DoaEstimate(
+                            estimated_bearing_deg=None,
+                            candidate_bearing_deg=tuple(pair[0]),
+                            ambiguity_class="ambiguous_mirror",
+                            ambiguity_reason="horizontal_baseline",
+                            bearing_confidence=0.0,
+                        ),
+                    )
+                    if ok[0]
+                    else ()
+                )
+                return events, {
+                    "status": "events" if events else "no_events",
+                    "dynamic": True,
+                    "adaptive": True,
+                    "doa_estimator": "stereo_steered_power",
+                    "role": "stereo",
+                    "resolved": False,
+                }
         if len(positions) == 2 or (sample_rate_hz != 16000 and rank == 2):
             estimate, diagnostics = self._stereo.estimate(
                 values[:, -round(0.25 * sample_rate_hz) :], positions, sample_rate_hz
@@ -187,8 +246,30 @@ class MaintainedEventLocalizer:
         directions, diagnostics = self._spatial.localize(
             values[:, -self.context_samples :], positions, sample_rate_hz
         )
+        if self.adaptive:
+            vectors = self._spatial.cache[(positions.tobytes(), sample_rate_hz)][0]
+            grid = recent.steering(positions, vectors)
+            found = np.zeros((1, max(2, len(directions)), 3))
+            if len(directions):
+                found[0, : len(directions)] = directions
+            mask = np.arange(found.shape[1])[None] < len(directions)
+            found, mask, confidence = recent.refine(
+                np,
+                values[None, :, -self.context_samples :],
+                grid,
+                vectors,
+                np.hanning(400),
+                found,
+                mask,
+                three_d=rank == 3,
+                vote_window=np.hanning(512),
+            )
+            directions = found[mask]
         events = tuple(
             DoaEstimate(
+                bearing_confidence=float(confidence[0, index])
+                if self.adaptive
+                else None,
                 estimated_bearing_deg=float(np.degrees(np.arctan2(v[1], v[0]))),
                 estimated_elevation_deg=(
                     float(np.degrees(np.arctan2(v[2], np.linalg.norm(v[:2]))))
@@ -196,7 +277,7 @@ class MaintainedEventLocalizer:
                     else None
                 ),
             )
-            for v in directions
+            for index, v in enumerate(directions)
         )
         return events, {
             **diagnostics,
@@ -207,7 +288,8 @@ class MaintainedEventLocalizer:
                 else "group_sparse_covariance"
             ),
             "role": "3d" if rank == 3 else "planar",
-            "event_confidence_available": False,
+            "event_confidence_available": self.adaptive,
+            **({"adaptive": True} if self.adaptive else {}),
             "temporal_policy": "causal_window_event_set",
             "qualification_scope": (
                 "simulated_indoor_stable_sources"
@@ -221,7 +303,7 @@ class MaintainedEventLocalizer:
             "spatial_coherence_threshold": self.spatial_coherence_threshold,
             **({"peak_contrast": True} if self.peak_contrast else {}),
             **(
-                {"dynamic": bool(len(positions) == 4 and rank == 2)}
+                {"dynamic": bool(self.adaptive or (len(positions) == 4 and rank == 2))}
                 if self.dynamic
                 else {}
             ),

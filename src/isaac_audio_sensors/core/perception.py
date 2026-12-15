@@ -190,6 +190,43 @@ class AudioPerceptionPipeline:
                 )
             detector_diagnostics = dict(decision.diagnostics)
             if (
+                getattr(self._event_localizer, "adaptive", False)
+                and block.sample_rate_hz == 16000
+                and valid_samples.shape[-1] in (800, 1600)
+            ):
+                from isaac_audio_sensors.core.plugins._adaptive_localization import (
+                    current_activity,
+                )
+                from isaac_audio_sensors.core.plugins.auditok import (
+                    AuditokActivityDetector,
+                )
+                from isaac_audio_sensors.core.plugins.multisource import (
+                    MaintainedEventLocalizer,
+                )
+
+                detector = self._activity_detector
+                if (
+                    type(self._event_localizer) is MaintainedEventLocalizer
+                    and type(detector) is AuditokActivityDetector
+                    and (
+                        detector.analysis_window_s,
+                        detector.min_activity_s,
+                        detector.max_silence_s,
+                    )
+                    == (0.05, 0.1, 0.1)
+                ):
+                    detector_diagnostics["current_read_energy"] = True
+                    detector_diagnostics["token_active"] = decision.active
+                    decision = ActivityDecision(
+                        active=bool(
+                            current_activity(
+                                np,
+                                valid_samples[None].astype(float),
+                                detector.energy_threshold_dbfs,
+                            )[0]
+                        )
+                    )
+            elif (
                 not decision.active
                 and getattr(self._event_localizer, "dynamic", False)
                 and block.sample_rate_hz == 16000
@@ -670,6 +707,7 @@ def _build_standard_perception_pipeline(
     localization_spatial_coherence: float | None = None,
     localization_peak_contrast: bool = False,
     localization_dynamic: bool = False,
+    localization_adaptive: bool = False,
 ) -> AudioPerceptionPipeline:
     """Compose the maintained scalar detector and optional DOA consumer."""
 
@@ -699,6 +737,7 @@ def _build_standard_perception_pipeline(
                 spatial_coherence_threshold=localization_spatial_coherence,
                 peak_contrast=localization_peak_contrast,
                 dynamic=localization_dynamic,
+                adaptive=localization_adaptive,
             )
             if doa_enabled
             else None

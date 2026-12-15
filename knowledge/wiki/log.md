@@ -331,3 +331,9 @@ that the implementation and earlier benchmark files are unchanged.
 Documented the distinction between post-policy resolution and raw
 estimator output in the public contract. Reviewed the 400 ms impact
 reproduction and checked inactive, missing, warm-up and ambiguous states.
+
+## 2026-12-15 — update: Document adaptive event support in Core
+
+Recorded the experimental activity, score, stereo and geometry contract
+and linked the later change from Phases 03 and 04. Verified scalar
+contexts, ambiguity and trace round trips against the implementation.

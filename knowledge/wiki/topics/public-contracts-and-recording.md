@@ -56,6 +56,40 @@ Signal-derived output precedes external observations in deterministic order. Obs
 
 `SourceOcclusion` is the simulator-independent direct-path attenuation input. It requires array/source identity and exact blocked and broadband-attenuation maps for every microphone; optional spectral rows align with positive ordered band centers. Invalid identifiers, microphone coverage, non-finite or negative attenuation, inconsistent unblocked state, or row lengths fail closed. Per-record model, hit-path, and material fields have no aliases. Occlusion affects the rendered signal and aggregate RMS but is not copied into an observation as oracle truth.
 
+### Adaptive event support
+
+With `MaintainedEventLocalizer(adaptive=True, dynamic=True, peak_contrast=True,
+context_duration_s=0.2, dereverberation_enabled=False,
+spatial_coherence_threshold=0.98)`, the 16 kHz scalar pipeline keeps the
+same event and trace schemas. `bearing_confidence` for a selected ray
+describes recent spatial support in the array frame. For a response B
+at the nearest steering node and M valid microphones, the score is
+`clip((M B - 1)/(M - 1), 0, 1)`. This subtracts the expected incoherent
+share of normalized steered power. Four recent 25 ms Hann slices use
+soft spectral whitening. The pool weights each slice by RMS and squared
+excess coherence of its strongest unwhitened beam. A coherent reflection
+or broad lobe can still produce a high score. A valid weak event can have
+little support in the mixture. The score does not measure probability,
+event count, identity, or confidence that every source was recovered.
+
+A horizontal two-microphone baseline uses 250 ms warm-up. It can return
+one `ambiguous_mirror` event with two candidates and a numeric zero for
+point confidence. There is no selected bearing. Inadequate support yields
+no event. Other rates are unavailable in this mode. Planar arrays provide
+azimuth only. Unsupported geometry, insufficient context and too few
+valid channels remain distinguishable from a completed empty decision.
+The effective active-frame settings appear under `perception.localization`.
+The legacy sparse profiles still omit confidence. Detection scores
+remain independent and optional.
+
+With standard Auditok timing on 50 or 100 ms blocks the adaptive pipeline
+uses the configured energy threshold on current 50 ms slices. A shorter
+arrival can qualify if every valid channel reaches threshold in the same
+10 ms slice. `detector_diagnostics.token_active` preserves the original
+token decision. This can produce a new activity edge sooner, and can
+end a token before its silence allowance expires. Other detector settings
+retain their own decision. Always check activity and direction separately.
+
 ## Versioned Schemas
 
 The shipped schemas are `ias.audio_sensor_frame.v4`, `ias.audio_dataset_manifest.v4`, and `ias.audio_calibration_profile.v1` under `src/isaac_audio_sensors/schemas/`. Dataset frame records are v2 and now embed frame v4; calibration remains v1. Manifest v2 removes episode-owned source truth, which now belongs exclusively beside each frame.

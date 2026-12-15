@@ -327,3 +327,74 @@ def test_dynamic_localization_late_arrival_respects_detector_and_context():
     ):
         assert not inactive.diagnostics["perception"]["activity_detected"]
         assert not inactive.observations
+
+
+def adaptive_estimator():
+    from isaac_audio_sensors.core.plugins.multisource import MaintainedEventLocalizer
+
+    return MaintainedEventLocalizer(
+        context_duration_s=0.2,
+        dereverberation_enabled=False,
+        spatial_coherence_threshold=0.98,
+        peak_contrast=True,
+        dynamic=True,
+        adaptive=True,
+    )
+
+
+def test_adaptive_stereo_is_one_unselected_pair_in_either_channel_order():
+    from isaac_audio_sensors.core.plugins.multisource import MaintainedEventLocalizer
+
+    with pytest.raises(ValueError, match="dynamic"):
+        MaintainedEventLocalizer(adaptive=True)
+    estimator = adaptive_estimator()
+    positions = np.array([[0, -0.033, 0], [0, 0.033, 0]])
+    samples = np.tile(np.random.default_rng(53).normal(size=4000), (2, 1))
+    assert (
+        estimator.localize(samples[:, :-1], positions, 16000)[1]["reason"]
+        == "insufficient_context"
+    )
+    for order in ([0, 1], [1, 0]):
+        (event,), status = estimator.localize(samples[order], positions[order], 16000)
+        assert status["adaptive"] and not status["resolved"]
+        assert event.estimated_bearing_deg is None and event.ambiguity_class
+        assert event.bearing_confidence == 0
+        assert sorted(round(v) % 360 for v in event.candidate_bearing_deg) == [0, 180]
+    assert not estimator.localize(samples * 0, positions, 16000)[0]
+    assert (
+        estimator.localize(samples, positions, 8000)[1]["reason"]
+        == "unsupported_sample_rate"
+    )
+    positions[0, 2] = 0.01
+    assert (
+        estimator.localize(samples, positions, 16000)[1]["reason"]
+        == "unsupported_geometry"
+    )
+
+
+def test_adaptive_current_energy_and_recorded_confidence():
+    pytest.importorskip("auditok")
+    from examples.core.dynamic_localization import observe, received_samples
+    from isaac_audio_sensors.core.io.traces import (
+        frame_from_trace_dict,
+        frame_to_trace_dict,
+    )
+    from isaac_audio_sensors.core.plugins.auditok import AuditokActivityDetector
+
+    detector = AuditokActivityDetector(energy_threshold_dbfs=-60)
+    x = received_samples(0)
+    x = np.concatenate([x, np.zeros_like(x[:, :1600])], axis=1)
+    warm, active, quiet = observe(x, adaptive_estimator(), detector)
+    assert not warm.observations
+    event = active.observations[0]
+    assert event.doa.estimated_elevation_deg is None
+    assert 0 < event.doa.bearing_confidence <= 1 and event.detection_score is None
+    assert (
+        frame_from_trace_dict(frame_to_trace_dict(active)).observations
+        == active.observations
+    )
+    assert quiet.diagnostics["perception"]["detector_diagnostics"]["token_active"]
+    assert (
+        not quiet.observations
+        and not quiet.diagnostics["perception"]["activity_detected"]
+    )
