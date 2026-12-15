@@ -41,6 +41,7 @@ class AudioArraySensorCfg(SensorBaseCfg):
     effects: EffectsConfig = EffectsConfig()
     localization_peak_contrast: bool = False
     localization_dynamic: bool = False
+    localization_adaptive: bool = False
 
     def validate_config(self) -> None:
         if not str(self.prim_path).strip():
@@ -72,7 +73,10 @@ class AudioArraySensorCfg(SensorBaseCfg):
             self.localization_context_s,
             self.localization_dereverberation,
             self.localization_peak_contrast,
+            adaptive=self.localization_adaptive,
         )
+        if self.localization_adaptive and not self.doa_enabled:
+            raise ValueError("Adaptive localization requires DOA.")
         if (
             not math.isfinite(float(self.speed_of_sound_mps))
             or self.speed_of_sound_mps <= 0.0

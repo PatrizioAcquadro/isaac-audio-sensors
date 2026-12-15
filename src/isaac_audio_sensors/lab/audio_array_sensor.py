@@ -111,6 +111,7 @@ class AudioArraySensor(SensorBase):
             localization_spatial_coherence=self.cfg.localization_spatial_coherence,
             localization_peak_contrast=self.cfg.localization_peak_contrast,
             localization_dynamic=self.cfg.localization_dynamic,
+            localization_adaptive=self.cfg.localization_adaptive,
             effects=self.cfg.effects,
             snapshots=snapshots,
             array_ids=array_ids,
@@ -222,6 +223,10 @@ class AudioArraySensor(SensorBase):
                     max=p.localizer.context_samples if p.localizer else 12000
                 ).clone(),
                 activity_detected=p.active.clone(),
+                localization_dynamic=bool(
+                    p.localizer and (p.adaptive or p.localizer.dynamic)
+                ),
+                localization_adaptive=p.adaptive,
                 discontinuity=p.discontinuity.clone(),
                 discontinuity_count=self._entity_backend.discontinuity_count.clone(),
             )

@@ -5,6 +5,7 @@ from __future__ import annotations
 import numpy as np
 import torch
 
+from isaac_audio_sensors.core.plugins import _adaptive_localization as recent
 from isaac_audio_sensors.core.plugins import _dynamic_localization as dynamic_doa
 from isaac_audio_sensors.lab._torch_localizer import TorchEventLocalizer
 from isaac_audio_sensors.lab.audio_array_sensor_data import AudioArraySensorData
@@ -49,6 +50,37 @@ def activity(
     return detected
 
 
+class _Stereo:
+    context_samples = 4000
+    dynamic = True
+    three_d = False
+
+    def __init__(self, positions, device):
+        self.tables = tuple(
+            torch.tensor(t, device=device)
+            for t in recent.stereo_tables(np.asarray(positions, dtype=float))
+        )
+
+    def project(self, result, chunk, samples):
+        pair, ok = recent.stereo(torch, samples.double(), *self.tables)
+        if not result.observation_mask.shape[1]:
+            result.observations_truncated[chunk] = ok.long()
+            return
+        for field in (
+            result.observation_mask,
+            result.doa_mask,
+            result.ambiguity_mask,
+            result.bearing_confidence_mask,
+        ):
+            field[chunk, 0] = ok
+        keep = min(2, result.candidate_bearing_deg.shape[2])
+        result.candidate_bearing_deg[chunk, 0, :keep] = (
+            pair[:, :keep].float() * ok[:, None]
+        )
+        result.candidate_bearing_deg_mask[chunk, 0, :keep] = ok[:, None]
+        result.candidate_bearings_truncated[chunk, 0] = ok.long() * (2 - keep)
+
+
 class TorchPerception:
     """Per-environment context; no producer, scene or source metadata is accepted."""
 
@@ -68,6 +100,7 @@ class TorchPerception:
         localization_spatial_coherence=None,
         localization_peak_contrast=False,
         localization_dynamic=False,
+        localization_adaptive=False,
     ):
         self.device = device
         self.threshold = threshold_dbfs
@@ -81,6 +114,24 @@ class TorchPerception:
         self.last_processed = torch.zeros_like(self.samples)
         self.active = torch.zeros(num_envs, dtype=torch.bool, device=device)
         self.discontinuity = torch.zeros_like(self.active)
+        self.adaptive = localization_adaptive
+        if self.adaptive:
+            from isaac_audio_sensors.core.plugins.multisource import (
+                validate_dynamic_localization,
+            )
+
+            validate_dynamic_localization(
+                localization_dynamic,
+                localization_context_s,
+                localization_dereverberation,
+                localization_peak_contrast,
+                adaptive=True,
+            )
+            self.vote_window = torch.tensor(np.hanning(512), device=device)
+            self.short_window = torch.tensor(np.hanning(400), device=device)
+        if self.adaptive and doa_enabled and len(positions) == 2:
+            self.localizer = _Stereo(positions, device)
+            return
         self.localizer = (
             TorchEventLocalizer(
                 np.asarray(positions),
@@ -137,7 +188,14 @@ class TorchPerception:
                 self.threshold,
                 max_block_samples=self.window_samples,
             )
-            if (
+            if self.adaptive and self.window_samples in (800, 1600):
+                block = self.history[env_ids, :, -self.window_samples :].double()
+                active = torch.where(
+                    counts - current_start == self.window_samples,
+                    recent.current_activity(torch, block, self.threshold),
+                    active,
+                )
+            elif (
                 isinstance(self.localizer, TorchEventLocalizer)
                 and self.localizer.dynamic
                 and self.window_samples == 1600
@@ -175,9 +233,24 @@ class TorchPerception:
         for chunk in rows.split(128):
             if len(chunk) == 0:
                 continue
-            vectors, mask = self.localizer.localize(
-                self.history[env_ids[chunk], :, -self.localizer.context_samples :]
-            )
+            samples = self.history[env_ids[chunk], :, -self.localizer.context_samples :]
+            if isinstance(self.localizer, _Stereo):
+                self.localizer.project(result, chunk, samples)
+                continue
+            vectors, mask = self.localizer.localize(samples)
+            if self.adaptive:
+                vectors, mask, confidence = recent.refine(
+                    torch,
+                    samples.double(),
+                    self.localizer.steering[::2],
+                    self.localizer.vectors,
+                    self.short_window,
+                    vectors.double(),
+                    mask,
+                    three_d=self.localizer.three_d,
+                    vote_window=self.vote_window,
+                )
+                vectors = vectors.float()
             with torch.profiler.record_function("audio.projection"):
                 found = mask.sum(dim=-1)
                 result.observations_truncated[chunk] = (
@@ -193,6 +266,11 @@ class TorchPerception:
                     torch.rad2deg(torch.atan2(v[..., 1], v[..., 0])).remainder(360)
                     * mask
                 )
+                if self.adaptive:
+                    result.bearing_confidence_mask[chunk, :keep] = mask
+                    result.bearing_confidence[chunk, :keep] = (
+                        confidence[:, :keep].float() * mask
+                    )
                 if self.localizer.three_d:
                     result.elevation_deg_mask[chunk, :keep] = mask
                     result.elevation_deg[chunk, :keep] = (

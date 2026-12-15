@@ -110,6 +110,10 @@ Keep all observed events, no arbitrary first-source selection or persistent trac
 
 GUI correctness cannot improve acoustic recall. Geometry path diagnostics belong to 08.3; realism controls to 09.
 
+## Later SDK follow-up for adaptive listening
+
+December 15, 2026. The adaptive path adds horizontal stereo on CUDA, spherical updates for raised arrays and score masks using the existing observation tensors. This optional 16 kHz path leaves the historical phase defaults intact. See [[topics/isaac-lab-integration|current contract and limitations]].
+
 ## Artifacts
 
 Actual RTX Sim/Lab/Kit, package audits and 36-input/1,440-update same-PCM preservation pass (100% activity/count agreement, direction p95 <0.00018 degrees). [[experiments/lab-perception-runtime|Runtime evidence]] owns practical batches, float32 rejection and replay. [[topics/isaac-lab-integration|Lab Integration]] owns configuration and tensor fields.

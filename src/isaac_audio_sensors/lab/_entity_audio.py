@@ -186,6 +186,7 @@ def initialize_perception(backend, binding, cfg):
         localization_spatial_coherence=cfg.localization_spatial_coherence,
         localization_peak_contrast=cfg.localization_peak_contrast,
         localization_dynamic=cfg.localization_dynamic,
+        localization_adaptive=cfg.localization_adaptive,
         max_observations=cfg.max_observations,
         max_doa_candidates=cfg.max_doa_candidates,
         device=backend.device,

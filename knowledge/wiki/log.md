@@ -337,3 +337,9 @@ reproduction and checked inactive, missing, warm-up and ambiguous states.
 Recorded the experimental activity, score, stereo and geometry contract
 and linked the later change from Phases 03 and 04. Verified scalar
 contexts, ambiguity and trace round trips against the implementation.
+
+## 2026-12-15 — update: Explain adaptive Lab observations
+
+Documented CUDA and reference bindings, masks, cadence, effective modes
+and capacity limits. Verified the live square paths and the horizontal
+stereo entity and reset tests. Linked this update from Phase 07.

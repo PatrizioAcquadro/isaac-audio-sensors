@@ -401,9 +401,11 @@ def test_perception_partial_reset_and_capacity(
     assert result.observation_mask.sum(dim=1).tolist() == [min(2, capacity), 0]
 
 
-@pytest.mark.parametrize("dynamic", [False, True])
+@pytest.mark.parametrize(
+    "dynamic,stereo", [(False, False), (True, False), (True, True)]
+)
 def test_entity_received_pcm_matches_core_and_partial_reset(
-    cuda, tmp_path, monkeypatch, dynamic
+    cuda, tmp_path, monkeypatch, dynamic, stereo
 ):
     from types import SimpleNamespace
 
@@ -442,7 +444,7 @@ def test_entity_received_pcm_matches_core_and_partial_reset(
     }
     microphones = tuple(
         MicrophoneSpec(mic_id=str(i), relative_position_m=p)
-        for i, p in enumerate(LAYOUTS[1])
+        for i, p in enumerate(LAYOUTS[1][:2] if stereo else LAYOUTS[1])
     )
     environment = free_field_environment(environment_id="test")
     binding = EntityBinding(
@@ -468,6 +470,7 @@ def test_entity_received_pcm_matches_core_and_partial_reset(
         localization_spatial_coherence=0.98 if dynamic else None,
         localization_peak_contrast=dynamic,
         localization_dynamic=dynamic,
+        localization_adaptive=stereo,
         update_period=0.1,
         energy_threshold_dbfs=-60,
         doa_enabled=dynamic,
@@ -521,7 +524,15 @@ def test_entity_received_pcm_matches_core_and_partial_reset(
         previous = end
         if dynamic and tick == 17:
             obs = gpu.perception.observations(gpu.ids)
-            assert obs.bearing_deg_mask.all()
+            if stereo:
+                assert obs.ambiguity_mask.all() and not obs.bearing_deg_mask.any()
+                assert obs.candidate_bearing_deg_mask.all()
+                assert (
+                    obs.bearing_confidence_mask.all()
+                    and not obs.bearing_confidence.any()
+                )
+            else:
+                assert obs.bearing_deg_mask.all()
     retained = gpu.perception.history[0].clone()
     gpu.reset(torch.tensor([1], device=cuda))
     torch.testing.assert_close(gpu.perception.history[0], retained)
@@ -741,3 +752,71 @@ def test_dynamic_localization_deferred_read_and_partial_reset(cuda):
     assert pipeline.active.tolist() == [True, False]
     assert torch.equal(response.bearing_deg, repeated.bearing_deg)
     assert torch.equal(response.observation_mask, repeated.observation_mask)
+
+
+@pytest.mark.parametrize("positions", [LAYOUTS[1][:2], LAYOUTS[1], LAYOUTS[2]])
+def test_adaptive_localization_cuda_masks_and_partial_reset(cuda, positions):
+    from isaac_audio_sensors.lab._torch_perception import TorchPerception
+    from tests.integration.test_sparse_localization import adaptive_estimator
+
+    p = TorchPerception(
+        num_envs=2,
+        positions=positions,
+        threshold_dbfs=-60,
+        doa_enabled=True,
+        max_observations=2,
+        max_doa_candidates=1,
+        device=cuda,
+        window_samples=800,
+        localization_context_s=0.2,
+        localization_dereverberation=False,
+        localization_spatial_coherence=0.98,
+        localization_peak_contrast=True,
+        localization_dynamic=True,
+        localization_adaptive=True,
+    )
+    rng = np.random.default_rng(14)
+    times = np.arange(4000)
+    signal = rng.normal(size=4020)
+    x = np.array(
+        [
+            np.interp(
+                times + 10 + 16000 * offset[0] / 343, np.arange(len(signal)), signal
+            )
+            for offset in positions
+        ],
+        dtype=np.float32,
+    )
+    ids = torch.arange(2, device=cuda)
+    tensor = torch.tensor(np.stack([x, np.zeros_like(x)]), device=cuda)
+    count = torch.full((2,), 800, device=cuda)
+    for i, block in enumerate(tensor.split(800, dim=-1), 1):
+        p.ingest(ids, block, count)
+        fields = p.observations(ids)
+        if i * 800 < p.localizer.context_samples:
+            assert not fields.observation_mask.any()
+    assert fields.observation_mask.sum(-1).tolist() == [1, 0]
+    assert torch.equal(fields.bearing_confidence_mask, fields.observation_mask)
+    assert not fields.detection_score_mask.any()
+    (event,), diag = adaptive_estimator().localize(x, np.array(positions), 16000)
+    assert diag["adaptive"] and diag["dynamic"]
+    assert fields.bearing_confidence[0, 0].item() == pytest.approx(
+        event.bearing_confidence, abs=1e-4
+    )
+    if len(positions) == 2:
+        assert fields.ambiguity_mask[0, 0] and not fields.bearing_deg_mask.any()
+        assert (
+            fields.candidate_bearing_deg_mask[0, 0, 0]
+            and fields.candidate_bearings_truncated[0, 0] == 1
+        )
+        assert fields.candidate_bearing_deg[0, 0, 0].item() == pytest.approx(
+            event.candidate_bearing_deg[0], abs=0.01
+        )
+    else:
+        assert bool(fields.elevation_deg_mask[0, 0]) == (len(positions) == 5)
+        assert fields.bearing_deg_mask[0, 0] and not fields.ambiguity_mask.any()
+    p.reset(ids[1:])
+    repeated = p.observations(ids)
+    assert p.samples.tolist() == [4000, 0]
+    for field in fields.__dataclass_fields__:
+        assert torch.equal(getattr(fields, field), getattr(repeated, field))

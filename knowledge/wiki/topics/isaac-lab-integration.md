@@ -219,6 +219,41 @@ Detector activity can outlast a bearing and span a restart. Multiple
 peaks can persist during fast turns. A cue may end before delivery.
 See [[experiments/sdk-paper-motion|motion and transient measurements]].
 
+### Adaptive localization
+
+For the experimental 16 kHz path, set `localization_adaptive=True` in
+addition to the dynamic settings above. Both reference and CUDA entity
+bindings accept this configuration. Read at 100 ms or 50 ms, continuing
+to acquire PCM on each physics step. A faster read still requires a
+complete causal context. The short activity check uses current energy
+with the existing threshold. See [[topics/public-contracts-and-recording|event support and activity semantics]].
+
+- With three or more noncollinear microphones, the sparse solver retains
+  its 200 ms context. A 100 ms steered-power check can fill a missing
+  primary and suppress a flat diffuse floor. Two highly coherent recent
+  slices can update the direction of an isolated wave.
+- A four-channel planar array additionally checks for well-separated
+  secondary directions under a stable broadband interferer. It requires
+  spatial agreement between the mixture and the residual after fitting
+  channel ratios. Echoes, correlated signals and low contrast can defeat
+  this check. It never receives the number of sources.
+- Noncoplanar arrays use spherical steering for the recent check and
+  can replace a single stale peak when another direction has stronger
+  recent support. Horizontal arrays never supply an elevation sign.
+- Horizontal stereo uses the same short-slice pooling over physical
+  delays after 250 ms of history. Read both candidate slots and the
+  ambiguity mask. A truncated pair is incomplete. A tilted or zero-length
+  baseline is unsupported. Legacy entity localization still requires
+  noncollinear geometry.
+
+On CUDA, `processing_status` exposes effective `localization_dynamic`
+and `localization_adaptive`. A legacy dynamic request alone still uses
+the old four-channel planar refinement only. On the reference binding,
+inspect each active frame under `processing_status["perception"]`.
+For selected bearings, inspect `bearing_confidence_mask` before using
+the score. Do not compare score values across estimators or infer
+silence from a missing direction.
+
 ## Observation Contract
 
 `AudioArraySensorData.from_observations(observations, *, max_observations=1, max_doa_candidates=2, device=...)` accepts one ordered sequence of `AudioObservation` values per environment. It accepts no frames, snapshots, truth, source state, or free-form diagnostic maps. The scalar reference packs observations on the host and transfers each tensor to the requested device; this is not the scalable CUDA perception path.
