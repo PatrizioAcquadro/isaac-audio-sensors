@@ -78,7 +78,14 @@ The unshipped streaming-localizer/orientation injection used by rejected tempora
 
 `AuditokActivityDetector` is public from `core.plugins` and requires `energy_threshold_dbfs`; its initial temporal defaults are 50 ms analysis, 100 ms minimum activity, and 100 ms maximum silence. It feeds Auditok 0.5.2 native-endian IEEE-754 float32 frames in sample-major/channel-interleaved order, not integer PCM. Auditok scales those samples by 32768, so IAS converts thresholds and energies by `20 log10(32768)` while keeping all public diagnostics in dBFS. The `any`-channel policy takes the maximum per-channel energy and avoids cross-channel cancellation.
 
-The adapter reconstructs Auditok tokenization from bounded, analysis-window-aligned past context plus the current block. A decision is active only when a token overlaps that block; `reset()` makes subsequent behavior equivalent to a fresh instance. Sample rate or channel-count changes fail until reset. Initial calibration is a separate pre-stream experiment, not a runtime detector mode; a resulting numeric threshold may construct the fixed detector, but the candidate percentile, margin, floor, and duration are not public defaults.
+The adapter reconstructs Auditok tokenization from bounded, analysis-window-aligned past context plus the current block. Its decision is active only when a token overlaps that block. `reset()` makes subsequent behavior equivalent to a fresh instance. Sample rate or channel-count changes fail until reset. Initial calibration is a separate pre-stream experiment. A resulting numeric threshold may construct the fixed detector. The candidate percentile, margin, floor, and duration are not public defaults.
+
+With [[topics/isaac-lab-integration#Dynamic localization|dynamic localization]]
+and standard Auditok timing, `AudioPerceptionPipeline` can set
+`perception.activity_detected` early for a coherent late arrival. It marks
+`perception.detector_diagnostics.spatial_onset=True` on that read.
+The adapter's token state stays unchanged. Calling the localizer directly
+skips this pipeline check. Custom detectors keep their own decisions.
 
 Every propagation backend implements `propagate(scene, array_id, time_window) -> MicrophoneSignalBlock`. The snapshot is the only array-state authority for simulated propagation; the identifier is a selector, and missing identifiers raise the clear `AudioSceneSnapshot.array_by_id()` error before rendering.
 

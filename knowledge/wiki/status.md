@@ -1,6 +1,6 @@
 # Current Status
 
-Updated: 2026-12-14. Package version: `3.0.0`.
+Updated: 2026-12-15. Package version: `3.0.0`.
 
 Isaac Audio Sensors produces multichannel microphone signals, spatial observations
 and replayable datasets in Python and Isaac. The strongest live indoor result
@@ -115,15 +115,17 @@ Stationary controls produced extra opposite bearings, and abrupt turns
 left estimates near earlier directions. The live profile answered all
 nine bursts on each path but stayed active across a 100 ms pause.
 
-The [optional dynamic setting](experiments/sdk-paper-motion.md#dynamic-localization-in-core-and-lab)
-passed 14/14 replay screens on the same two inputs, up from 13/14
-with peak contrast. In live 300°/s turns speech rose from 60 to 64/66 complete
-and cues from 39 to 44/47. In replay the 54 directions across 210 quiet
-burst-gap reads cleared while detector activity stayed at 56/210.
-Four new turning cue paths improved. Four new speech turns did not.
-Only 4/7 matched loaded cases passed both gates. A short cue during
-combined motion remained unmatched. Keep the option experimental.
-See the [Core example](../../examples/core/dynamic_localization.py).
+The [dynamic follow-up](experiments/sdk-paper-motion.md#speech-turns-and-late-arrivals)
+kept 14/14 replay quality passes on the same two signals across seven
+paths. At 300°/s the original live speech and cue turns reached 65/66
+and 47/47 complete active reads. The previous dynamic build passed 4/7
+loaded comparisons. The revision passed those seven and three additional
+paired checks. One recovered 40 ms cue was already over at delivery.
+In four fresh speech turns stale misses fell from 11 to 6 of 41 eligible
+reads. Only one speech path and one of four fresh cue paths passed the
+full replay screen. Held activity, noise triggers and weak arrivals remain
+open. Keep the setting experimental. See the
+[Core example](../../examples/core/dynamic_localization.py).
 
 The [SDK paper runtime study](experiments/sdk-paper-runtime.md) established
 a short 3A baseline at both camera rates. All 12 perception launches met the

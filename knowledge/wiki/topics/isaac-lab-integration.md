@@ -184,11 +184,29 @@ After peak selection, Core and CUDA use the same
 on the received mixture. Compare straight paths around the azimuth grid
 with the strongest fixed direction using phase-normalized steered power
 in the latest six 25 ms slices. Slopes range from −15° to 15° in 5° steps
-per slice. Update a single bearing only when the path starts within 30°
-of it, ends at least 10° away, scores at least 0.4 in every slice and
-beats the best static mean by at least 0.02. Use the last fitted direction
-without extrapolation. Rapid source switches can resemble motion. Sparse
-speech and multiple candidates can leave the old direction in place.
+per slice. Only update a single bearing. The path must move, start within
+30° of that bearing and end at least 10° away. Use its last fitted
+direction without extrapolation if either test passes.
+
+- **Strong motion.** Phase-only support reaches 0.4 in every slice and
+  the path beats the best static mean by at least 0.02.
+- **Partial frequency support.** The phase-only mean reaches 0.4.
+  Recheck the same path after weighting unit phase by
+  `P / (P + 4 median(P))`, using channel-averaged bin power P and the
+  median across frequencies within each slice. Require all six weighted
+  responses to reach 0.4 and the two gains over their respective static
+  fits to sum to at least 0.02. The weighted gain must reach 80% of the
+  gain available by switching between any two fixed angles at any slice
+  boundary. A rapid handoff can still resemble motion.
+
+At 10 Hz the option can also activate an otherwise inactive read. This
+requires 200 ms of valid history, a full 100 ms block and the standard
+50/100/100 ms Auditok analysis, minimum activity and silence settings.
+On **every** microphone, both final 10 ms powers must reach four times
+the configured threshold power and four times the strongest 10 ms channel
+power in the first half. The last 25 ms must reach 0.4 phase-only support
+in some direction. This opens the usual localization step. It guarantees
+neither a bearing nor a new edge at restart. Auditok keeps its own history.
 
 For offsets, take the largest per-channel mean square in each 25 ms
 slice. Clear the set if the latest four have a maximum at most 1.5 times
@@ -197,8 +215,8 @@ every recent unwhitened beam has normalized power below 0.375. Power is
 normalized by the microphone count times total channel energy. These
 empirical limits can miss a weak arrival on a diffuse background or
 retain a coherent reflection. Check `bearing_deg_mask` on each read.
-Detector activity can outlast a bearing and span a restart. The option
-never creates a new direction in an empty set or a new detector edge.
+Detector activity can outlast a bearing and span a restart. Multiple
+peaks can persist during fast turns. A cue may end before delivery.
 See [[experiments/sdk-paper-motion|motion and transient measurements]].
 
 ## Observation Contract
@@ -350,6 +368,9 @@ Subphase 07.3 keeps the scalar reference and CUDA paths behind the existing sens
 The live smoke defaults to 16 active environments on a supported CUDA GPU; larger `--perf-envs` values remain explicit exploratory measurements. Paired received-PCM validation is consolidated in `tools/validation/lab_perception.py`, with 36 maintained stationary inputs under `local/lab/received_stationary/`. The retired temporal campaign loaders and streaming-candidate interface are not compatibility paths.
 
 ## Version Notes
+
+2026-12-15. A second dynamic update checks speech with partial frequency
+support and lets coherent late arrivals advance activity at 10 Hz.
 
 2026-12-15. Core and CUDA can refine a single moving bearing and clear
 unsupported directions within the same 200 ms peak contrast window.

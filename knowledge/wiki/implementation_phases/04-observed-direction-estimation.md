@@ -91,7 +91,10 @@ behavior stay separate.
 On December 15, 2026, [[topics/isaac-lab-integration#Dynamic localization|dynamic localization]]
 added a causal motion fit and a check for a return to steady noise.
 Core tests cover both turn signs, a quiet ending, a softer continuation
-and a 40 ms cue. Speech during turns and physical transfer remain open.
+and a 40 ms cue. A second update at `edb1660` tests a moving wave
+against a switch between fixed bearings. Additional tests cover
+band-limited turns, a late 30 ms arrival, independent noise, warm-up
+and custom detector timing. Fast, intermittent speech remains difficult.
 
 ## Artifacts
 

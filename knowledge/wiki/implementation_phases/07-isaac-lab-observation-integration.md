@@ -63,10 +63,12 @@ cover controlled replay and short loaded runs only.
 #### Optional motion and offset checks (2026-12-15)
 
 The [[topics/isaac-lab-integration#Dynamic localization|dynamic option]]
-runs after peak selection and before packing in each environment. The
-reference backend and CUDA share the same rules. Tests cover deferred
-reads, independent reset, context warm-up and a missing pose interval.
-No observation fields or detector timings changed.
+refines bearings after peak selection and before packing in each
+environment. A second update at `edb1660` also checks late arrivals
+before localization. It can advance activity on 100 ms reads without
+changing tensor fields or observation times. Core and CUDA share the
+spatial checks. Tests cover a cue beside a single-channel spike, repeated
+and deferred reads, independent reset, warm-up and a missing pose interval.
 
 #### Later clock maintenance (2026-12-14)
 

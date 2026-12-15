@@ -299,3 +299,16 @@ Checked tree shape, page coverage, links, phase attribution, whitespace,
 the sample and replay commands, and study references. Recomputed the
 reported pass counts, bursts, quiet directions and weak overlaps from
 the recorded tables.
+
+## 2026-12-15 — update: Speech turns and late arrivals
+
+Recorded the opt-in pipeline activity change, motion corroboration,
+same-PCM controls and loaded timing in the motion study, linked topics,
+Phases 03, 04 and 07, roadmap, status and index.
+
+## 2026-12-15 — lint: Check speech motion and onset evidence
+
+Checked the wiki structure, index coverage, headings, links, phase
+attribution and whitespace. Recomputed matched screens, omissions and
+regression counts from the saved rows. Verified the Core example and
+the public combined-motion replay against the committed implementation.

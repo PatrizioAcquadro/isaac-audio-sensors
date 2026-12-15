@@ -40,6 +40,11 @@ Fixed thresholds can miss weak/short signals or respond to noise. No automatic c
 
 Integrated one explicit-threshold detector into standard Core/CLI/Isaac/Kit and scalar Lab reference. Injected pipelines cannot also request standard activation.
 
+On December 15, 2026, an optional pipeline check began accepting
+[[topics/isaac-lab-integration#Dynamic localization|late spatial arrivals]]
+before a full token qualifies. The standalone Auditok adapter, threshold
+and default pipeline are unchanged.
+
 #### Key Decisions
 
 Threshold is application-owned runtime configuration; example -60 dBFS is not a global default. No alternate legacy-energy path.

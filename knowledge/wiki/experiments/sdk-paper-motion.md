@@ -318,11 +318,104 @@ had weak support in one slice. The old 357.8° bearing remained. Three
 analytic doubles survived because motion refinement protects multiple
 sources. In combined motion the detector missed the 2.9 s read of a
 40 ms cue. At 3.0 s a bearing arrived in an unresolved window. Neither
-version earned a match. Next test speech-band weighting against source
-switches and within-block onset support against short fades and noise.
-Keep the opt-in scope and use new confirmation inputs before broader claims.
+version earned a match. The follow-up below uses these failures for development.
 
 Local evidence in `build/validation/sdk-current-20261215/` includes
 `PLAN.md`, `SELECTION.md`, `REPORT.md`, `COMMANDS.md`, `TABLES.md`,
 `episodes.csv`, `paired.csv`, `bursts.csv`, `restart.csv`, `turns.csv`,
 `live.csv`, `live.json` and `diagnostics.log`.
+
+## Speech turns and late arrivals
+
+December 15, 2026. Compare the first dynamic implementation at
+`5ecc8ee` with `edb1660` using the same PCM and endpoints. Both are
+opt-in. Hard filtering and plain peak contrast reproduced 705/791
+and 753/791 complete sets in CUDA replay. All counts below retain the
+preceding 73-read comparison, 80-read response audit and 20° assignment.
+
+### Why the two changes
+
+At 1.3 s the 240°/s speech path had minimum slice support 0.283.
+[Valin et al., section 4.2](https://arxiv.org/pdf/1602.08139#page=7)
+explain why equal phase weighting gives noise-dominated bins too much
+influence. Our [motion check](../topics/isaac-lab-integration.md#dynamic-localization)
+uses a local spectral median. It retained the original path and raised
+minimum support to 0.542. The estimate changed from 357.8° to 335°
+for 336° truth. Fitting on the weighted spectrum alone lost eight
+development matches, including a change from 0.8° to 80° error.
+The selected fallback also compares the path to a switch between
+fixed directions. On this stream the motion change alone recovered
+one complete set, the arrival change alone recovered another, and
+together they moved the result from 53 to 55/61.
+
+[Wilson and Darrell](https://www.ee.columbia.edu/~dpwe/e6820/papers/WilsD06-preceff.pdf)
+studied energy increases as localization cues in rooms. A single 10 ms
+threshold crossing would have activated 61 quiet development reads.
+Requiring a sustained rise across microphones and a coherent final
+slice recovered the 40 ms cue in combined motion. At 2.9 s the bearing
+was 356.3° for 359.1° truth. The read came 30 ms after the first direct
+bin. Delivery added 19.2 ms, past the last direct bin. Activity was
+already high at the preceding read.
+
+### Matched outcomes
+
+| Development set | Complete before | Complete after | Stale misses before → after |
+| --- | ---: | ---: | ---: |
+| Original 300°/s speech | 64/66 | 65/66 | 1 → 0 of 19 |
+| Original 300°/s cues | 44/47 | 47/47 | 0 of 15 both |
+| Four earlier speech turns | 167/191 | 171/191 | 12 → 10 of 52 |
+| Four earlier cue turns | 188/204 | 199/204 | 1 of 74 both |
+| Four fresh speech turns | 164/200 | 171/200 | 11 → 6 of 41 |
+| Four fresh cue turns | 111/144 | 127/144 | 4 → 3 of 46 |
+
+All 14 original replay screens still passed on two signals repeated over
+seven paths. Complete sets rose from 762 to 784/791. All 70 segments
+responded within 200 ms and all 63 bursts within 170 ms. Twenty-one
+responses advanced from 150 to 50 ms. The original 40 ms cue still took
+100 ms. Quiet gaps retained zero directions, activity on 56/210 reads
+and seven held restarts. Seven additional room-only reads kept a bearing.
+
+After freezing both rules, we generated four new sentences and four
+impact and sweep schedules with varied grid offsets at +280, −330, +430
+and −190°/s. Matched static, omitted, alternating and overlapping speech
+controls bring the count to 32 streams. Assigned speech p95 on turns fell
+from 25.8° to 19.2°. Active extras fell from 17 to 12. Worst gap stayed
+300 ms. Only one speech and one cue turn passed the whole screen, up
+from none. All four static cue twins passed. The turning schedules went
+from 45 to 48/48 individually matched bursts, including 14 to 16/16
+at 40 ms. Only 34/48 matched by the binned offset. Held starts rose from
+4 to 7. At the first correct read 15/16 omitted twins had no bearing.
+One omission still produced a bearing at 60 ms and cleared by 160 ms.
+
+No lost matches or added extras appeared at nominal or ±3 dB presence
+across the earlier 476 streams or the 32 new ones. The original weak
+overlaps stayed at 33/64, standard pairs at 301/498 and independent
+noise at 724/1,001. All three soft returns remained distinct from
+matched cuts. The 440 echo and independent-source outputs stayed
+unchanged. Five detector negatives retained 118/365 active reads
+and five directions, all five from continuous near-threshold noise.
+
+### Loaded delivery and limits
+
+Seven matched loaded paths improved from 4/7 to 7/7 joint passes.
+Three new native pairs improved from 0/3 to 3/3. Speech at 320°/s
+rose from 42 to 45/48, combined motion with new cues from 29 to 35/36,
+and the omission control from 25 to 29/30. All four omitted sounds had
+no bearing at the paired first correct read. Six of twelve new bursts
+were delivered by binned offset, up from five. Across the ten revised
+runs SDK p95 ranged from 15.0 to 16.1 ms and scheduled delivery p95
+from 24.3 to 26.5 ms. Peak framebuffer was 4,729 MB. All 800 revised
+reads reproduced on CUDA. Core agreed on counts, activity and assignments
+within 0.00006° on these runs. Reset prefixes matched the first 30 reads.
+
+At 430°/s one long cue took 290 ms. Two early slices preceded arrival,
+then two simultaneous estimates blocked correction even with a good
+motion path. Next test paths starting at the first coherent slice and
+check whether a second independent wave remains after explaining motion.
+Keep true overlaps, abrupt switches and omitted returns in that comparison.
+This pilot supports an experimental setting only.
+
+Local evidence in `build/validation/sdk-arrivals-20261215/` includes
+`PLAN.md`, `SELECTION.md`, `REPORT.md`, `COMMANDS.md`, `TABLES.md`,
+`ablation.csv`, `diagnose.csv`, `groups.csv`, `changes.csv`, `bursts.csv`,
+`restart.csv`, `turns.csv`, `live.csv` and `live-response.csv`.
