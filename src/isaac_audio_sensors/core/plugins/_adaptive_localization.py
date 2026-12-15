@@ -2,6 +2,7 @@
 
 import numpy as np
 
+PARTNER_SAMPLES = 12800  # 800 ms of causal mixture for the transfer estimate.
 HISTORY_SAMPLES = 25600  # 1.6 s at 16 kHz. Does not delay startup.
 
 
@@ -362,7 +363,13 @@ def refine(xp, samples, grid, vectors, window, found, mask, *, three_d, vote_win
             & supported
             & ((count == 0) | ((anchor * found[:, 0]).sum(-1) > np.cos(np.deg2rad(30))))
         )
-        first = xp.where((count == 0)[:, None], anchor, found[:, 0])
+        partner, independent = _independent_partner(
+            xp, samples, grid, vectors, vote_window, found[:, 0]
+        )
+        extra = ~add & independent & (mask.sum(1) == 1)
+        other = xp.where(extra[:, None], partner, other)
+        add |= extra
+        first = xp.where(((count == 0) & ~extra)[:, None], anchor, found[:, 0])
         swap = xp.arctan2(first[:, 1], first[:, 0]) % (2 * np.pi) > xp.arctan2(
             other[:, 1], other[:, 0]
         ) % (2 * np.pi)
@@ -541,7 +548,24 @@ def _sparse_partner(xp, vectors, nodes, reference, peak, index, energy, fit):
     # the contribution of one loud band without amplifying quiet bins.
     coherence = xp.clip((peak - 0.98) / 0.02, 0, None) ** 2
     votes = coherence * energy / (energy + 0.1 * energy.mean(1, keepdims=True) + 1e-15)
-    shape = (len(peak), peak.shape[2], len(nodes))
+    ray, level, dominant, _, _, _, distinct = _vote_peak(
+        xp, vectors, nodes, rows, focus, index, votes, 65
+    )
+    # Empirical support in equivalent full votes. Require a distinct
+    # runner-up spanning multiple slices with recent evidence.
+    clear = (
+        (level > 2)
+        & (dominant > 2)
+        & (level > 0.1 * dominant)
+        & distinct
+        & ((ray * reference).sum(1) < np.cos(np.deg2rad(65)))
+    )
+    return ray, clear
+
+
+def _vote_peak(xp, vectors, nodes, rows, focus, index, votes, separation):
+    """Pool adjacent azimuths, retaining the per-slice temporal evidence."""
+    shape = (len(votes), votes.shape[2], len(nodes))
     if xp is np:
         hist = np.zeros(shape, dtype=votes.dtype)
         np.add.at(
@@ -556,7 +580,7 @@ def _sparse_partner(xp, vectors, nodes, reference, peak, index, energy, fit):
     strength = pooled.sum(1)
     distance = _planar_separation(xp, focus[:, None], nodes)
     local = xp.amax(xp.stack([xp.roll(strength, j, 1) for j in range(-4, 5)], 1), 1)
-    peaks = strength * ((distance > 65) & (strength >= local))
+    peaks = strength * ((distance > separation) & (strength >= local))
     node = peaks.argmax(1)
     level = peaks[rows, node]
     centered = _planar_separation(xp, node[:, None], nodes)
@@ -566,15 +590,82 @@ def _sparse_partner(xp, vectors, nodes, reference, peak, index, energy, fit):
     weights = hist.sum(1) * (centered <= 15)
     ray = weights @ vectors
     ray /= xp.clip((ray**2).sum(1, keepdims=True) ** 0.5, 1e-12, None)
-    # Empirical support in equivalent full votes. Require a distinct
-    # runner-up spanning multiple slices with recent evidence.
-    clear = (
-        (level > 2)
-        & (dominant > 2)
-        & (level > 0.1 * dominant)
-        & (level > 2 * competing)
+    distinct = (
+        (level > 2 * competing)
         & (xp.amax(slices, 1) < 0.75 * level)
         & (slices[:, -3:].sum(1) > 0.25 * level)
-        & ((ray * reference).sum(1) < np.cos(np.deg2rad(65)))
     )
-    return ray, clear
+    primary = pooled[rows, :, focus]
+    return ray, level, dominant, node, slices, primary, distinct
+
+
+def _independent_partner(xp, samples, grid, vectors, window, reference):
+    """Recover dispersed secondary energy masked by a dominant arrival."""
+    samples = _history(xp, samples, PARTNER_SAMPLES)
+    frames = (
+        np.lib.stride_tricks.sliding_window_view(samples, 512, axis=-1)[:, :, ::256]
+        if xp is np
+        else samples.unfold(2, 512, 256)
+    )
+    z = xp.einsum("bmtf->bfmt", xp.fft.rfft(frames * window, 512)[..., 10:90])
+    y = z[:, :, :, -6:]
+    focus = (reference @ vectors.T).argmax(1)
+    atom = grid[:80] * 0.5
+    u = xp.moveaxis(atom[:, :, focus], -1, 0)
+    # Fit a fixed per-frequency transfer from the primary beam to
+    # each channel. Only the six latest slices can cast spatial votes.
+    a = (u.conj()[..., None] * z).sum(2)
+    transfer = (a[:, :, None].conj() * z).sum(3) / xp.clip(
+        (xp.abs(a) ** 2).sum(2, keepdims=True), 1e-18, None
+    )
+    residual = y - transfer[..., None] * a[:, :, None, -6:]
+    e = (xp.abs(y) ** 2).sum(2)
+    fit = xp.abs(xp.swapaxes(atom.conj(), 1, 2)[None] @ y) ** 2 / xp.clip(
+        e[:, :, None], 1e-18, None
+    )
+    peak = xp.amax(fit, 2)
+    index = fit.argmax(2)
+    prior = xp.abs(a[:, :, -6:]) ** 2
+    quality = prior.sum((1, 2)) / xp.clip(e.sum((1, 2)), 1e-18, None)
+    nodes = np.arange(72) if xp is np else xp.arange(72, device=z.device)
+    sep = _planar_separation(xp, index, focus[:, None, None])
+    weight = (
+        xp.clip((peak - 0.84) / 0.16, 0, None) ** 2
+        * e
+        / (e + 0.1 * e.mean(1, keepdims=True) + 1e-18)
+    )
+    weight *= (sep <= 15) | (peak > prior / xp.clip(e, 1e-18, None) + 0.07)
+    if xp is np:
+        rows, freq = np.arange(len(y)), np.arange(80)
+    else:
+        rows = xp.arange(len(y), device=z.device)
+        freq = xp.arange(80, device=z.device)
+    ray, level, _, node, slices, support, distinct = _vote_peak(
+        xp, vectors, nodes, rows, focus, index, weight, 55
+    )
+    dominant = support.sum(1)
+    # Estimate how much of the proposed partner the observed transfer
+    # fails to predict, and require evidence across several bands.
+    w = (
+        weight
+        * (_planar_separation(xp, index, node[:, None, None]) <= 15)
+        / xp.clip(level[:, None, None], 1e-18, None)
+    )
+    frac = (w * (xp.abs(residual) ** 2).sum(2) / xp.clip(e, 1e-18, None)).sum((1, 2))
+    band = w.sum(2)
+    center = (band * freq).sum(1)
+    span = (band * xp.abs(freq - center[:, None])).sum(1)
+    flat = xp.exp(xp.log(e + 1e-20).mean(1)).mean(1) / xp.clip(
+        e.mean((1, 2)), 1e-18, None
+    )
+    # A reflected copy tends to follow the same temporal envelope.
+    agreement = xp.minimum(slices, support).sum(1)
+    ok = (level > 6) & (dominant > 3) & distinct
+    ok &= (
+        (quality > 0.9)
+        & (flat < 0.25)
+        & (frac > 0.2)
+        & (span > 3)
+        & (agreement < 0.6 * level)
+    )
+    return ray, ok

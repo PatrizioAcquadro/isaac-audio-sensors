@@ -183,7 +183,7 @@ class TorchPerception:
         # Capture only the fixed-shape, stateless part. History, readiness,
         # reset and public output storage remain outside the graph.
         self._adaptive_input = self.history.new_zeros(
-            (1, self.history.shape[1], self.localizer.context_samples)
+            (1, self.history.shape[1], recent.PARTNER_SAMPLES)
         )
         stream = torch.cuda.Stream(device=self.history.device)
         stream.wait_stream(torch.cuda.current_stream())
@@ -288,6 +288,8 @@ class TorchPerception:
                 isinstance(self.localizer, _Stereo) or self.localizer.three_d
             ):
                 size = recent.HISTORY_SAMPLES
+            elif self.adaptive and self.history.shape[1] == 4:
+                size = recent.PARTNER_SAMPLES
             samples = self.history[env_ids[chunk], :, -size:]
             if isinstance(self.localizer, _Stereo):
                 self.localizer.project(result, chunk, samples)

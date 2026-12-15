@@ -428,3 +428,9 @@ No unresolved links or whitespace errors. Raw sources were unchanged.
 Updated the adaptive localization and public context guidance for the
 optional causal onset history, stereo delay correction and unchanged
 point-confidence semantics. See [[topics/isaac-lab-integration]].
+
+## 2026-12-15 — update: Separate weak and reflected partners
+
+Documented the longer causal transfer estimate and recent independent
+support used to supplement a single planar direction in
+[[topics/isaac-lab-integration]]. Existing directions keep precedence.

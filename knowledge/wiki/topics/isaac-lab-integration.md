@@ -254,6 +254,12 @@ physics or scheduling delays.
   requires a separate peak more than 65° away across multiple slices.
   Bins fitting the primary almost as well cannot support a second
   arrival. This reduces false directions near a half-wave spacing.
+  For a dominant arrival masking a changing, spectrally sparse
+  signal, the adaptive path also estimates a per-frequency channel
+  transfer over up to 800 ms. The last six overlapping 32 ms frames
+  supply the votes. This check can only extend a singleton. It
+  requires a separate direction, multi-band energy unexplained by
+  that transfer and temporal support distinct from the primary.
   These empirical checks do not determine the number of sources.
   Reflections can still create false partners. A weak second voice can
   remain undetected, especially when both voices change rapidly.

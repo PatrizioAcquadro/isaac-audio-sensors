@@ -547,3 +547,31 @@ def test_sustained_tone_requires_continuous_spatial_evidence():
     moved[0, 8000:9600] *= -1
     _, supported = recent._sustained(np, np.stack([stable, moved]), grid)
     assert supported.tolist() == [True, False]
+
+
+def test_independent_partner_requires_more_than_a_fading_primary():
+    from isaac_audio_sensors.core.plugins import _adaptive_localization as recent
+
+    positions = np.array(
+        [[-0.033, -0.033, 0], [-0.033, 0.033, 0], [0.033, 0.033, 0], [0.033, -0.033, 0]]
+    )
+    angles = np.deg2rad(np.arange(0, 360, 5))
+    vectors = np.column_stack((np.cos(angles), np.sin(angles), np.zeros_like(angles)))
+    time = np.arange(12800) / 16000
+
+    def wave(node, frequencies):
+        delay = positions @ vectors[node] / 343
+        return sum(np.sin(2 * np.pi * f * (time + delay[:, None])) for f in frequencies)
+
+    primary = wave(0, [735, 1235, 2040]) * np.where(time > 0.745, 0.05, 1)
+    weak = wave(24, [800, 1010, 1350, 1900]) * 0.125 * (time > 0.746)
+    ray, valid = recent._independent_partner(
+        np,
+        np.stack([primary, primary + weak]),
+        recent.steering(positions, vectors),
+        vectors,
+        np.hanning(512),
+        vectors[[0, 0]],
+    )
+    assert valid.tolist() == [False, True]
+    np.testing.assert_allclose(ray[1], vectors[24], atol=0.02)
