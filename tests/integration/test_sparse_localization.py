@@ -585,3 +585,40 @@ def test_adaptive_short_read_includes_partial_tail(size):
     samples[:, :, -1] = 0.02
     samples[0, 0] = 0
     assert current_activity(np, samples, -60).tolist() == [False, True]
+
+
+@pytest.mark.parametrize("angle", [-70, 70])
+def test_raised_tone_tracks_horizontal_rotation_but_rejects_a_jump(angle):
+    from isaac_audio_sensors.core.plugins import _adaptive_localization as recent
+
+    positions = np.array(
+        [
+            [-0.03, -0.03, 0],
+            [-0.03, 0.03, 0],
+            [0.03, 0.03, 0],
+            [0.03, -0.03, 0],
+            [0, 0, 0.04],
+        ]
+    )
+    theta = np.deg2rad(np.arange(0, 360, 5))
+    rays = np.column_stack((np.cos(theta), np.sin(theta), np.zeros_like(theta)))
+    time = np.arange(16000) / 16000
+    noise = np.random.default_rng(42).normal(0, 1e-5, (5, len(time)))
+
+    def wave(turn):
+        az = np.deg2rad(angle) * turn
+        phase = (
+            time - 0.125 + positions[:, :2] @ np.stack((np.cos(az), np.sin(az))) / 343
+        )
+        return np.sin(2 * np.pi * 910 * phase) * (phase > 0) + noise
+
+    gradual = wave(np.clip((time - 0.25) / 0.7, 0, 1))
+    jump = wave(time >= 0.5)
+    estimated, ok = recent._sustained(
+        np,
+        np.stack([gradual, jump]),
+        recent.steering(positions, rays),
+        motion=(recent.field_matrix(positions), rays),
+    )
+    assert ok.tolist() == [True, False]
+    np.testing.assert_allclose(estimated[0], rays[angle // 5], atol=0.05)

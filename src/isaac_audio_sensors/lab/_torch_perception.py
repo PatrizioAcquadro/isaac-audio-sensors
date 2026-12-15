@@ -150,6 +150,13 @@ class TorchPerception:
             else None
         )
 
+        self.field = (
+            torch.tensor(
+                recent.field_matrix(np.asarray(positions, dtype=float)), device=device
+            )
+            if self.adaptive and self.localizer is not None and self.localizer.three_d
+            else None
+        )
         self._adaptive_graph = None
         if (
             num_envs == 1
@@ -175,6 +182,7 @@ class TorchPerception:
             mask,
             three_d=self.localizer.three_d,
             vote_window=self.vote_window,
+            field=self.field,
         )
         return vectors.float(), mask, confidence
 

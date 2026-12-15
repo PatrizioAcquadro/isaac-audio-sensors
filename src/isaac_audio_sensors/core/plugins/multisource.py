@@ -271,6 +271,7 @@ class MaintainedEventLocalizer:
                 mask,
                 three_d=rank == 3,
                 vote_window=np.hanning(512),
+                field=recent.field_matrix(positions) if rank == 3 else None,
             )
             directions = found[mask]
         events = tuple(

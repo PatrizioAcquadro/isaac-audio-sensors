@@ -453,3 +453,10 @@ earlier delivery. Retained negative trials and all previous recordings.
 Checked 55 pages, 490 wiki links, 51 local report and trial references,
 the phase notes, example settings and working diff. No unresolved links
 or whitespace errors. Prior evidence and raw sources were unchanged.
+
+## 2026-12-15 — update: Follow sustained lines during yaw
+
+Documented the waveform-derived rotation and its limits in
+[[topics/isaac-lab-integration]]. Checked both signs of rotation,
+a sudden switch, the earlier raised-array recordings and the unchanged
+stereo stability requirement.

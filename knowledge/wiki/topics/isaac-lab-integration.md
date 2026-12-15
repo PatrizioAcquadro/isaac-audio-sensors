@@ -294,9 +294,14 @@ traveling wave well. This helps when a later reflection dominates.
 A separate 1.6 s causal history can recover the first arrival of
 a sustained line after it leaves the fit window. This requires a
 sharp rise above observed background and at least three settled 25 ms
-slices. The line, its level and the relative channel phases and
-amplitudes must persist. A changing room, turn or gap can invalidate
-the onset. Slowly rising tones may offer none. The extra history
+slices. The line and its energy must persist. Stereo also requires
+stable channel ratios. A noncoplanar array can follow gradual yaw by
+fitting the horizontal rotation between the settled and current
+complex pressure gradients around the array centroid. This rotates
+the onset ray, preserving elevation, only when successive slices
+agree and both quadratures support the rotation. It assumes a locally
+smooth field. Changing reflections, tilt, translation or a gap can
+invalidate the onset. Slowly rising tones may offer none. The extra history
 does not extend warm-up or supply a previous result during silence.
 A standalone Core call must supply that history in the PCM argument.
 The reported support still describes the last 100 ms.

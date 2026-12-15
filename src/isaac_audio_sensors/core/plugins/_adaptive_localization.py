@@ -143,7 +143,36 @@ def _history(xp, samples, size):
     return xp.nn.functional.pad(samples, (padding, 0))
 
 
-def _sustained(xp, samples, grid):
+def field_matrix(positions):
+    """Fit pressure at the centroid and its two horizontal derivatives."""
+    offsets = positions - positions.mean(0)
+    return np.linalg.pinv(np.column_stack((np.ones(len(offsets)), offsets)))[:3].astype(
+        np.complex128
+    )
+
+
+def _rotate_line(xp, ray, field, settled, current):
+    # Multiplying by conjugate pressure cancels the oscillator phase.
+    def gradient(wave):
+        value = wave @ field.T
+        g = value[:, 1:] * value[:, :1].conj()
+        length = xp.sqrt((xp.abs(g) ** 2).sum(1, keepdims=True))
+        return g / xp.clip(length, 1e-12, None)
+
+    u, v = gradient(settled), gradient(current)
+    # Least-squares horizontal rotation of both quadratures. Agreement
+    # falls when a single rotation cannot explain the change.
+    c = (u.conj() * v).sum(1).real
+    s = (u[:, 0].conj() * v[:, 1] - u[:, 1].conj() * v[:, 0]).real
+    agreement = xp.sqrt(c**2 + s**2)
+    scale = xp.clip(agreement, 1e-12, None)
+    x, y = ray[:, 0], ray[:, 1]
+    return xp.stack(
+        ((c * x - s * y) / scale, (s * x + c * y) / scale, ray[:, 2]), 1
+    ), agreement
+
+
+def _sustained(xp, samples, grid, *, motion=None):
     """Reuse an onset only while the same spatial spectral line persists."""
     samples = _history(xp, samples, HISTORY_SAMPLES)
     batch, channels, size = samples.shape
@@ -211,23 +240,34 @@ def _sustained(xp, samples, grid):
     power = (xp.abs(comp) ** 2).sum(1)
     alignment = xp.abs((comp * settled[:, :, None].conj()).sum(1)) ** 2
     full = indices(power.shape[1]) * 400 >= start[:, None] + 400
-    continuous = (
-        (power > 0.2 * (xp.abs(spectrum) ** 2).sum((1, 3)))
-        & (alignment > (0.995 if channels == 2 else 0.98) * power)
-        & (power > 0.05 * xp.amax(power * full, 1)[:, None])
+    continuous = (power > 0.2 * (xp.abs(spectrum) ** 2).sum((1, 3))) & (
+        power > 0.05 * xp.amax(power * full, 1)[:, None]
     )
-    ok = (
+    supported = (
         trigger.any(1)
         & (recent > 0.35)
         & (line > 0.30)
-        & (similarity > 0.9975)
         & (peak > 0.92)
         & (full.sum(1) >= 3)
         & (~full | continuous).all(1)
     )
     if channels > 2:
-        ok &= peak * channels > xp.abs(first.sum(1)) ** 2
-    return fit.argmax(1), ok
+        supported &= peak * channels > xp.abs(first.sum(1)) ** 2
+    consistent = alignment > (0.995 if channels == 2 else 0.98) * power
+    stable = supported & (similarity > 0.9975) & (~full | consistent).all(1)
+    node = fit.argmax(1)
+    if motion is None:
+        return node, stable
+
+    field, vectors = motion
+    ray = vectors[node]
+    moved, agreement = _rotate_line(xp, ray, field, settled, current)
+    # An abrupt change of source on the same frequency invalidates the
+    # onset even if the two endpoint gradients happen to align.
+    step = xp.abs((comp[:, :, 1:] * comp[:, :, :-1].conj()).sum(1)) ** 2
+    smooth = step > 0.95 * power[:, 1:] * power[:, :-1]
+    turning = supported & (agreement > 0.98) & (~full[:, :-1] | smooth).all(1)
+    return xp.where(stable[:, None], ray, moved), stable | turning
 
 
 def _delay(xp, delay, spectrum, diffuse):
@@ -289,7 +329,9 @@ def _inconsistent_tone(xp, spectrum, grid):
     return narrow & unequal & (uniform > xp.amax(travel, 1) + 0.01)
 
 
-def refine(xp, samples, grid, vectors, window, found, mask, *, three_d, vote_window):
+def refine(
+    xp, samples, grid, vectors, window, found, mask, *, three_d, vote_window, field=None
+):
     """Qualify the long-window fit and recover a missing recent primary."""
     raw, broad, slices, spectrum = responses(xp, samples[:, :, -1600:], grid, window)
     m = samples.shape[1]
@@ -345,9 +387,9 @@ def refine(xp, samples, grid, vectors, window, found, mask, *, three_d, vote_win
         spread = xp.amax(broad, 1) - xp.amin(broad, 1)
         flat = (spread < 0.1 * (m - 1) / m) & (xp.amax(raw, 1) < 0.85)
         supported = (supported & ~(line & flat)) | recover
-        sustained, stable = _sustained(xp, samples, grid)
+        sustained, stable = _sustained(xp, samples, grid, motion=(field, vectors))
         stable &= count <= 1
-        found[:, 0] = xp.where(stable[:, None], vectors[sustained], found[:, 0])
+        found[:, 0] = xp.where(stable[:, None], sustained, found[:, 0])
         mask[:, 0] |= stable
         supported |= stable
     mask &= supported[:, None]
