@@ -460,3 +460,9 @@ Documented the waveform-derived rotation and its limits in
 [[topics/isaac-lab-integration]]. Checked both signs of rotation,
 a sudden switch, the earlier raised-array recordings and the unchanged
 stereo stability requirement.
+
+## 2026-12-15 — update: Recover intermittent secondary directions
+
+Updated [[topics/isaac-lab-integration]] with the dual observation
+intervals and current support requirement. Verified matched motion,
+weak sources, partial fades, hard stops and earlier burst controls.

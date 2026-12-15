@@ -260,9 +260,13 @@ physics or scheduling delays.
   For a dominant arrival masking a changing, spectrally sparse
   signal, the adaptive path also estimates a per-frequency channel
   transfer over up to 800 ms. The last six overlapping 32 ms frames
-  supply the votes. This check can only extend a singleton. It
-  requires a separate direction, multi-band energy unexplained by
-  that transfer and temporal support distinct from the primary.
+  can support a separate direction with multi-band energy unexplained
+  by that transfer. For intermittent arrivals, an additional check
+  combines 20 frames (336 ms). The last six must independently select
+  the same lobe within 10°. Both sources must still have support.
+  The second needs a distinct temporal pattern, evidence in the
+  final frame and sustained residual power. These checks can only
+  extend a singleton. They leave the original direction intact.
   These empirical checks do not determine the number of sources.
   Reflections can still create false partners. A weak second voice can
   remain undetected, especially when both voices change rapidly.

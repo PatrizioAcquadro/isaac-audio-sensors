@@ -610,7 +610,18 @@ def _sparse_partner(xp, vectors, nodes, reference, peak, index, energy, fit):
     return ray, clear
 
 
-def _vote_peak(xp, vectors, nodes, rows, focus, index, votes, separation):
+def _separate_peaks(xp, nodes, focus, strength, separation):
+    # Check local maxima before excluding the primary. Otherwise the
+    # shoulder of its lobe can become the largest remaining peak.
+    distance = _planar_separation(xp, focus[:, None], nodes)
+    local = xp.amax(xp.stack([xp.roll(strength, j, 1) for j in range(-4, 5)], 1), 1)
+    peaks = strength * ((distance > separation) & (strength >= local))
+    return peaks, distance
+
+
+def _vote_peak(
+    xp, vectors, nodes, rows, focus, index, votes, separation, *, persistent=False
+):
     """Pool adjacent azimuths, retaining the per-slice temporal evidence."""
     shape = (len(votes), votes.shape[2], len(nodes))
     if xp is np:
@@ -621,13 +632,9 @@ def _vote_peak(xp, vectors, nodes, rows, focus, index, votes, separation):
     else:
         hist = votes.new_zeros(shape)
         hist.scatter_add_(2, index.transpose(1, 2), votes.transpose(1, 2))
-    # Check local maxima before excluding the primary. Otherwise the
-    # shoulder of its lobe can become the largest remaining peak.
     pooled = sum(xp.roll(hist, j, 2) for j in range(-3, 4))
     strength = pooled.sum(1)
-    distance = _planar_separation(xp, focus[:, None], nodes)
-    local = xp.amax(xp.stack([xp.roll(strength, j, 1) for j in range(-4, 5)], 1), 1)
-    peaks = strength * ((distance > separation) & (strength >= local))
+    peaks, distance = _separate_peaks(xp, nodes, focus, strength, separation)
     node = peaks.argmax(1)
     level = peaks[rows, node]
     centered = _planar_separation(xp, node[:, None], nodes)
@@ -637,11 +644,16 @@ def _vote_peak(xp, vectors, nodes, rows, focus, index, votes, separation):
     weights = hist.sum(1) * (centered <= 15)
     ray = weights @ vectors
     ray /= xp.clip((ray**2).sum(1, keepdims=True) ** 0.5, 1e-12, None)
-    distinct = (
-        (level > 2 * competing)
-        & (xp.amax(slices, 1) < 0.75 * level)
-        & (slices[:, -3:].sum(1) > 0.25 * level)
-    )
+    distinct = level > 2 * competing
+    if persistent:
+        # Require the last 112 ms to independently select the same
+        # lobe as the full 336 ms.
+        recent, _ = _separate_peaks(xp, nodes, focus, pooled[:, -6:].sum(1), separation)
+        distinct &= _planar_separation(xp, node, recent.argmax(1)) <= 10
+    else:
+        distinct &= (xp.amax(slices, 1) < 0.75 * level) & (
+            slices[:, -3:].sum(1) > 0.25 * level
+        )
     primary = pooled[rows, :, focus]
     return ray, level, dominant, node, slices, primary, distinct
 
@@ -655,27 +667,33 @@ def _independent_partner(xp, samples, grid, vectors, window, reference):
         else samples.unfold(2, 512, 256)
     )
     z = xp.einsum("bmtf->bfmt", xp.fft.rfft(frames * window, 512)[..., 10:90])
-    y = z[:, :, :, -6:]
+    y = z[:, :, :, -20:]
     focus = (reference @ vectors.T).argmax(1)
     atom = grid[:80] * 0.5
     u = xp.moveaxis(atom[:, :, focus], -1, 0)
     # Fit a fixed per-frequency transfer from the primary beam to
-    # each channel. Only the six latest slices can cast spatial votes.
+    # each channel. Compare short and medium horizons on the same bins.
     a = (u.conj()[..., None] * z).sum(2)
     transfer = (a[:, :, None].conj() * z).sum(3) / xp.clip(
         (xp.abs(a) ** 2).sum(2, keepdims=True), 1e-18, None
     )
-    residual = y - transfer[..., None] * a[:, :, None, -6:]
+    residual = y - transfer[..., None] * a[:, :, None, -20:]
     e = (xp.abs(y) ** 2).sum(2)
     fit = xp.abs(xp.swapaxes(atom.conj(), 1, 2)[None] @ y) ** 2 / xp.clip(
         e[:, :, None], 1e-18, None
     )
     peak = xp.amax(fit, 2)
     index = fit.argmax(2)
-    prior = xp.abs(a[:, :, -6:]) ** 2
-    quality = prior.sum((1, 2)) / xp.clip(e.sum((1, 2)), 1e-18, None)
+    prior = xp.abs(a[:, :, -20:]) ** 2
     nodes = np.arange(72) if xp is np else xp.arange(72, device=z.device)
     sep = _planar_separation(xp, index, focus[:, None, None])
+    persistent, present = _persistent_partner(
+        xp, vectors, nodes, focus, index, peak, prior, sep, e, residual
+    )
+    prior, e = prior[:, :, -6:], e[:, :, -6:]
+    peak, index, sep = peak[:, :, -6:], index[:, :, -6:], sep[:, :, -6:]
+    residual = residual[..., -6:]
+    quality = prior.sum((1, 2)) / xp.clip(e.sum((1, 2)), 1e-18, None)
     weight = (
         xp.clip((peak - 0.84) / 0.16, 0, None) ** 2
         * e
@@ -714,5 +732,43 @@ def _independent_partner(xp, samples, grid, vectors, window, reference):
         & (frac > 0.2)
         & (span > 3)
         & (agreement < 0.6 * level)
+    )
+    present &= (quality > 0.5) & (flat < 0.25)
+    return xp.where(ok[:, None], ray, persistent), ok | present
+
+
+def _persistent_partner(
+    xp, vectors, nodes, focus, index, peak, prior, sep, e, residual
+):
+    """Integrate scattered direct arrivals without carrying a stopped voice."""
+    rows = np.arange(len(e)) if xp is np else xp.arange(len(e), device=e.device)
+    weight = (
+        xp.clip((peak - 0.80) / 0.20, 0, None) ** 2
+        * e
+        / (e + 0.1 * e.mean(1, keepdims=True) + 1e-18)
+    )
+    weight *= (sep <= 15) | (peak > prior / xp.clip(e, 1e-18, None) + 0.08)
+    ray, level, _, node, slices, support, distinct = _vote_peak(
+        xp, vectors, nodes, rows, focus, index, weight, 55, persistent=True
+    )
+    # Require continuing votes from both directions.
+    votes = slices[:, -6:].sum(1)
+    ok = (
+        distinct
+        & (level < support.sum(1))
+        & (support[:, -6:].sum(1) > 3)
+        & (slices[:, :-6].sum(1) > 5)
+        & (votes > 2)
+        & (slices[:, -1] > 0.15)
+        & (xp.minimum(slices, support).sum(1) < 0.45 * level)
+    )
+    # A room tail can retain its direction as it decays. Require the
+    # unexplained power in the lobe to persist, not just the vote count.
+    local = weight * (_planar_separation(xp, index, node[:, None, None]) <= 15)
+    innovation = local * (xp.abs(residual) ** 2).sum(2)
+    fraction = (innovation[:, :, -6:] / xp.clip(e[:, :, -6:], 1e-18, None)).sum((1, 2))
+    power = innovation.sum(1)
+    ok &= (fraction > 0.15 * votes) & (
+        power[:, -6:].mean(1) > 0.25 * power[:, :-6].mean(1)
     )
     return ray, ok

@@ -576,6 +576,22 @@ def test_independent_partner_requires_more_than_a_fading_primary():
     assert valid.tolist() == [False, True]
     np.testing.assert_allclose(ray[1], vectors[24], atol=0.02)
 
+    # A second short glimpse can confirm an earlier masked arrival.
+    # Removing that glimpse must not carry the old one across the gap.
+    visible = ((time > 0.49) & (time < 0.60)) | (time > 0.768)
+    primary = wave(0, [735, 1235, 2040]) * np.where(visible, 0.04, 1)
+    partner = wave(24, [1310, 1790, 2000, 2200]) * 0.25 * visible
+    ray, valid = recent._independent_partner(
+        np,
+        np.stack([primary, primary + partner, primary + partner * (time < 0.75)]),
+        recent.steering(positions, vectors),
+        vectors,
+        np.hanning(512),
+        vectors[[0, 0, 0]],
+    )
+    assert valid.tolist() == [False, True, False]
+    np.testing.assert_allclose(ray[1], vectors[24], atol=0.02)
+
 
 @pytest.mark.parametrize("size", [533, 534])
 def test_adaptive_short_read_includes_partial_tail(size):
