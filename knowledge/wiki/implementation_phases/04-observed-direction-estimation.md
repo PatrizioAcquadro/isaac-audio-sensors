@@ -86,7 +86,12 @@ the window with a low-band rise in newly received audio.
 On December 15, 2026, a follow-up added a check for soft returns
 above predicted reflection decay on arrays of four or more microphones.
 The original 04.4 qualification and default
-behavior stay separate. Fast-turn tracking and physical transfer remain open.
+behavior stay separate.
+
+On December 15, 2026, [[topics/isaac-lab-integration#Dynamic localization|dynamic localization]]
+added a causal motion fit and a check for a return to steady noise.
+Core tests cover both turn signs, a quiet ending, a softer continuation
+and a 40 ms cue. Speech during turns and physical transfer remain open.
 
 ## Artifacts
 

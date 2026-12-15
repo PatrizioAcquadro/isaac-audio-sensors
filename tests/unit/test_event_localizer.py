@@ -136,3 +136,22 @@ def test_peak_contrast_requires_a_finite_coherence_margin():
             )
     with pytest.raises(TypeError, match="peak_contrast"):
         MaintainedEventLocalizer(spatial_coherence_threshold=0.98, peak_contrast=1)
+
+
+def test_dynamic_localization_requires_short_peak_contrast_profile():
+    assert not MaintainedEventLocalizer().dynamic
+    settings = dict(
+        context_duration_s=0.2,
+        dereverberation_enabled=False,
+        spatial_coherence_threshold=0.98,
+        peak_contrast=True,
+    )
+    with pytest.raises(TypeError, match="dynamic"):
+        MaintainedEventLocalizer(dynamic=1, **settings)
+    for change in (
+        dict(peak_contrast=False),
+        dict(dereverberation_enabled=True),
+        dict(context_duration_s=0.25),
+    ):
+        with pytest.raises(ValueError, match="Dynamic localization"):
+            MaintainedEventLocalizer(dynamic=True, **(settings | change))

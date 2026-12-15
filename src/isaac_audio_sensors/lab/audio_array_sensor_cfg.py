@@ -13,6 +13,7 @@ from isaac_audio_sensors.core.constants import DEFAULT_SPEED_OF_SOUND_MPS
 from isaac_audio_sensors.core.effects import EffectsConfig
 from isaac_audio_sensors.core.plugins.multisource import (
     localization_context_samples,
+    validate_dynamic_localization,
     validate_spatial_coherence_threshold,
 )
 from isaac_audio_sensors.lab.audio_array_sensor import AudioArraySensor
@@ -39,6 +40,7 @@ class AudioArraySensorCfg(SensorBaseCfg):
     analytic_ray_tracing: bool = False
     effects: EffectsConfig = EffectsConfig()
     localization_peak_contrast: bool = False
+    localization_dynamic: bool = False
 
     def validate_config(self) -> None:
         if not str(self.prim_path).strip():
@@ -65,6 +67,12 @@ class AudioArraySensorCfg(SensorBaseCfg):
         )
         if not isinstance(self.localization_dereverberation, bool):
             raise TypeError("localization_dereverberation must be a boolean.")
+        validate_dynamic_localization(
+            self.localization_dynamic,
+            self.localization_context_s,
+            self.localization_dereverberation,
+            self.localization_peak_contrast,
+        )
         if (
             not math.isfinite(float(self.speed_of_sound_mps))
             or self.speed_of_sound_mps <= 0.0

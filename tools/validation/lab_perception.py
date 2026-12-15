@@ -148,12 +148,14 @@ def run_stream(
     localization_dereverberation=True,
     localization_spatial_coherence=None,
     localization_peak_contrast=False,
+    localization_dynamic=False,
 ):
     estimator = MaintainedEventLocalizer(
         context_duration_s=localization_context_s,
         dereverberation_enabled=localization_dereverberation,
         spatial_coherence_threshold=localization_spatial_coherence,
         **({"peak_contrast": True} if localization_peak_contrast else {}),
+        **({"dynamic": True} if localization_dynamic else {}),
     )
     positions = np.array(data["positions"], dtype=float, copy=True)
     positions.setflags(write=False)
@@ -489,6 +491,7 @@ def main():
     parser.add_argument("--no-localization-wpe", action="store_true")
     parser.add_argument("--localization-spatial-coherence", type=float)
     parser.add_argument("--localization-peak-contrast", action="store_true")
+    parser.add_argument("--localization-dynamic", action="store_true")
     args = parser.parse_args()
     if not np.isfinite(args.threshold_dbfs):
         parser.error("--threshold-dbfs must be finite.")
@@ -527,6 +530,7 @@ def main():
         "localization_dereverberation": not args.no_localization_wpe,
         "localization_spatial_coherence": args.localization_spatial_coherence,
         "localization_peak_contrast": args.localization_peak_contrast,
+        "localization_dynamic": args.localization_dynamic,
         "matching_policy": "maximum valid cardinality, then minimum total angle",
     }
     args.out.parent.mkdir(parents=True, exist_ok=True)
@@ -547,6 +551,7 @@ def main():
                     localization_dereverberation=not args.no_localization_wpe,
                     localization_spatial_coherence=args.localization_spatial_coherence,
                     localization_peak_contrast=args.localization_peak_contrast,
+                    localization_dynamic=args.localization_dynamic,
                 )
             )
         lengths = {d["samples"].shape[-1] for d in data}
@@ -572,6 +577,7 @@ def main():
                 if args.localization_peak_contrast
                 else {}
             ),
+            **({"localization_dynamic": True} if args.localization_dynamic else {}),
         )
         ids = torch.arange(len(data), device="cuda:0")
         values = torch.tensor(

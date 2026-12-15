@@ -41,6 +41,19 @@ def validate_spatial_coherence_threshold(
         raise ValueError("Peak contrast requires spatial coherence below 1.")
 
 
+def validate_dynamic_localization(enabled, context_s, dereverberation, peak_contrast):
+    if not isinstance(enabled, bool):
+        raise TypeError("dynamic must be a boolean.")
+    if enabled and (
+        not peak_contrast
+        or dereverberation
+        or localization_context_samples(context_s) != 3200
+    ):
+        raise ValueError(
+            "Dynamic localization requires peak contrast, 0.2 s context and WPE off."
+        )
+
+
 class MaintainedEventLocalizer:
     """Localize independent frame events; retain no source identities.
 
@@ -53,6 +66,9 @@ class MaintainedEventLocalizer:
     independent changes in channel ratios can reveal another direction.
     Recent coherent waves can support steady speech or supply a missing primary.
     Use with 0.2 s, no WPE and coherence 0.98 for the indoor speech pilot.
+    With dynamic=True, four-channel planar arrays also check for motion
+    and a return to the noise floor using the last 200 ms of received audio.
+    Other layouts retain their existing localization behavior.
     Physical recordings and arbitrary rooms are unqualified.
     Stereo and other planar sample rates keep the existing single-event role.
     All dependencies remain lazy.
@@ -70,6 +86,7 @@ class MaintainedEventLocalizer:
         dereverberation_enabled: bool = True,
         spatial_coherence_threshold: float | None = None,
         peak_contrast: bool = False,
+        dynamic: bool = False,
     ) -> None:
         if not isinstance(dereverberation_enabled, bool):
             raise TypeError("dereverberation_enabled must be a boolean.")
@@ -78,6 +95,10 @@ class MaintainedEventLocalizer:
             spatial_coherence_threshold, peak_contrast=peak_contrast
         )
         self.peak_contrast = peak_contrast
+        validate_dynamic_localization(
+            dynamic, context_duration_s, dereverberation_enabled, peak_contrast
+        )
+        self.dynamic = dynamic
         self.spatial_coherence_threshold = spatial_coherence_threshold
         self.context_samples = localization_context_samples(context_duration_s)
         self.consumer_context_duration_s = self.context_samples / 16000
@@ -158,6 +179,7 @@ class MaintainedEventLocalizer:
                 else GroupSparseCovariance(
                     spatial_coherence_threshold=self.spatial_coherence_threshold,
                     peak_contrast=self.peak_contrast,
+                    dynamic=self.dynamic,
                 )
             )
         directions, diagnostics = self._spatial.localize(
@@ -196,4 +218,9 @@ class MaintainedEventLocalizer:
             "dereverberation_enabled": self.dereverberation_enabled,
             "spatial_coherence_threshold": self.spatial_coherence_threshold,
             **({"peak_contrast": True} if self.peak_contrast else {}),
+            **(
+                {"dynamic": bool(len(positions) == 4 and rank == 2)}
+                if self.dynamic
+                else {}
+            ),
         }

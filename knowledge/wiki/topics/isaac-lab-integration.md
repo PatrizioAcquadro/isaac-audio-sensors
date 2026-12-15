@@ -169,6 +169,38 @@ There is no extra history, waiting period, scene input or source-count
 cap. Strong reflections, incorrect anchors, correlated sources and
 fast turns remain failure modes. This setting is experimental.
 
+### Dynamic localization
+
+Add `localization_dynamic=True` to the 200 ms peak contrast configuration
+above, with WPE off. In Core use `MaintainedEventLocalizer(dynamic=True,
+peak_contrast=True, context_duration_s=0.2, dereverberation_enabled=False,
+spatial_coherence_threshold=0.98)`. Both options default to off. The
+[Core example](../../../examples/core/dynamic_localization.py) uses a
+four-microphone planar array at 16 kHz. Other layouts keep their existing
+behavior. This experimental setting adds no state across windows.
+
+After peak selection, Core and CUDA use the same
+[calculation](../../../src/isaac_audio_sensors/core/plugins/_dynamic_localization.py)
+on the received mixture. Compare straight paths around the azimuth grid
+with the strongest fixed direction using phase-normalized steered power
+in the latest six 25 ms slices. Slopes range from −15° to 15° in 5° steps
+per slice. Update a single bearing only when the path starts within 30°
+of it, ends at least 10° away, scores at least 0.4 in every slice and
+beats the best static mean by at least 0.02. Use the last fitted direction
+without extrapolation. Rapid source switches can resemble motion. Sparse
+speech and multiple candidates can leave the old direction in place.
+
+For offsets, take the largest per-channel mean square in each 25 ms
+slice. Clear the set if the latest four have a maximum at most 1.5 times
+their minimum and at most a quarter of the previous four's maximum, and
+every recent unwhitened beam has normalized power below 0.375. Power is
+normalized by the microphone count times total channel energy. These
+empirical limits can miss a weak arrival on a diffuse background or
+retain a coherent reflection. Check `bearing_deg_mask` on each read.
+Detector activity can outlast a bearing and span a restart. The option
+never creates a new direction in an empty set or a new detector edge.
+See [[experiments/sdk-paper-motion|motion and transient measurements]].
+
 ## Observation Contract
 
 `AudioArraySensorData.from_observations(observations, *, max_observations=1, max_doa_candidates=2, device=...)` accepts one ordered sequence of `AudioObservation` values per environment. It accepts no frames, snapshots, truth, source state, or free-form diagnostic maps. The scalar reference packs observations on the host and transfers each tensor to the requested device; this is not the scalable CUDA perception path.
@@ -318,6 +350,9 @@ Subphase 07.3 keeps the scalar reference and CUDA paths behind the existing sens
 The live smoke defaults to 16 active environments on a supported CUDA GPU; larger `--perf-envs` values remain explicit exploratory measurements. Paired received-PCM validation is consolidated in `tools/validation/lab_perception.py`, with 36 maintained stationary inputs under `local/lab/received_stationary/`. The retired temporal campaign loaders and streaming-candidate interface are not compatibility paths.
 
 ## Version Notes
+
+2026-12-15. Core and CUDA can refine a single moving bearing and clear
+unsupported directions within the same 200 ms peak contrast window.
 
 2026-12-14. The optional quiet-speech check can now confirm fading
 arrivals using recent microphone evidence within the same context.

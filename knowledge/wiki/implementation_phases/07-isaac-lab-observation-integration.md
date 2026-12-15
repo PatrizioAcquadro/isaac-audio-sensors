@@ -60,6 +60,14 @@ shapes and clocks are unchanged.
 The [development results](../experiments/sdk-paper-overlap.md#engineering-follow-up--peak-contrast)
 cover controlled replay and short loaded runs only.
 
+#### Optional motion and offset checks (2026-12-15)
+
+The [[topics/isaac-lab-integration#Dynamic localization|dynamic option]]
+runs after peak selection and before packing in each environment. The
+reference backend and CUDA share the same rules. Tests cover deferred
+reads, independent reset, context warm-up and a missing pose interval.
+No observation fields or detector timings changed.
+
 #### Later clock maintenance (2026-12-14)
 
 The [[experiments/sdk-paper-runtime|SDK paper checks]] identified a second

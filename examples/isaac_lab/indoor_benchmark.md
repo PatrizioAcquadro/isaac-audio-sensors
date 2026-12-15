@@ -85,6 +85,9 @@ run_indoor() (
   if [ "$#" -ge 5 ]; then trace=(--trace-poses); fi
   profile=()
   if [ "$1" = checkout ] && [ "${7:-}" = contrast ]; then profile=(--peak-contrast); fi
+  if [ "$1" = checkout ] && [ "${7:-}" = dynamic ]; then
+    profile=(--peak-contrast --dynamic-localization)
+  fi
   run="$B/$2"
   export PYTHONPATH="$sdk:$PWD/$B/deps:$PWD"
   export CUDA_VISIBLE_DEVICES=0
@@ -333,6 +336,28 @@ run="$B/cues-turn"
 PYTHONPATH="$PWD/src:$PWD" "$py" tools/validation/motion_response.py \
   --run "$run" --transients > "$run.motion.json"
 ```
+
+For the two opt-in profiles, reuse the same cue file and turn. The Core
+example needs just the checkout and the room extra.
+
+```bash
+PYTHONPATH="$PWD/src" "$py" examples/core/dynamic_localization.py
+for profile in contrast dynamic; do
+  run="$B/cues-turn-$profile"
+  run_indoor checkout "cues-turn-$profile" 15 "$B/cues.wav" turn 300 "$profile"
+  PYTHONPATH="$PWD/src:$PWD" "$py" tools/validation/motion_response.py \
+    --run "$run" --transients > "$run.motion.json"
+done
+```
+
+In Lab, add `localization_dynamic=True` to the peak contrast settings
+above. On a four-microphone planar array at 16 kHz, this can update a
+single bearing during motion or clear bearings when only a steady noise
+floor remains. Check `bearing_deg_mask` before following a bearing. The
+detector can stay active after the bearing clears. A held detection across
+a short pause cannot establish a separate onset. Both options default to
+off. See the [motion study](../../knowledge/wiki/experiments/sdk-paper-motion.md)
+for missed cues and limits on speech.
 
 For a separate speech comparison repeat with a licensed eight-second
 mono WAV, fresh output names and omit `--transients` from scoring.

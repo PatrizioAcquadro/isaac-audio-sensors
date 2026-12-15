@@ -224,3 +224,44 @@ def test_narrow_tone_cannot_supply_a_fallback_peak():
     assert not len(fallback.localize(tone, POSITIONS, 16000)[0])
     broad = microphone_signals(1, reflection=0)
     assert len(fallback.localize(broad, POSITIONS, 16000)[0]) == 1
+
+
+def test_dynamic_localization_follows_turns_and_clears_only_the_stopped_signal():
+    import json
+
+    from examples.core.dynamic_localization import POSITIONS, received_samples
+    from isaac_audio_sensors.core.plugins.multisource import MaintainedEventLocalizer
+
+    settings = dict(
+        context_duration_s=0.2,
+        dereverberation_enabled=False,
+        spatial_coherence_threshold=0.98,
+        peak_contrast=True,
+    )
+    baseline = MaintainedEventLocalizer(**settings)
+    dynamic = MaintainedEventLocalizer(**settings, dynamic=True)
+    for speed in (-300, 300):
+        samples = received_samples(speed)
+        old, _ = baseline.localize(samples, POSITIONS, 16000)
+        current, diagnostic = dynamic.localize(samples, POSITIONS, 16000)
+        assert diagnostic["motion_refined"]
+        json.dumps(diagnostic, allow_nan=False)
+        target = (20 - speed * 0.2) % 360
+        assert len(old) == len(current) == 1
+        assert abs(old[0].estimated_bearing_deg - target) > 20
+        assert current[0].estimated_bearing_deg == pytest.approx(target, abs=12)
+
+    steady = received_samples(0)
+    stopped = steady.copy()
+    stopped[:, 1600:] = 0
+    assert baseline.localize(stopped, POSITIONS, 16000)[0]
+    events, diagnostic = dynamic.localize(stopped, POSITIONS, 16000)
+    assert not events and diagnostic["reason"] == "quiet_tail"
+    soft = steady.copy()
+    soft[:, 1600:] *= 0.1
+    cue = np.zeros_like(steady)
+    cue[:, 1600:2240] = steady[:, 1600:2240]
+    for signal in (steady, soft, cue):
+        events, _ = dynamic.localize(signal, POSITIONS, 16000)
+        assert len(events) == 1
+        assert events == baseline.localize(signal, POSITIONS, 16000)[0]

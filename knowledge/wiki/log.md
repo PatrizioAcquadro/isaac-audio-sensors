@@ -275,3 +275,14 @@ motion limitations in the overlap study. Updated status and roadmap.
 Checked wiki structure, links, coverage, code, thresholds and
 measurements. Verified the two target counts by noise level against
 the per-update records and checked Markdown whitespace.
+
+## 2026-12-15 — update: Add optional dynamic localization
+
+Updated the Lab interface, Core direction and CUDA integration histories,
+index and benchmark guide for motion refinement and quiet bearings.
+
+## 2026-12-15 — lint: Check the dynamic localization interface
+
+Checked the allowed tree, phase attribution, links, index, configuration
+names, mask semantics, whitespace and both runnable examples for the
+new option. The motion scorer also read the captured turn.

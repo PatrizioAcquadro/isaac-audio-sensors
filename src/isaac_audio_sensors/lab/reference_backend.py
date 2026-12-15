@@ -37,6 +37,7 @@ class ReferenceBackend:
         localization_dereverberation: bool = True,
         localization_spatial_coherence: float | None = None,
         localization_peak_contrast: bool = False,
+        localization_dynamic: bool = False,
         effects: EffectsConfig,
         snapshots: Sequence[AudioSceneSnapshot],
         array_ids: Sequence[str],
@@ -85,6 +86,7 @@ class ReferenceBackend:
                 localization_dereverberation=localization_dereverberation,
                 localization_spatial_coherence=localization_spatial_coherence,
                 localization_peak_contrast=localization_peak_contrast,
+                localization_dynamic=localization_dynamic,
                 max_observations=None,
             )
             for _ in self.snapshots

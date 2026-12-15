@@ -1029,6 +1029,7 @@ def main():
     parser.add_argument("--wpe", action="store_true")
     parser.add_argument("--spatial-coherence", type=float, default=None)
     parser.add_argument("--peak-contrast", action="store_true")
+    parser.add_argument("--dynamic-localization", action="store_true")
     parser.add_argument("--motion", choices=MOTIONS, default="joint")
     parser.add_argument("--translation-speed-m-s", type=float, default=1.0)
     parser.add_argument(
@@ -1067,6 +1068,12 @@ def main():
     validate_spatial_coherence_threshold(args.spatial_coherence)
     if args.peak_contrast and args.spatial_coherence in (None, 1):
         parser.error("Peak contrast requires coherence between 0 and 1.")
+    if args.dynamic_localization and (
+        not args.peak_contrast or args.wpe or args.context_s != 0.2
+    ):
+        parser.error(
+            "Dynamic localization requires peak contrast, 0.2 s context and WPE off."
+        )
     if args.acoustic_envelope and (not args.geometry_library or args.acoustic_stage):
         parser.error("--acoustic-envelope requires the built-in Geometry room")
     if args.noise_dbfs is not None and (
@@ -1242,6 +1249,11 @@ def main():
                         **(
                             {"localization_peak_contrast": True}
                             if args.peak_contrast
+                            else {}
+                        ),
+                        **(
+                            {"localization_dynamic": True}
+                            if args.dynamic_localization
                             else {}
                         ),
                         backend="geometry_acoustics"

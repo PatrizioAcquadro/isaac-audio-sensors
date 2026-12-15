@@ -23,7 +23,7 @@
 - [[topics/geometry-acoustics|Geometry Acoustics]] — USD preparation, materials, native providers, and configuration.
 - [[topics/public-contracts-and-recording|Public Contracts and Recording]] — signals, frames, truth, datasets, and splits.
 - [[topics/isaac-sim-and-kit|Isaac Sim and Kit]] — live sensors, authoring, instruments, and lifecycle.
-- [[topics/isaac-lab-integration|Isaac Lab Integration]] — bindings, tensors, masks, and clocks.
+- [[topics/isaac-lab-integration|Isaac Lab Integration]] — bindings, tensors, masks, clocks and optional dynamic localization.
 - [[topics/validation-and-release|Validation and Release]] — host and GPU checks, reference parity, directional accuracy, and release audits.
 - [[topics/onr-video-production|ONR Video Production]] — delivered demonstrations, evidence, and remaining reviews.
 

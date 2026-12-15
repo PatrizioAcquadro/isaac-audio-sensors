@@ -11,6 +11,7 @@ import numpy as np
 from scipy.sparse.csgraph import minimum_spanning_tree
 from scipy.spatial import cKDTree
 
+from isaac_audio_sensors.core.plugins import _dynamic_localization as dynamic_doa
 from isaac_audio_sensors.core.plugins.adapters import _validate_doa_inputs
 from isaac_audio_sensors.core.plugins.pyroomacoustics import _stft
 
@@ -335,6 +336,7 @@ class GroupSparseCovariance:
         *,
         spatial_coherence_threshold=None,
         peak_contrast: bool = False,
+        dynamic: bool = False,
     ):
         from isaac_audio_sensors.core.plugins.multisource import (
             validate_spatial_coherence_threshold,
@@ -344,6 +346,7 @@ class GroupSparseCovariance:
             spatial_coherence_threshold, peak_contrast=peak_contrast
         )
         self.peak_contrast = peak_contrast
+        self.dynamic = dynamic
         self.spatial_coherence_threshold = spatial_coherence_threshold
         self.threshold = threshold
         self.nfft, self.hop = 1024, 128
@@ -467,9 +470,20 @@ class GroupSparseCovariance:
         )
         diagnostic.update(solver_diagnostic)
         diagnostic["frequency_bins"] = len(frequencies)
-        return self.events(
+        found, diagnostic = self.events(
             vectors, coefficients[:, :-2].mean(axis=0), near, diagnostic, evidence
         )
+        if self.dynamic and microphones == 4 and len(vectors) == 72 and len(found):
+            quiet, moving, end = dynamic_doa.refine(
+                np, samples[None], evidence[1], vectors, found[:1], *dynamic_doa.TABLES
+            )
+            if quiet[0]:
+                found = found[:0]
+                diagnostic.update(status="no_events", scores=[], reason="quiet_tail")
+            elif len(found) == 1 and moving[0]:
+                found = end
+                diagnostic["motion_refined"] = True
+        return found, diagnostic
 
     def events(self, vectors, histogram, near, diagnostics, evidence=None):
         # Float32 reduction order can break ties across the same peak plateau.

@@ -401,8 +401,9 @@ def test_perception_partial_reset_and_capacity(
     assert result.observation_mask.sum(dim=1).tolist() == [min(2, capacity), 0]
 
 
+@pytest.mark.parametrize("dynamic", [False, True])
 def test_entity_received_pcm_matches_core_and_partial_reset(
-    cuda, tmp_path, monkeypatch
+    cuda, tmp_path, monkeypatch, dynamic
 ):
     from types import SimpleNamespace
 
@@ -462,13 +463,14 @@ def test_entity_received_pcm_matches_core_and_partial_reset(
     )
     cfg = SimpleNamespace(
         speed_of_sound_mps=343,
-        localization_context_s=0.75,
-        localization_dereverberation=True,
-        localization_spatial_coherence=None,
-        localization_peak_contrast=False,
+        localization_context_s=0.2 if dynamic else 0.75,
+        localization_dereverberation=not dynamic,
+        localization_spatial_coherence=0.98 if dynamic else None,
+        localization_peak_contrast=dynamic,
+        localization_dynamic=dynamic,
         update_period=0.1,
         energy_threshold_dbfs=-60,
-        doa_enabled=False,
+        doa_enabled=dynamic,
         max_observations=1,
         max_doa_candidates=2,
     )
@@ -517,6 +519,9 @@ def test_entity_received_pcm_matches_core_and_partial_reset(
         actual = gpu.perception.history[0, :, -(end - previous) :].cpu().numpy()
         np.testing.assert_allclose(actual, block.samples, rtol=2e-4, atol=2e-7)
         previous = end
+        if dynamic and tick == 17:
+            obs = gpu.perception.observations(gpu.ids)
+            assert obs.bearing_deg_mask.all()
     retained = gpu.perception.history[0].clone()
     gpu.reset(torch.tensor([1], device=cuda))
     torch.testing.assert_close(gpu.perception.history[0], retained)
@@ -526,6 +531,7 @@ def test_entity_received_pcm_matches_core_and_partial_reset(
     gpu.acquire(times)
     assert gpu.perception.discontinuity.all()
     assert not gpu.perception.history.any()
+    assert not gpu.perception.observations(gpu.ids).observation_mask.any()
     times += 1 / 60
     gpu.acquire(times)
     assert not gpu.perception.discontinuity.any()
@@ -676,3 +682,41 @@ def test_peak_contrast_batch_isolation_and_replay(cuda):
             assert errors.min(axis=0).max() < 0.1
         alone, selected = localizer.localize(samples[i : i + 1])
         torch.testing.assert_close(valid, alone[0, selected[0]], atol=1e-5, rtol=1e-4)
+
+
+def test_dynamic_localization_deferred_read_and_partial_reset(cuda):
+    from examples.core.dynamic_localization import POSITIONS, received_samples
+    from isaac_audio_sensors.lab._torch_perception import TorchPerception
+
+    pipeline = TorchPerception(
+        num_envs=2,
+        positions=POSITIONS,
+        threshold_dbfs=-60,
+        doa_enabled=True,
+        max_observations=2,
+        max_doa_candidates=2,
+        device=cuda,
+        localization_context_s=0.2,
+        localization_dereverberation=False,
+        localization_spatial_coherence=0.98,
+        localization_peak_contrast=True,
+        localization_dynamic=True,
+    )
+    ids = torch.arange(2, device=cuda)
+    stopped = received_samples(0)
+    stopped[:, 1600:] = 0
+    x = torch.tensor(np.stack([received_samples(300), stopped]), device=cuda)
+    count = torch.full((2,), 1600, device=cuda)
+    for block in x.split(1600, dim=-1):
+        pipeline.ingest(ids, block, count)
+    result = pipeline.observations(ids)
+    assert pipeline.active.tolist() == [True, True]
+    assert result.observation_mask.sum(-1).tolist() == [1, 0]
+    assert result.bearing_deg[0, 0].item() == pytest.approx(320, abs=12)
+    assert torch.equal(result.bearing_deg_mask, result.observation_mask)
+    pipeline.reset(ids[1:])
+    pipeline.ingest(ids[1:], x[:1, :, :1600], count[:1])
+    repeated = pipeline.observations(ids)
+    assert pipeline.last_processed.tolist() == [3200, 1600]
+    assert torch.equal(result.bearing_deg, repeated.bearing_deg)
+    assert torch.equal(result.observation_mask, repeated.observation_mask)

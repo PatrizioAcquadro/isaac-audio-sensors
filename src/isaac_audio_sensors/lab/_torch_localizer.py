@@ -7,6 +7,8 @@ import math
 import numpy as np
 import torch
 
+from isaac_audio_sensors.core.plugins import _dynamic_localization as dynamic_doa
+
 
 def dereverberate(samples: torch.Tensor) -> torch.Tensor:
     """NARA WPE with independent floors and rank-aware weighted least squares."""
@@ -77,9 +79,11 @@ class TorchEventLocalizer:
         dereverberation_enabled: bool = True,
         spatial_coherence_threshold: float | None = None,
         peak_contrast: bool = False,
+        dynamic: bool = False,
     ) -> None:
         from isaac_audio_sensors.core.plugins.multisource import (
             localization_context_samples,
+            validate_dynamic_localization,
             validate_spatial_coherence_threshold,
         )
 
@@ -88,6 +92,9 @@ class TorchEventLocalizer:
             spatial_coherence_threshold, peak_contrast=peak_contrast
         )
         self.peak_contrast = peak_contrast
+        validate_dynamic_localization(
+            dynamic, context_duration_s, dereverberation_enabled, peak_contrast
+        )
         self.spatial_coherence_threshold = spatial_coherence_threshold
         if not isinstance(dereverberation_enabled, bool):
             raise TypeError("dereverberation_enabled must be a boolean.")
@@ -103,6 +110,11 @@ class TorchEventLocalizer:
             np.zeros((len(positions), self.context_samples)), positions, 16000
         )
         self.three_d = np.linalg.matrix_rank(positions - positions[0]) == 3
+        self.dynamic = dynamic and len(positions) == 4 and not self.three_d
+        if self.dynamic:
+            self.dynamic_tables = tuple(
+                torch.tensor(t, device=device) for t in dynamic_doa.TABLES
+            )
         self.vectors = torch.tensor(vectors, dtype=torch.float64, device=device)
         self.bins = torch.tensor(bins, device=device)
         # Build in reference precision once; runtime fitting uses float32.
@@ -230,6 +242,18 @@ class TorchEventLocalizer:
                 histogram = self._fit(processed)
         with torch.profiler.record_function("audio.peaks"):
             directions, mask = self._events(histogram, evidence)
+            if self.dynamic:
+                quiet, moving, end = dynamic_doa.refine(
+                    torch,
+                    processed,
+                    self.steering,
+                    self.vectors,
+                    directions[:, 0],
+                    *self.dynamic_tables,
+                )
+                update = moving & (mask.sum(-1) == 1)
+                directions[:, 0] = torch.where(update[:, None], end, directions[:, 0])
+                mask &= ~quiet[:, None]
             return directions.float(), mask
 
     def _spectrum(self, samples):

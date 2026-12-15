@@ -216,6 +216,7 @@ def test_cfg_and_data_contract_are_minimal_and_fixed_shape():
     assert cfg.localization_dereverberation is True
     assert cfg.localization_spatial_coherence is None
     assert cfg.localization_peak_contrast is False
+    assert cfg.localization_dynamic is False
     assert AudioArraySensorCfg(prim_path="/World/Audio").max_observations == 1
     assert cfg.max_doa_candidates == 2
     data = AudioArraySensorData.allocate(num_envs=2, max_observations=2, device="cpu")
