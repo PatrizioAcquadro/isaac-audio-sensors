@@ -83,6 +83,8 @@ run_indoor() (
   if [ "$1" = checkout ]; then sdk="$PWD/src"; fi
   trace=()
   if [ "$#" -ge 5 ]; then trace=(--trace-poses); fi
+  profile=()
+  if [ "$1" = checkout ] && [ "${7:-}" = contrast ]; then profile=(--peak-contrast); fi
   run="$B/$2"
   export PYTHONPATH="$sdk:$PWD/$B/deps:$PWD"
   export CUDA_VISIBLE_DEVICES=0
@@ -92,7 +94,7 @@ run_indoor() (
     --camera-eye 0 -2.2 1.8 --camera-target .3 .6 1.3 --camera-aperture-mm 32 \
     --motion "${5:-joint}" "${trace[@]}" --translation-speed-m-s 1 \
     --distance-m 2.25 --head-speed-deg-s "${6:-90}" --source-speed-m-s 1 \
-    --context-s .2 --spatial-coherence .98 --noise-dbfs -65 \
+    --context-s .2 --spatial-coherence .98 "${profile[@]}" --noise-dbfs -65 \
     --geometry-library "${STEAM:?}" --specular-library "$PWD/$B/libias_specular.so" \
     --acoustic-stage examples/isaac_lab/indoor_single_voice_room.usda \
     --diagnostic-updates 0
@@ -112,6 +114,30 @@ benchmark archives, separate from SDK dataset sessions. Inspect `status`,
 `error`, `sdk_import`, `render.png`, `camera_minima`, actual frame counts and
 `gpu_load`. Preserve every attempt. Use a new name for a retry. A measured
 run can fail the timing or quality criteria.
+
+### Check for extra bearings with peak contrast
+
+The checkout supports opt-in peak contrast. Keep the room, input and clock
+fixed and compare the same single source with and without the option.
+The replay reads the setting from each report. Earlier reports default to off.
+
+```bash
+run_indoor checkout static-hard 15 "$B/probe.wav" static 90
+run_indoor checkout static-contrast 15 "$B/probe.wav" static 90 contrast
+PYTHONPATH="$PWD/src" "$py" examples/core/overlapping_sources.py
+```
+
+The [Core example](../core/overlapping_sources.py) compares two simultaneous
+signals with reflections. In a Lab scene with multiple emitters, configure
+`AudioArraySensorCfg` with `doa_enabled=True`, `update_period=0.1`,
+`energy_threshold_dbfs=-60`, `localization_context_s=0.2`,
+`localization_dereverberation=False`, `localization_spatial_coherence=0.98`
+and `localization_peak_contrast=True`. Allocate enough observation slots
+to see additional directions (the benchmark uses `max_observations=32`).
+Check the valid mask and truncation flag. The estimator can return no
+directions, and a reflected peak can still look like a separate source.
+See the [matched comparisons](../../knowledge/wiki/experiments/sdk-paper-overlap.md)
+for the measured limits on speech.
 
 ## Rebuild the quality versus latency table
 

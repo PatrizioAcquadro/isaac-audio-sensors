@@ -403,6 +403,7 @@ def main():
         localization_context_s=report["args"]["context_s"],
         localization_dereverberation=report["args"]["wpe"],
         localization_spatial_coherence=report["args"]["spatial_coherence"],
+        localization_peak_contrast=report["args"].get("peak_contrast", False),
     )
     live = score_live(data, report, outputs)
     comparisons = [
