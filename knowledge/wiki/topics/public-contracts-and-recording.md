@@ -90,6 +90,9 @@ when it differs from the fit at onset. The SDK
 does not fill missing elevation with zero or publish a mirror guess.
 Unsupported geometry, insufficient context and too few
 valid channels remain distinguishable from a completed empty decision.
+In adaptive mode the pipeline can retain up to 25,600 samples per
+channel for supporting evidence. The available sample count can exceed
+the required count. Read the context completion flag for readiness.
 The effective active-frame settings appear under `perception.localization`.
 The legacy sparse profiles still omit confidence. Detection scores
 remain independent and optional.

@@ -475,9 +475,13 @@ class AudioPerceptionPipeline:
             else np.concatenate((np.asarray(previous), values), axis=1)
         )
         required_samples = round(duration * block.sample_rate_hz)
-        if buffered.shape[1] > required_samples:
+        history = getattr(self._doa_component, "consumer_history_samples", None)
+        limit = required_samples
+        if callable(history):
+            limit = max(limit, history(block.sample_rate_hz))
+        if buffered.shape[1] > limit:
             buffered = np.array(
-                buffered[:, -required_samples:],
+                buffered[:, -limit:],
                 copy=True,
                 order="C",
             )
@@ -489,7 +493,7 @@ class AudioPerceptionPipeline:
             "required_sample_count": required_samples,
             "available_duration_s": buffered.shape[1] / block.sample_rate_hz,
             "available_sample_count": int(buffered.shape[1]),
-            "complete": buffered.shape[1] == required_samples,
+            "complete": buffered.shape[1] >= required_samples,
         }
 
     def _apply_doa_temporal_policy(

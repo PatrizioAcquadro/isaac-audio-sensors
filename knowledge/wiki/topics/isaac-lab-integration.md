@@ -265,11 +265,15 @@ physics or scheduling delays.
   check cannot distinguish every echo. A weak, flat spatial response
   to a concentrated tone can also leave the observation empty.
   Horizontal arrays never supply an elevation sign.
-- Horizontal stereo uses 250 ms of history. Current spatial support is
+- Horizontal stereo uses a 250 ms delay fit. Current spatial support is
   still required in the latest 100 ms. Weak broadband delays can use
   all ten slices with more weight on recent ones. When one line
   dominates a weak whitened response,
-  the recent unwhitened power chooses the delay. A moving source can
+  the recent unwhitened power chooses the delay. For weak broadband
+  responses away from broadside and the physical delay limit, a
+  diffuse-field correction can move the peak by at most 5% of the
+  one-sided delay range. The correction assumes isotropic reflections.
+  It can overcorrect in a directional echo. A moving source can
   outrun the longer estimate. Read both candidate slots and the
   ambiguity mask. A truncated pair is incomplete. A tilted or zero-length
   baseline is unsupported. Legacy entity localization still requires
@@ -278,8 +282,14 @@ physics or scheduling delays.
 For stereo and raised arrays, the adaptive path can steer the first
 6 ms of a sharp rise in a concentrated tone. The onset has to fit a
 traveling wave well. This helps when a later reflection dominates.
-The search stays within the current causal context. A turn or a new
-event can make that onset stale, and a gentle fade-in may offer none.
+A separate 1.6 s causal history can recover the first arrival of
+a sustained line after it leaves the fit window. This requires a
+sharp rise above observed background and at least three settled 25 ms
+slices. The line, its level and the relative channel phases and
+amplitudes must persist. A changing room, turn or gap can invalidate
+the onset. Slowly rising tones may offer none. The extra history
+does not extend warm-up or supply a previous result during silence.
+A standalone Core call must supply that history in the PCM argument.
 The reported support still describes the last 100 ms.
 
 On CUDA, `processing_status` exposes effective `localization_dynamic`

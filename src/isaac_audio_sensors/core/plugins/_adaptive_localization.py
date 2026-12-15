@@ -2,6 +2,8 @@
 
 import numpy as np
 
+HISTORY_SAMPLES = 25600  # 1.6 s at 16 kHz. Does not delay startup.
+
 
 def current_activity(xp, samples, threshold_dbfs):
     """Energy in this read, without borrowing an earlier token's silence."""
@@ -30,7 +32,12 @@ def stereo_tables(positions):
     offset = np.arccos(np.arange(-199, 200, 2) / 200)
     rays = np.stack((axis - offset, axis + offset), axis=1)
     vectors = np.stack([np.cos(rays[:, 0]), np.sin(rays[:, 0])], axis=1)
-    return steering(positions[:, :2], vectors), np.degrees(rays) % 360, np.hanning(400)
+    grid = steering(positions[:, :2], vectors)
+    # Expected cross-channel term for a spherically diffuse field.
+    hz = np.fft.rfftfreq(512, 1 / 16000)[10:193]
+    coherence = np.sinc(2 * hz * np.hypot(x, y) / 343)
+    diffuse = coherence[:, None] * (grid[:, 0].conj() * grid[:, 1]).real
+    return grid, np.degrees(rays) % 360, np.hanning(400), diffuse
 
 
 def responses(xp, samples, grid, window):
@@ -120,13 +127,136 @@ def _arrival(xp, samples, grid):
     return fit.argmax(1), clear
 
 
-def stereo(xp, samples, grid, rays, window):
+def _history(xp, samples, size):
+    """Match the device history's left padding before the buffer fills."""
+    if samples.shape[-1] >= size:
+        return samples[:, :, -size:]
+    padding = size - samples.shape[-1]
+    if xp is np:
+        return np.pad(samples, ((0, 0), (0, 0), (padding, 0)))
+    return xp.nn.functional.pad(samples, (padding, 0))
+
+
+def _sustained(xp, samples, grid):
+    """Reuse an onset only while the same spatial spectral line persists."""
+    samples = _history(xp, samples, HISTORY_SAMPLES)
+    batch, channels, size = samples.shape
+
+    def indices(n):
+        return np.arange(n) if xp is np else xp.arange(n, device=samples.device)
+
+    # Search for the last sharp rise over a real pre-onset noise floor.
+    # Refine within 8 ms. A padded boundary alone cannot trigger recovery.
+    energy = (samples.reshape(batch, channels, -1, 16) ** 2).mean((1, 3))
+    slab = (
+        np.lib.stride_tricks.sliding_window_view(energy, 14, axis=1)
+        if xp is np
+        else energy.unfold(1, 14, 1)
+    )
+    before, after = slab[..., :8].mean(-1), slab[..., 8:].mean(-1)
+    ratio = after / (before + 1e-15)
+    trigger = (
+        (before > 1e-18)
+        & (ratio > 10)
+        & (after > 0.1 * energy[:, -50:].mean(1, keepdims=True))
+    )
+    axis = indices(ratio.shape[1])
+    last = xp.amax(trigger * axis, 1)
+    near = (xp.abs(axis[None] - last[:, None]) < 8) & (before > 1e-18)
+    start = ((ratio * near).argmax(1) + 8) * 16
+    rows = indices(batch)
+
+    def segment(offset, duration):
+        i = xp.clip(start + offset, 0, size - duration)
+        values = xp.swapaxes(samples, 1, 2)[
+            rows[:, None], i[:, None] + indices(duration)
+        ]
+        return xp.swapaxes(values, 1, 2)
+
+    def transform(x):
+        window = (
+            np.hanning(x.shape[-1])
+            if xp is np
+            else xp.hann_window(
+                x.shape[-1], periodic=False, device=x.device, dtype=x.dtype
+            )
+        )
+        return xp.fft.rfft(x * window, 512)[..., 10:193]
+
+    spectrum = transform(samples.reshape(batch, channels, -1, 400))
+    end = spectrum[:, :, -1]
+    band = (xp.abs(end) ** 2).sum(1).argmax(1)
+
+    def tone(x):
+        wave = x[rows, :, band]
+        power = (xp.abs(wave) ** 2).sum(1)
+        fraction = power / xp.clip((xp.abs(x) ** 2).sum((1, 2)), 1e-20, None)
+        return wave / xp.sqrt(xp.clip(power[:, None], 1e-20, None)), fraction
+
+    # Fit the first 6 ms before late reflections. Compare the settled
+    # channel ratios (including multipath) with every subsequent 25 ms.
+    first, _ = tone(transform(segment(0, 96)))
+    settled, line = tone(transform(segment(400, 400)))
+    current, recent = tone(end)
+    fit = xp.abs((first[:, :, None] * grid[band].conj()).sum(1)) ** 2 / channels
+    peak = xp.amax(fit, 1)
+    similarity = xp.abs((current * settled.conj()).sum(1)) ** 2
+    comp = spectrum[rows, :, :, band]
+    power = (xp.abs(comp) ** 2).sum(1)
+    alignment = xp.abs((comp * settled[:, :, None].conj()).sum(1)) ** 2
+    full = indices(power.shape[1]) * 400 >= start[:, None] + 400
+    continuous = (
+        (power > 0.2 * (xp.abs(spectrum) ** 2).sum((1, 3)))
+        & (alignment > (0.995 if channels == 2 else 0.98) * power)
+        & (power > 0.05 * xp.amax(power * full, 1)[:, None])
+    )
+    ok = (
+        trigger.any(1)
+        & (recent > 0.35)
+        & (line > 0.30)
+        & (similarity > 0.9975)
+        & (peak > 0.92)
+        & (full.sum(1) >= 3)
+        & (~full | continuous).all(1)
+    )
+    if channels > 2:
+        ok &= peak * channels > xp.abs(first.sum(1)) ** 2
+    return fit.argmax(1), ok
+
+
+def _delay(xp, delay, spectrum, diffuse):
+    # Diffuse energy can pull weak delay estimates toward broadside.
+    # Discount half the apparent incoherent fraction, with the same
+    # soft whitening as the beam. Keep the measured lobe and its sign.
+    power = (xp.abs(spectrum[:, :, -4:]) ** 2).mean(1)
+    weight = power / (power + 0.1 * power.mean(-1, keepdims=True) + 1e-15)
+    weight = weight.mean(1)
+    weight /= xp.clip(weight.sum(1, keepdims=True), 1e-15, None)
+    peak = xp.amax(delay, 1)
+    corrected = delay - 0.5 * (1 - peak[:, None]) * (weight @ diffuse)
+    original = delay.argmax(1)
+    best = corrected.argmax(1)
+    line = xp.amax(power, -1) / xp.clip(power.sum(-1), 1e-15, None)
+    use = (
+        (peak < 0.75)
+        & (line.mean(1) < 0.35)
+        & (xp.abs(original - 99.5) > 50)
+        & (xp.abs(original - 99.5) < 90)  # Avoid the ill-conditioned delay limit.
+        & ((original < 100) == (best < 100))
+    )
+    # Five grid steps are 5% of the physical one-sided delay range.
+    return xp.where(use, original + xp.clip(best - original, -5, 5), original)
+
+
+def stereo(xp, samples, grid, rays, window, diffuse):
     """One horizontal delay, no front/back selection or point confidence."""
+    sustained, stable = _sustained(xp, samples, grid)
     samples = samples[:, :, -4000:]
     raw, delay, _, spectrum = responses(xp, samples, grid, window)
     node, clear = _arrival(xp, samples, grid)
     line = _concentrated(xp, spectrum[:, :, -4:])
-    selected = xp.where(clear & line, node, delay.argmax(-1))
+    selected = xp.where(clear & line, node, _delay(xp, delay, spectrum, diffuse))
+    selected = xp.where(stable, sustained, selected)
     return rays[selected], xp.amax(raw, -1) >= 0.625
 
 
@@ -199,7 +329,7 @@ def refine(xp, samples, grid, vectors, window, found, mask, *, three_d, vote_win
             found[:, 0],
         )
         # Direct energy at a sharp onset can precede the reflected field.
-        node, clear = _arrival(xp, samples, grid)
+        node, clear = _arrival(xp, samples[:, :, -3200:], grid)
         line = _concentrated(xp, spectrum) & (count <= 1)
         recover = line & clear & (xp.amax(raw, 1) < 0.95)
         found[:, 0] = xp.where(recover[:, None], vectors[node], found[:, 0])
@@ -209,10 +339,21 @@ def refine(xp, samples, grid, vectors, window, found, mask, *, three_d, vote_win
         spread = xp.amax(broad, 1) - xp.amin(broad, 1)
         flat = (spread < 0.1 * (m - 1) / m) & (xp.amax(raw, 1) < 0.85)
         supported = (supported & ~(line & flat)) | recover
+        sustained, stable = _sustained(xp, samples, grid)
+        stable &= count <= 1
+        found[:, 0] = xp.where(stable[:, None], vectors[sustained], found[:, 0])
+        mask[:, 0] |= stable
+        supported |= stable
     mask &= supported[:, None]
     if not three_d and m == 4:
         anchor, other, ok = _partner(
-            xp, samples, grid, vectors, vote_window, found[:, 0], count == 1
+            xp,
+            samples[:, :, -3200:],
+            grid,
+            vectors,
+            vote_window,
+            found[:, 0],
+            count == 1,
         )
         # A new direction must not displace a supported primary.
         add = (

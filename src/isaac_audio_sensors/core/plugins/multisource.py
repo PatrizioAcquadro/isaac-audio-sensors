@@ -129,6 +129,14 @@ class MaintainedEventLocalizer:
         self._spatial = None
         self._geometry = None
 
+    def consumer_history_samples(self, sample_rate_hz: int) -> int:
+        """Optional past evidence is separate from the required fit window."""
+        if self.adaptive and sample_rate_hz == 16000:
+            from ._adaptive_localization import HISTORY_SAMPLES
+
+            return HISTORY_SAMPLES
+        return 0
+
     def consumer_context_duration_s_for(
         self, sample_rate_hz: int, channel_count: int
     ) -> float:
@@ -255,7 +263,7 @@ class MaintainedEventLocalizer:
             mask = np.arange(found.shape[1])[None] < len(directions)
             found, mask, confidence = recent.refine(
                 np,
-                values[None, :, -self.context_samples :],
+                values[None],
                 grid,
                 vectors,
                 np.hanning(400),

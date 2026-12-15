@@ -422,3 +422,9 @@ improve the first correct endpoint on the repeated sequence.
 Checked 55 wiki pages, 480 links, 47 local evidence references, the
 changed phase and usage guidance, paired tables and working diff.
 No unresolved links or whitespace errors. Raw sources were unchanged.
+
+## 2026-12-15 — update: Track sustained tonal support
+
+Updated the adaptive localization and public context guidance for the
+optional causal onset history, stereo delay correction and unchanged
+point-confidence semantics. See [[topics/isaac-lab-integration]].

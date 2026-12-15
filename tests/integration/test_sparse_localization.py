@@ -497,8 +497,9 @@ def test_sparse_partner_requires_a_distinguishable_delay():
             np.testing.assert_allclose(second[0], vectors[36], atol=0.01)
 
 
+@pytest.mark.parametrize("duration", [0.25, 1.2])
 @pytest.mark.parametrize("stereo", [False, True])
-def test_adaptive_steers_tonal_onset_before_strong_reflection(stereo):
+def test_adaptive_steers_tonal_onset_before_strong_reflection(stereo, duration):
     positions = np.array(
         [
             [-0.033, -0.033, 0],
@@ -510,7 +511,7 @@ def test_adaptive_steers_tonal_onset_before_strong_reflection(stereo):
     )
     if stereo:
         positions = positions[:2]
-    time = np.arange(4000) / 16000
+    time = np.arange(round(16000 * duration)) / 16000
 
     def wave(azimuth, elevation, start):
         az, el = np.deg2rad([azimuth, elevation])
@@ -520,10 +521,29 @@ def test_adaptive_steers_tonal_onset_before_strong_reflection(stereo):
 
     direct = wave(30, 0 if stereo else 30, 0.13)
     echo = wave(250, 0 if stereo else -45, 0.14)
-    (event,), _ = adaptive_estimator().localize(direct + 0.9 * echo, positions, 16000)
+    noise = np.random.default_rng(32).normal(0, 1e-5, direct.shape)
+    samples = direct + 0.9 * echo + noise
+    (event,), _ = adaptive_estimator().localize(samples, positions, 16000)
     if stereo:
         assert event.estimated_bearing_deg is None
         assert sorted(event.candidate_bearing_deg) == pytest.approx([30, 150], abs=5)
     else:
         assert event.estimated_bearing_deg == pytest.approx(30, abs=10)
         assert event.estimated_elevation_deg == pytest.approx(30, abs=10)
+
+
+def test_sustained_tone_requires_continuous_spatial_evidence():
+    from isaac_audio_sensors.core.plugins import _adaptive_localization as recent
+
+    positions = np.array([[0, -0.033, 0], [0, 0.033, 0]])
+    grid = recent.stereo_tables(positions)[0]
+    time = np.arange(16000) / 16000
+    signal = np.sin(2 * np.pi * 910 * time) * (time >= 0.13)
+    noise = np.random.default_rng(53).normal(0, 1e-5, (2, len(time)))
+    stable = signal + noise
+    moved = stable.copy()
+    # The final line agrees with the onset, but its intermediate
+    # channel phase proves that the old delay is no longer reliable.
+    moved[0, 8000:9600] *= -1
+    _, supported = recent._sustained(np, np.stack([stable, moved]), grid)
+    assert supported.tolist() == [True, False]

@@ -107,8 +107,12 @@ class TorchPerception:
         self.max_observations = max_observations
         self.max_candidates = max_doa_candidates
         self.window_samples = window_samples
+        history_samples = (
+            recent.HISTORY_SAMPLES if localization_adaptive and doa_enabled else 16000
+        )
         self.history = torch.zeros(
-            (num_envs, len(positions), max(16000, 4800 + window_samples)), device=device
+            (num_envs, len(positions), max(history_samples, 4800 + window_samples)),
+            device=device,
         )
         self.samples = torch.zeros(num_envs, dtype=torch.int64, device=device)
         self.last_processed = torch.zeros_like(self.samples)
@@ -158,7 +162,9 @@ class TorchPerception:
                 self._capture_adaptive()
 
     def _adaptive_directions(self, samples):
-        vectors, mask = self.localizer.localize(samples)
+        vectors, mask = self.localizer.localize(
+            samples[:, :, -self.localizer.context_samples :]
+        )
         vectors, mask, confidence = recent.refine(
             torch,
             samples.double(),
@@ -277,7 +283,12 @@ class TorchPerception:
         for chunk in rows.split(128):
             if len(chunk) == 0:
                 continue
-            samples = self.history[env_ids[chunk], :, -self.localizer.context_samples :]
+            size = self.localizer.context_samples
+            if self.adaptive and (
+                isinstance(self.localizer, _Stereo) or self.localizer.three_d
+            ):
+                size = recent.HISTORY_SAMPLES
+            samples = self.history[env_ids[chunk], :, -size:]
             if isinstance(self.localizer, _Stereo):
                 self.localizer.project(result, chunk, samples)
                 continue
