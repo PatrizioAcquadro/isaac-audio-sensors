@@ -82,3 +82,8 @@ boundary in the Lab guide, status, roadmap and Phase 7 follow-up.
 Documented episode-local detector ranges, deferred 30 and 60 Hz boundaries
 and timing controls. A pulse just before the previous exclusive end reproduced the
 off-by-one error before the fix.
+
+## 2026-12-15 — experiment: Isolation with public PCM
+
+Recorded independent native and analytic comparisons with reversed microphones,
+a second moving signal, selective reset and perturbed scoring references.

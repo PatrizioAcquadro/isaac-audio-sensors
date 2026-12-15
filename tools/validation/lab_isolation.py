@@ -6,6 +6,7 @@ Run with Isaac Lab from the checkout. This is a correctness probe, never a timer
 from __future__ import annotations
 
 import argparse
+import math
 import os
 import traceback
 from contextlib import ExitStack
@@ -22,7 +23,9 @@ BREAK = 49
 TICKS = 108
 
 
-def make_sensor(sim_utils, args, cleanup, root, count, lane, source_id):
+def make_sensor(
+    sim_utils, args, cleanup, root, count, lane, source_id, *, reverse=False
+):
     import torch
 
     from examples.isaac_lab.indoor_single_voice import INDOOR_TEST_NOISE, NOMINAL_SQUARE
@@ -39,6 +42,28 @@ def make_sensor(sim_utils, args, cleanup, root, count, lane, source_id):
     entities = _entity_scene(
         torch, [(0, 0, 1.2)] * count, list(POSITIONS.values())[:count]
     )
+    sources = [
+        SourceEntityCfg(
+            entity_name="speaker",
+            source_id=source_id,
+            audio_asset_path=str(args.asset),
+            duration_s=None,
+            loop_count=-1,
+        )
+    ]
+    if args.second_asset:
+        entities["other_voice"] = _entity_scene(
+            torch, [(0, 0, 1.2)] * count, [(-1, 1, 1.2)] * count
+        )["speaker"]
+        sources.append(
+            SourceEntityCfg(
+                entity_name="other_voice",
+                audio_asset_path=str(args.second_asset),
+                duration_s=None,
+                loop_count=-1,
+                gain_db=-9,
+            )
+        )
     sessions = None
     options = {}
     if lane != "analytic":
@@ -57,10 +82,12 @@ def make_sensor(sim_utils, args, cleanup, root, count, lane, source_id):
         )
         if lane == "native":
             options["effects"] = INDOOR_TEST_NOISE
+    sensor_order = NOMINAL_SQUARE[::-1] if reverse else NOMINAL_SQUARE
     sensor = AudioArraySensor(
         AudioArraySensorCfg(
             prim_path=root + "/env_[0-9]+/Audio",
             update_period=0.1,
+            audio_history_samples=1600,
             energy_threshold_dbfs=-60,
             doa_enabled=True,
             max_observations=32,
@@ -74,20 +101,12 @@ def make_sensor(sim_utils, args, cleanup, root, count, lane, source_id):
         entities,
         EntityBindingCfg(
             environment=free_field_environment(environment_id="development"),
-            microphones=NOMINAL_SQUARE,
-            source_entities=(
-                SourceEntityCfg(
-                    entity_name="speaker",
-                    source_id=source_id,
-                    audio_asset_path=str(args.asset),
-                    duration_s=None,
-                    loop_count=-1,
-                ),
-            ),
+            microphones=sensor_order,
+            source_entities=tuple(sources),
         ),
         acoustic_scenes=sessions,
     )
-    return sensor, entities["speaker"].data.root_state_w
+    return sensor, entities, sensor_order
 
 
 def fields(data):
@@ -106,35 +125,47 @@ def snapshot(sensor):
         "discontinuity_count",
     ):
         values[key] = status[key].cpu().numpy().copy()
-    backend = sensor._entity_backend
-    values["cursor"] = backend.cursor.cpu().numpy().copy()
-    values["consumed"] = backend.perception.last_processed.cpu().numpy().copy()
+    values["cursor"] = status["acquired_samples"].cpu().numpy()
+    values["consumed"] = status["observation_end_sample"].cpu().numpy()
+    values["window_start"] = status["observation_start_sample"].cpu().numpy()
+    values["window_valid"] = status["observation_valid"].cpu().numpy()
     return values
 
 
 def capture(pair, names, *, move=False, reset=False, deferred=False, slot=0):
     """Save only valid PCM, excluding per-row padding, plus the tensor readouts."""
-    import torch
 
-    sensor, speakers = pair
-    speakers[:, :3] = torch.tensor([POSITIONS[n] for n in names], device=sensor.device)
+    sensor, entities, order = pair
+    speakers = entities["speaker"].data.root_state_w
+    speakers[:, :3] = speakers.new_tensor([POSITIONS[n] for n in names])
+
+    def place_second(tick):
+        if "other_voice" in entities:
+            positions = []
+            for n in names:
+                age = tick - BREAK if reset and n == "C" and tick >= BREAK else tick
+                angle = "ABC".index(n) * 2 + age / 120
+                positions.append((1.8 * math.cos(angle), 1.8 * math.sin(angle), 1.2))
+            entities["other_voice"].data.root_state_w[:, :3] = speakers.new_tensor(
+                positions
+            )
+
+    place_second(0)
     sensor.reset()
-    backend = sensor._entity_backend
-    perception = backend.perception
+    reader = sensor.audio_reader()
+    initial = sensor.read_audio()
+    if initial.microphone_ids != tuple(
+        m.mic_id for m in order
+    ) or initial.microphone_positions_m != tuple(m.relative_position_m for m in order):
+        raise ValueError("Microphone identifiers and positions disagree")
+    if initial.valid_samples.any() or initial.samples.any():
+        raise ValueError("Reset retained microphone samples")
     blocks = {n: [] for n in names}
     records = []
-    ingest = perception.ingest
-
-    def record(ids, values, counts):
-        for i, (row, length) in enumerate(
-            zip(ids.tolist(), counts.tolist(), strict=True)
-        ):
-            blocks[names[row]].append(values[i, :, :length].cpu().numpy().copy())
-        return ingest(ids, values, counts)
-
     # Native effects key their random stream by stage ID. Reproduce the
     # physical slot only in a solo reference, leaving live batches untouched.
     if slot:
+        backend = sensor._entity_backend
         snapshots = backend.snapshots
 
         def matched_slot():
@@ -142,9 +173,9 @@ def capture(pair, names, *, move=False, reset=False, deferred=False, slot=0):
             return [replace(single, stage_id=f"geometry-env-{slot}")]
 
         backend.snapshots = matched_slot
-    perception.ingest = record
     try:
         for tick in range(TICKS):
+            place_second(tick)
             if tick == BREAK:
                 if move:
                     speakers[names.index("B"), :2] = speakers.new_tensor([-1.6, -0.4])
@@ -162,6 +193,31 @@ def capture(pair, names, *, move=False, reset=False, deferred=False, slot=0):
                                     f"{n} changed on neighbor reset in {k}"
                                 )
             sensor.update(1 / 60)
+            block = reader.read(267)
+            if block.lost_samples.any() or not block.channel_validity.all():
+                raise ValueError(f"Lost audio or invalid channels at tick {tick + 1}")
+            for j, n in enumerate(names):
+                restart = int(reset and n == "C" and tick >= BREAK)
+                age = tick + 1 - restart * BREAK
+                size = int(block.valid_samples[j])
+                if (
+                    block.episode_id[j] != initial.episode_id[j] + restart
+                    or block.start_sample[j] != (age - 1) * 16000 // 60
+                    or block.end_sample[j] != age * 16000 // 60
+                    or block.samples[j, :, size:].any()
+                ):
+                    raise ValueError(f"{n} invalid PCM interval at tick {tick + 1}")
+                blocks[n].append(block.samples[j, :, :size].cpu().numpy())
+            if tick in (0, 47, 49, 60, 107):
+                if reader.read(1).fresh.any():
+                    raise ValueError("Duplicate PCM")
+                recent = sensor.read_audio()
+                for j, n in enumerate(names):
+                    length = int(recent.valid_samples[j])
+                    tail = np.concatenate(blocks[n], axis=1)[:, -length:]
+                    np.testing.assert_array_equal(
+                        recent.samples[j, :, :length].cpu(), tail
+                    )
             if deferred and tick + 1 in range(43, 60):
                 continue
             state = snapshot(sensor)
@@ -174,7 +230,6 @@ def capture(pair, names, *, move=False, reset=False, deferred=False, slot=0):
                         )
             records.append(state)
     finally:
-        perception.ingest = ingest
         if slot:
             backend.snapshots = snapshots
     result = {}
@@ -349,7 +404,7 @@ def boundaries(sensor):
 
 
 def check_boundaries(rows, *, native):
-    elapsed = processed = available = consumed = 0
+    elapsed = processed = available = 0
     notices = 0
     for row in rows:
         label = row["label"]
@@ -362,7 +417,6 @@ def check_boundaries(rows, *, native):
             available += step
         if row["force"] or elapsed - processed >= 1600:
             processed = elapsed
-            consumed = available
         if label == "one" and native:
             notices += 1
         notice = label == "gap" or (native and label in ("one", "first"))
@@ -375,7 +429,7 @@ def check_boundaries(rows, *, native):
             )
         expected = dict(
             cursor=int(elapsed),
-            consumed=int(consumed),
+            consumed=int(processed),
             context_samples=min(3200, int(available)),
             discontinuity_count=notices,
         )
@@ -397,7 +451,7 @@ def check_boundaries(rows, *, native):
 
 
 def exercise(sensors, directory, lane):
-    solo, batch, renamed = sensors
+    solo, batch, renamed, reversed_channels = sensors
 
     def reference(name, order="ABC", *, move=False):
         return capture(
@@ -427,6 +481,9 @@ def exercise(sensors, directory, lane):
                 )
             else:
                 checks[f"{label}-{name}"] = compare(normal[name], t)
+    for name, t in capture(reversed_channels, "ABC").items():
+        t["pcm"] = t["pcm"][::-1]
+        checks["channels-" + name] = compare(normal[name], t, tolerance=0.1)
     changed = capture(batch, "ABC", move=True)
     for name, t in changed.items():
         checks["pose-" + name] = compare(
@@ -482,6 +539,7 @@ def exercise(sensors, directory, lane):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--asset", type=Path, required=True)
+    parser.add_argument("--second-asset", type=Path, help="Add a moving second voice")
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--geometry-library", type=Path)
     parser.add_argument("--specular-library", type=Path)
@@ -525,16 +583,18 @@ def main():
                             count,
                             name,
                             source,
+                            reverse=role == "channels",
                         )
                         for role, count, source in (
                             ("solo", 1, "speaker"),
                             ("batch", 3, "speaker"),
                             ("renamed", 3, "other"),
+                            ("channels", 3, "speaker"),
                         )
                     ]
                 sim.reset()
                 for name, sensors in lanes.items():
-                    for sensor, _ in sensors:
+                    for sensor, _, _ in sensors:
                         if hasattr(sensor._entity_backend, "close"):
                             cleanup.callback(sensor._entity_backend.close)
                     directory = args.out / name

@@ -245,7 +245,11 @@ PYTHONPATH="$PWD/src:$PWD/$B/deps:$PWD" isaaclab -p tools/validation/lab_isolati
   --geometry-library "$STEAM" --specular-library "$PWD/$B/libias_specular.so"
 ```
 
-Omit both libraries to check analytic CUDA alone. Each lane compares three
+Omit both libraries to check analytic CUDA alone. Add `--second-asset path.wav`
+for a second signal moving on a different trajectory in each environment.
+The probe uses public readers and snapshots and reverses channels together
+with their geometry. It checks masks, padding, sample endpoints, reset
+generations and repeat reads before comparing signals. Each lane compares three
 distinct source positions with solo runs, reverse order, a different hidden
 source ID, a pose change in B, and the same pose change plus a reset in C
 after tick 49. A remains untouched. The saved NPZ files contain unpadded PCM,
@@ -258,9 +262,8 @@ The report identifies the first difference by logical environment. Read
 One deferred read skips two delivery opportunities while acquisition continues.
 The boundary sequence tests sub-sample steps, forced partial delivery, exactly
 100 ms and a gap one sample longer. Use `elapsed_s` and `last_processed_s`
-to distinguish cached observations from newly computed ones. Samples consumed
-in the current continuous segment can differ from the episode cursor after
-a gap. Explicit reset starts a new episode.
+to distinguish cached observations from newly computed ones. The saved `consumed` index is now the episode-local observation endpoint.
+Check `window_valid` before using it after a gap. Explicit reset starts a new episode.
 
 Geometry's seeded self-noise uses the physical row's stage ID. In the noisy
 lane the one-row reference uses the corresponding stage key, including after

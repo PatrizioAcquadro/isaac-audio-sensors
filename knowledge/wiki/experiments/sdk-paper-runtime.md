@@ -173,3 +173,26 @@ Use the saved inputs, original masks and per-step traces for matched
 development comparisons. Phase 1C reference settings remain unchanged.
 The [roadmap](../decisions/publication-roadmap.md) separates the remaining
 perception, endurance and independent installation work.
+
+## December 15 follow-up with public readers
+
+The [isolation probe](../../../tools/validation/lab_isolation.py) now acquires
+through public readers and checks returned channel geometry and history.
+The private slot override is confined to the matched solo noise reference.
+Replay feeds saved samples into the isolated CUDA pipeline. In three rows,
+A continued, B changed position and C restarted after 49 physics ticks.
+The second workload added another moving signal at −9 dB with distinct
+trajectories. Each workload covered free field and independent native rooms
+with and without seeded noise.
+
+All 26 checks per configuration passed, including an additional channel
+reversal with matching geometry. PCM, integer outputs and masks agreed
+exactly. Valid bearings differed by at most 0.000031° across solver batch
+sizes and channel orders. Swapping the primary source ID preserved all
+outputs. On a separate 40-window public capture, reversing directions and
+zeroing direct power each changed 24 reference windows. Changing the
+scheduled count also left every prediction unchanged.
+
+See `build/validation/sdk-public-20261215/` for the development controls.
+The floating-point tolerance remains 0.1° for compared bearings. These
+comparisons assess interference between environments. They leave absolute accuracy open.
