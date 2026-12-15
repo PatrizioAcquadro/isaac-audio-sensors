@@ -1,5 +1,6 @@
 """Protect performance qualification from hidden cold costs and scheduling drift."""
 
+import gc
 import os
 from copy import deepcopy
 
@@ -7,6 +8,7 @@ import pytest
 
 from tools.validation.audio_runtime_performance import (
     GpuMonitor,
+    defer_full_collection,
     distribution,
     onsets,
     summarize,
@@ -215,3 +217,15 @@ def test_direction_at_exclusive_end_cannot_answer_next_blocks_onset():
     assert response["wall_response_lower_ms"] > 0
     ticks[35]["source_correct"] = False
     assert onsets(pcm, ticks, 0)[0]["audio_response_ms"] is None
+
+
+def test_trial_restores_process_collection_on_failure():
+    original = gc.get_threshold()
+    with (
+        pytest.raises(RuntimeError, match="interrupted"),
+        defer_full_collection() as timing,
+    ):
+        assert gc.get_threshold()[:2] == original[:2]
+        raise RuntimeError("interrupted")
+    assert gc.get_threshold() == original
+    assert timing.keys() == {"before_ms", "after_ms"}

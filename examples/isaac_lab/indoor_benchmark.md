@@ -245,6 +245,37 @@ entire step, including the consumer. Overlapping stage times cannot be summed.
 The diagnostic profiler still fences stages separately for attribution.
 See the [Lab loop](../../knowledge/wiki/topics/isaac-lab-integration.md#overlap-independent-camera-readout).
 
+### Synchronized sessions and collection pauses
+
+For a live float WAV dataset with per-frame observations, add these options
+to the loaded benchmark command. Use a fresh output path and the updated
+wheel or source tree.
+
+```bash
+--audio-mode full --pcm-access public --observation-hz 60 \
+  --camera-hz 15 --camera-depth --overlap-camera --session-shard-frames 20
+```
+
+The launcher records row zero in two directories below the run, named
+after the run and prefixed with `reset-` for the restart. Other rows
+continue to participate in inference. Use the
+[standalone example](streaming_session.py) with `--replay` for either path.
+Use distinct run names when building a corpus. The benchmark uses
+synthetic development inputs. Set the correct asset rights and provenance
+before collecting other data. Inspect `session_ms` on each due row,
+`session.stats`, `drain_ms` and `close_ms`. A full queue can delay a tick.
+The existing `record` mode adds a separate live WAV sink.
+
+In a dedicated, finite Python 3.12 trial, compare `--defer-full-gc` against
+the default. Full Python garbage collection can pause both the simulator
+and the writer. This option collects before and after each trial, leaving
+young-generation collection active. It changes thresholds process-wide
+and restores them on exit, including errors. Inspect `full_collection` in
+the report and monitor memory. Keep the default for shared processes or
+unbounded sessions. Include setup, shutdown and both collection costs
+when budgeting repeated episodes. See the
+[streaming study](../../knowledge/wiki/experiments/sdk-paper-runtime.md#streaming-at-60-hz).
+
 ## Independent streams and reset
 
 Use the development probe, libraries, Lab environment and GPU reservation

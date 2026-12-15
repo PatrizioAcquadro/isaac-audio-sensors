@@ -229,6 +229,12 @@ without limiting the number of sources.
   adaptive graph. Stateless initialization warms FFTs and solvers without
   advancing clocks. Budget memory and report setup time separately.
 
+The [loaded benchmark](../../../examples/isaac_lab/indoor_benchmark.md#synchronized-sessions-and-collection-pauses)
+can also record synchronized row-zero sessions. Use `--session-shard-frames`
+to select the frame limit. The optional full-collection schedule belongs
+to the dedicated launcher. The SDK leaves process garbage collection
+unchanged.
+
 ### Overlap independent camera readout
 
 On a simultaneous audio and RGB-D tick, prepare both from the current

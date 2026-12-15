@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import fcntl
+import gc
 import json
 import math
 import os
@@ -519,9 +520,34 @@ def motion_driver(entities, args):
     return move
 
 
+@contextmanager
+def defer_full_collection():
+    """Move old-generation sweeps outside a finite trial in this process."""
+    original = gc.get_threshold()
+    timing = {}
+    start = time.perf_counter()
+    gc.collect()
+    # Keep young collections active. This setting is process-wide, so only
+    # the dedicated launcher opts in. It never runs inside the SDK.
+    gc.set_threshold(original[0], original[1], 2**30)
+    try:
+        timing["before_ms"] = (time.perf_counter() - start) * 1000
+        yield timing
+    finally:
+        gc.set_threshold(*original)
+        start = time.perf_counter()
+        gc.collect()
+        timing["after_ms"] = (time.perf_counter() - start) * 1000
+
+
 def run(sensor, sim, camera, args, monitor, move, *, reset=False):
     with ExitStack() as cleanup:
-        return _measure(sensor, sim, camera, args, monitor, move, reset, cleanup)
+        if args.defer_full_gc:
+            timing = cleanup.enter_context(defer_full_collection())
+        result = _measure(sensor, sim, camera, args, monitor, move, reset, cleanup)
+    if args.defer_full_gc:
+        result["full_collection"] = timing
+    return result
 
 
 def _measure(sensor, sim, camera, args, monitor, move, reset, cleanup):
@@ -539,6 +565,24 @@ def _measure(sensor, sim, camera, args, monitor, move, reset, cleanup):
             backend.binding.cfg.microphones,
         )
         cleanup.callback(recorder.writer.close)
+    session = None
+    if args.session_shard_frames:
+        from examples.isaac_lab.recording_session import open_session
+
+        path = args.out / (("reset-" if reset else "") + args.out.name)
+        session = cleanup.enter_context(
+            open_session(
+                path, sensor, background=True, shard_frames=args.session_shard_frames
+            )
+        )
+        session.begin_episode(
+            "benchmark",
+            "env0",
+            "benchmark",
+            trajectory_id=args.motion,
+            source_asset_ids=(args.asset.stem,),
+        )
+        next_sample = 0
     chunks = []
     source_chunks = []
     observation_frames = []
@@ -758,6 +802,22 @@ def _measure(sensor, sim, camera, args, monitor, move, reset, cleanup):
             row["writer_d2h_ms"] = (time.perf_counter() - start) * 1000
             recorder.append(row, samples)
             row["writer_ms"] = (time.perf_counter() - start) * 1000
+        if session and due:
+            start = time.perf_counter()
+            index = (tick + 1) // stride - 1
+            frame, signal = sensor.recording_frame(
+                0, frame_index=index, expected_start_sample=next_sample
+            )
+            converted = time.perf_counter()
+            session.submit(frame, signal, is_reset=index == 0)
+            accepted = time.perf_counter()
+            next_sample += signal.samples.shape[1]
+            row.update(
+                convert_ms=(converted - start) * 1000,
+                submit_ms=(accepted - converted) * 1000,
+                session_ms=(accepted - start) * 1000,
+                queued=session.stats.queued,
+            )
         finished = time.perf_counter()
         row.update(
             tick_work_ms=(finished - before_sim) * 1000,
@@ -785,6 +845,23 @@ def _measure(sensor, sim, camera, args, monitor, move, reset, cleanup):
         start = time.perf_counter()
         recorder.writer.close()
         result["writer_close_ms"] = (time.perf_counter() - start) * 1000
+    if session:
+        from dataclasses import asdict
+
+        start = time.perf_counter()
+        session.flush()
+        drained = time.perf_counter()
+        session.close()
+        result["session"] = dict(
+            drain_ms=(drained - start) * 1000,
+            close_ms=(time.perf_counter() - drained) * 1000,
+            stats=asdict(session.stats),
+        )
+        if (
+            session.stats.committed != len(rows) // stride
+            or next_sample != len(rows) * 16000 // 60
+        ):
+            raise ValueError("Session and physics clocks differ")
     if public_checks and not torch.stack(public_checks).all():
         raise ValueError(
             "Public audio delivery lost samples or changed channel validity"
@@ -1071,6 +1148,16 @@ def main():
         help="Benchmark control. Record appends received PCM to a live WAV.",
     )
     parser.add_argument(
+        "--session-shard-frames",
+        type=int,
+        help="Also record synchronized row-zero sessions with this shard limit.",
+    )
+    parser.add_argument(
+        "--defer-full-gc",
+        action="store_true",
+        help="Run full Python collections at finite trial boundaries (process-wide).",
+    )
+    parser.add_argument(
         "--overlap-camera",
         action="store_true",
         help="Run perception on a separate CUDA stream during RGB-D readout, "
@@ -1185,6 +1272,14 @@ def main():
         parser.error("--pcm-access requires full or record mode")
     if args.overlap_camera and args.audio_mode not in ("full", "record"):
         parser.error("--overlap-camera requires full or record mode")
+    if args.session_shard_frames is not None and (
+        args.session_shard_frames < 1
+        or args.audio_mode not in ("full", "record")
+        or args.pcm_access == "disabled"
+    ):
+        parser.error(
+            "Session recording needs a positive shard size, perception and PCM"
+        )
     args.asset = args.asset.resolve(strict=True)
     args.out.mkdir(parents=True, exist_ok=False)
     # Public source paths must stay inside this checkout. Preserve the input bytes.
