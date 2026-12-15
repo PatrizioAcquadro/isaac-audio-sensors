@@ -403,3 +403,8 @@ outputs on a saved turn and checking reset and output ownership.
 Documented the shared Core and CUDA check after the stop controls
 exposed duplicate directions near half-wave spacing. The earlier
 broadband checks and public defaults remain unchanged.
+
+## 2026-12-15 — update: Use early tonal evidence on stereo and raised arrays
+
+Updated Phase 4 and the public and Lab guidance. Direction selection can
+use an onset, while confidence still describes the recent spatial field.

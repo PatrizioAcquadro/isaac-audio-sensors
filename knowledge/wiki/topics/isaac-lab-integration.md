@@ -262,16 +262,25 @@ physics or scheduling delays.
   recent support. The local power distribution refines a singleton
   in XYZ. A dominant, uneven tone that fits simultaneous arrival better
   than any tested traveling wave can leave the direction empty. This
-  check cannot distinguish every echo. Horizontal arrays never supply
-  an elevation sign.
+  check cannot distinguish every echo. A weak, flat spatial response
+  to a concentrated tone can also leave the observation empty.
+  Horizontal arrays never supply an elevation sign.
 - Horizontal stereo uses 250 ms of history. Current spatial support is
   still required in the latest 100 ms. Weak broadband delays can use
-  all ten slices. When one line dominates a weak whitened response,
+  all ten slices with more weight on recent ones. When one line
+  dominates a weak whitened response,
   the recent unwhitened power chooses the delay. A moving source can
   outrun the longer estimate. Read both candidate slots and the
   ambiguity mask. A truncated pair is incomplete. A tilted or zero-length
   baseline is unsupported. Legacy entity localization still requires
   noncollinear geometry.
+
+For stereo and raised arrays, the adaptive path can steer the first
+6 ms of a sharp rise in a concentrated tone. The onset has to fit a
+traveling wave well. This helps when a later reflection dominates.
+The search stays within the current causal context. A turn or a new
+event can make that onset stale, and a gentle fade-in may offer none.
+The reported support still describes the last 100 ms.
 
 On CUDA, `processing_status` exposes effective `localization_dynamic`
 and `localization_adaptive`. A legacy dynamic request alone still uses

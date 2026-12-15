@@ -70,15 +70,64 @@ def responses(xp, samples, grid, window):
             / xp.clip(power[:, 0].sum(-1, keepdims=True), 1e-20, None),
             4,
         )
-        delay = xp.where(peak[:, None] < 0.75, pool(broad, 10), whitened)
+        # Give new delay evidence more weight during motion.
+        age = np.arange(1, 11) if xp is np else xp.arange(1, 11, device=weight.device)
+        decay = weight * age
+        history = (broad * decay[..., None]).sum(1) / xp.clip(
+            decay.sum(1, keepdims=True), 1e-20, None
+        )
+        delay = xp.where(peak[:, None] < 0.75, history, whitened)
         whitened = xp.where((narrow > 0.4) & (peak[:, None] < 0.7), current, delay)
     return current, whitened, raw, spectrum
 
 
+def _concentrated(xp, spectrum):
+    power = (xp.abs(spectrum) ** 2).mean(1)
+    return xp.amax(power, 2).sum(1) > 0.4 * power.sum((1, 2))
+
+
+def _arrival(xp, samples, grid):
+    """Steer the first 6 ms after a distinct rise over the preceding 8 ms."""
+    level = (samples.reshape(len(samples), samples.shape[1], -1, 16) ** 2).mean((1, 3))
+    if xp is np:
+        chunks = np.lib.stride_tricks.sliding_window_view(level, 14, axis=1)
+        rows = np.arange(len(level))
+        offsets = np.arange(96)
+        window = np.hanning(96)
+    else:
+        chunks = level.unfold(1, 14, 1)
+        rows = xp.arange(len(level), device=samples.device)
+        offsets = xp.arange(96, device=samples.device)
+        window = xp.hann_window(
+            96, periodic=False, dtype=samples.dtype, device=samples.device
+        )
+    before = chunks[..., :8].mean(-1)
+    after = chunks[..., 8:].mean(-1)
+    # Ignore fluctuations in a quiet tail far below the main event.
+    ratio = (after / (before + 1e-15)) * (after > 0.02 * xp.amax(level, 1)[:, None])
+    first = (ratio.argmax(1) + 8) * 16
+    signal = xp.swapaxes(samples, 1, 2)[rows[:, None], first[:, None] + offsets]
+    spectrum = xp.fft.rfft(xp.swapaxes(signal, 1, 2) * window, 512)[..., 10:193]
+    beam = xp.einsum("fmg,bmf->bfg", grid.conj(), spectrum)
+    energy = (xp.abs(spectrum) ** 2).sum((1, 2)) * samples.shape[1]
+    fit = (xp.abs(beam) ** 2).sum(1) / xp.clip(energy[:, None], 1e-20, None)
+    clear = (xp.amax(ratio, 1) > 20) & (xp.amax(fit, 1) > 0.9)
+    if samples.shape[1] > 2:
+        # On a noncoplanar array a common phase is not evidence of a
+        # vertical arrival. The onset must favor an actual traveling wave.
+        uniform = (xp.abs(spectrum.sum(1)) ** 2).sum(1)
+        clear &= xp.amax(fit, 1) * energy > uniform
+    return fit.argmax(1), clear
+
+
 def stereo(xp, samples, grid, rays, window):
     """One horizontal delay, no front/back selection or point confidence."""
-    raw, delay, _, _ = responses(xp, samples[:, :, -4000:], grid, window)
-    return rays[delay.argmax(-1)], xp.amax(raw, -1) >= 0.625
+    samples = samples[:, :, -4000:]
+    raw, delay, _, spectrum = responses(xp, samples, grid, window)
+    node, clear = _arrival(xp, samples, grid)
+    line = _concentrated(xp, spectrum[:, :, -4:])
+    selected = xp.where(clear & line, node, delay.argmax(-1))
+    return rays[selected], xp.amax(raw, -1) >= 0.625
 
 
 def _inconsistent_tone(xp, spectrum, grid):
@@ -149,6 +198,17 @@ def refine(xp, samples, grid, vectors, window, found, mask, *, three_d, vote_win
             center / xp.clip(length, 1e-12, None),
             found[:, 0],
         )
+        # Direct energy at a sharp onset can precede the reflected field.
+        node, clear = _arrival(xp, samples, grid)
+        line = _concentrated(xp, spectrum) & (count <= 1)
+        recover = line & clear & (xp.amax(raw, 1) < 0.95)
+        found[:, 0] = xp.where(recover[:, None], vectors[node], found[:, 0])
+        # Abstain on a flat, poorly fitting tonal field unless an
+        # independent onset supports the ray. Scale by the available
+        # contrast between diffuse (1/m) and coherent (1) power.
+        spread = xp.amax(broad, 1) - xp.amin(broad, 1)
+        flat = (spread < 0.1 * (m - 1) / m) & (xp.amax(raw, 1) < 0.85)
+        supported = (supported & ~(line & flat)) | recover
     mask &= supported[:, None]
     if not three_d and m == 4:
         anchor, other, ok = _partner(

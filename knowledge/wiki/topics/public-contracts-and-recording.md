@@ -82,7 +82,11 @@ one `ambiguous_mirror` event with two candidates and a numeric zero for
 point confidence. There is no selected bearing. Inadequate support yields
 no event. Other rates are unavailable in this mode. Planar arrays provide
 azimuth only. With noncoplanar geometry, a dominant tone inconsistent
-with a traveling wave can yield `no_events` during activity. The SDK
+with a traveling wave or a weak tone with little spatial contrast can
+yield `no_events` during activity. A sharp tonal onset can supply a
+direction before reflected energy dominates the context. A selected
+ray still receives the recent spatial support described above, even
+when it differs from the fit at onset. The SDK
 does not fill missing elevation with zero or publish a mirror guess.
 Unsupported geometry, insufficient context and too few
 valid channels remain distinguishable from a completed empty decision.

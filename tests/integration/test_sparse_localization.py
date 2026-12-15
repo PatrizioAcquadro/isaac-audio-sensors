@@ -495,3 +495,35 @@ def test_sparse_partner_requires_a_distinguishable_delay():
         if expected:
             np.testing.assert_allclose(first[0], vectors[0], atol=0.01)
             np.testing.assert_allclose(second[0], vectors[36], atol=0.01)
+
+
+@pytest.mark.parametrize("stereo", [False, True])
+def test_adaptive_steers_tonal_onset_before_strong_reflection(stereo):
+    positions = np.array(
+        [
+            [-0.033, -0.033, 0],
+            [-0.033, 0.033, 0],
+            [0.033, 0.033, 0],
+            [0.033, -0.033, 0],
+            [0, 0, 0.04],
+        ]
+    )
+    if stereo:
+        positions = positions[:2]
+    time = np.arange(4000) / 16000
+
+    def wave(azimuth, elevation, start):
+        az, el = np.deg2rad([azimuth, elevation])
+        ray = [np.cos(az) * np.cos(el), np.sin(az) * np.cos(el), np.sin(el)]
+        phase = time - start + (positions @ ray)[:, None] / 343
+        return np.sin(2 * np.pi * 910 * phase) * (phase > 0)
+
+    direct = wave(30, 0 if stereo else 30, 0.13)
+    echo = wave(250, 0 if stereo else -45, 0.14)
+    (event,), _ = adaptive_estimator().localize(direct + 0.9 * echo, positions, 16000)
+    if stereo:
+        assert event.estimated_bearing_deg is None
+        assert sorted(event.candidate_bearing_deg) == pytest.approx([30, 150], abs=5)
+    else:
+        assert event.estimated_bearing_deg == pytest.approx(30, abs=10)
+        assert event.estimated_elevation_deg == pytest.approx(30, abs=10)

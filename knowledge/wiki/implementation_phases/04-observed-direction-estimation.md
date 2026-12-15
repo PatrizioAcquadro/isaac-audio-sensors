@@ -119,3 +119,7 @@ December 15, 2026. Recent steered power can qualify sparse directions, update a 
 The later adaptive four-channel path also checks sparse bands for
 simultaneous arrivals. Tests distinguish an opposing arrival from
 a half-wavelength spatial alias on the same array.
+
+The adaptive stereo and raised-array paths can use an early tonal
+arrival before a strong reflection. A delayed plane-wave test checks
+the raised direction and preservation of the stereo pair.
