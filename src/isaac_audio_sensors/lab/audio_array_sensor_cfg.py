@@ -39,6 +39,7 @@ class AudioArraySensorCfg(SensorBaseCfg):
     localization_dynamic: bool = False
     localization_adaptive: bool = False
     audio_history_samples: int = 0
+    localization_yaw_compensation: bool = False
 
     def validate_config(self) -> None:
         if not str(self.prim_path).strip():
@@ -69,6 +70,10 @@ class AudioArraySensorCfg(SensorBaseCfg):
             dynamic=self.localization_dynamic,
             adaptive=self.localization_adaptive,
         )
+        if not isinstance(self.localization_yaw_compensation, bool):
+            raise TypeError("localization_yaw_compensation must be a boolean.")
+        if self.localization_yaw_compensation and not self.localization_adaptive:
+            raise ValueError("Yaw compensation requires adaptive localization.")
         if self.localization_adaptive and not self.doa_enabled:
             raise ValueError("Adaptive localization requires DOA.")
         if (

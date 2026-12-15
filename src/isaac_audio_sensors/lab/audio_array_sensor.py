@@ -129,6 +129,8 @@ class AudioArraySensor(SensorBase):
             raise ValueError(
                 "energy_threshold_dbfs is required by the reference binding."
             )
+        if self.cfg.localization_yaw_compensation:
+            raise ValueError("Yaw compensation requires bind_entities().")
         if self.cfg.audio_history_samples:
             raise ValueError(
                 "Live audio requires bind_entities(). The scalar reference renders "
@@ -282,6 +284,7 @@ class AudioArraySensor(SensorBase):
                     p.localizer and (p.adaptive or p.localizer.dynamic)
                 ),
                 localization_adaptive=p.adaptive,
+                localization_yaw_compensation=p.yaw_history is not None,
                 discontinuity=p.discontinuity.clone(),
                 discontinuity_count=self._entity_backend.discontinuity_count.clone(),
             )

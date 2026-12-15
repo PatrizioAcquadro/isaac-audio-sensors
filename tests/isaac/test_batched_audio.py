@@ -1022,3 +1022,68 @@ def test_deferred_fractional_window_excludes_previous_final_sample(
     p.ingest(ids, block, torch.full_like(ids, end))
     p.observations(ids)
     assert p.active.tolist() == [False, True]
+
+
+def test_rotating_tone_uses_only_relative_yaw_and_continuous_pcm(cuda):
+    from isaac_audio_sensors.lab._torch_perception import (
+        TorchPerception,
+        _rotating_tone,
+    )
+
+    positions = LAYOUTS[1]
+    p = TorchPerception(
+        num_envs=2,
+        positions=positions,
+        threshold_dbfs=-60,
+        doa_enabled=True,
+        max_observations=2,
+        max_doa_candidates=1,
+        device=cuda,
+        window_samples=800,
+        localization_context_s=0.2,
+        localization_dereverberation=False,
+        localization_spatial_coherence=0.98,
+        localization_peak_contrast=True,
+        localization_dynamic=True,
+        localization_adaptive=True,
+        localization_yaw_compensation=True,
+    )
+    ids = torch.arange(2, device=cuda)
+    counts = torch.full_like(ids, 400)
+    offsets = torch.tensor(positions, device=cuda)
+    times = torch.arange(400, device=cuda) / 16000
+    # The same acoustic motion in two world frames, crossing the yaw wrap.
+    for i in range(20):
+        az = np.deg2rad(95 - 5 * i)
+        delay = (offsets[:, 0] * np.cos(az) + offsets[:, 1] * np.sin(az)) / 343
+        tone = (2 * np.pi * 800 * (times + delay[:, None])).sin().expand(2, -1, -1)
+        half = torch.deg2rad(ids.float() * 150 + i * 5) / 2
+        q = torch.zeros(2, 4, device=cuda)
+        q[:, 2], q[:, 3] = half.sin(), half.cos()
+        if i % 2:
+            q[1].neg_()
+        p.ingest(ids, tone, counts, array_quats_xyzw=q)
+
+    def estimate():
+        return _rotating_tone(
+            p.history.double(), p.yaw_history, p.localizer, p.short_window
+        )
+
+    ray, valid = estimate()
+    assert valid.all()
+    torch.testing.assert_close(
+        ray,
+        torch.tensor([[1.0, 0.0, 0.0]], dtype=ray.dtype, device=cuda).expand_as(ray),
+        atol=1e-5,
+        rtol=0,
+    )
+    output = p.observations(ids)
+    assert output.bearing_deg_mask[:, 0].all()
+    assert ((output.bearing_deg[:, 0] + 180) % 360 - 180).abs().max() < 0.01
+    p.reset(ids[:1])
+    assert estimate()[1].tolist() == [False, True]
+    assert torch.isnan(p.yaw_history[0]).all()
+    # A tilted receiver interrupts the level-array fit.
+    q[1] = torch.tensor([1.0, 0.0, 0.0, 0.0], device=cuda)
+    p.ingest(ids, tone, counts, array_quats_xyzw=q)
+    assert not estimate()[1].any()

@@ -10,6 +10,44 @@ from isaac_audio_sensors.core.plugins import _dynamic_localization as dynamic_do
 from isaac_audio_sensors.lab._torch_localizer import TorchEventLocalizer
 from isaac_audio_sensors.lab.audio_array_sensor_data import AudioArraySensorData
 
+_TONE_SAMPLES = 8000  # 20 consecutive 25 ms slices at 16 kHz.
+
+
+def _rotating_tone(samples, yaw, localizer, window):
+    """Pool a continuous spectral line in the current array frame."""
+    frames = samples[:, :, -_TONE_SAMPLES:].reshape(len(samples), 4, -1, 400)
+    spectrum = torch.fft.rfft(frames * window, 512)[..., 10:193]
+    power = spectrum.abs().square().sum(1)
+    band = power[:, -1].argmax(1)
+    rows = torch.arange(len(samples), device=samples.device)
+    wave = spectrum[rows, :, :, band].transpose(1, 2)
+    energy = wave.abs().square().sum(2)
+    # Require the current line in every contributing slice. Reject weak
+    # ringing, and stop at the first earlier break or invalid orientation.
+    delta = yaw[:, 199::400] - yaw[:, -1:]
+    valid = (energy > 0.25 * power.sum(2)) & (
+        energy > 0.05 * energy.amax(1, keepdim=True)
+    )
+    valid &= torch.isfinite(delta)
+    keep = valid.flip(1).cumprod(1).flip(1)
+    scores = (wave @ localizer.steering[::2][band].conj()).abs().square()
+    rays = localizer.vectors[scores.argmax(2)]
+    # Give each slice one vote. A loud room mode can dominate raw power.
+    c, s = delta.nan_to_num().double().cos(), delta.nan_to_num().double().sin()
+    x, y = rays[..., 0], rays[..., 1]
+    u = ((c * x - s * y) * keep).sum(1)
+    v = ((s * x + c * y) * keep).sum(1)
+    length = torch.sqrt(u.square() + v.square())
+    count = keep.sum(1)
+    # At least 100 ms of evidence, one grid step of rotation, and a
+    # concentrated circular mean. Keep the audio-only fit otherwise.
+    use = (count >= 4) & (length > np.cos(np.pi / 6) * count)
+    use &= ((1 - c) * keep).amax(1) >= 1 - np.cos(np.pi / 36)
+    direction = torch.stack((u, v, torch.zeros_like(u)), 1) / length[:, None].clamp_min(
+        1e-12
+    )
+    return direction, use
+
 
 def activity(
     history, stream_end, current_start, threshold_dbfs, *, max_block_samples=1600
@@ -107,6 +145,7 @@ class TorchPerception:
         localization_peak_contrast=False,
         localization_dynamic=False,
         localization_adaptive=False,
+        localization_yaw_compensation=False,
     ):
         self.device = device
         self.threshold = threshold_dbfs
@@ -128,6 +167,21 @@ class TorchPerception:
         self.last_processed = torch.zeros_like(self.samples)
         self.active = torch.zeros(num_envs, dtype=torch.bool, device=device)
         self.discontinuity = torch.zeros_like(self.active)
+        self.yaw_history = None
+        self._graph_yaw = None
+        if localization_yaw_compensation:
+            if (
+                not localization_adaptive
+                or not doa_enabled
+                or len(positions) != 4
+                or np.ptp(np.asarray(positions)[:, 2]) > 1e-9
+            ):
+                raise ValueError(
+                    "Yaw compensation requires four planar mics and adaptive mode."
+                )
+            self.yaw_history = self.history.new_full(
+                (num_envs, _TONE_SAMPLES), torch.nan
+            )
         self.adaptive = localization_adaptive
         if self.adaptive:
             from isaac_audio_sensors.core.plugins.multisource import (
@@ -180,7 +234,7 @@ class TorchPerception:
             with torch.cuda.device(self.history.device):
                 self._capture_adaptive()
 
-    def _adaptive_directions(self, samples):
+    def _adaptive_directions(self, samples, yaw=None):
         vectors, mask = self.localizer.localize(
             samples[:, :, -self.localizer.context_samples :]
         )
@@ -195,6 +249,11 @@ class TorchPerception:
             three_d=self.localizer.three_d,
             vote_window=self.vote_window,
             field=self.field,
+            compensated_tone=(
+                _rotating_tone(samples, yaw, self.localizer, self.short_window)
+                if yaw is not None
+                else None
+            ),
         )
         return vectors.float(), mask, confidence
 
@@ -206,31 +265,60 @@ class TorchPerception:
         self._adaptive_input = self.history.new_zeros(
             (*self.history.shape[:2], recent.PARTNER_SAMPLES)
         )
+        if self.yaw_history is not None:
+            self._graph_yaw = torch.full_like(self.yaw_history, torch.nan)
         stream = torch.cuda.Stream(device=self.history.device)
         stream.wait_stream(torch.cuda.current_stream())
         with torch.cuda.stream(stream):
             for _ in range(3):
-                self._adaptive_directions(self._adaptive_input)
+                self._adaptive_directions(self._adaptive_input, self._graph_yaw)
         torch.cuda.current_stream().wait_stream(stream)
         graph = torch.cuda.CUDAGraph()
         with torch.cuda.graph(graph, stream=stream):
-            self._adaptive_output = self._adaptive_directions(self._adaptive_input)
+            self._adaptive_output = self._adaptive_directions(
+                self._adaptive_input, self._graph_yaw
+            )
         self._adaptive_graph = graph
 
     def reset(self, env_ids):
         self.history[env_ids] = 0
+        if self.yaw_history is not None:
+            self.yaw_history[env_ids] = torch.nan
         self.samples[env_ids] = 0
         self.window_start[env_ids] = 0
         self.last_processed[env_ids] = 0
         self.active[env_ids] = False
         self.discontinuity[env_ids] = True
 
-    def ingest(self, env_ids, values, counts):
+    def ingest(self, env_ids, values, counts, *, array_quats_xyzw=None):
         """Append already received PCM; all padded samples are excluded."""
         if values.dtype != torch.float32 or values.device != self.history.device:
             raise ValueError("Mixtures must be float32 on the perception device.")
         if not torch.isfinite(values).all():
             raise ValueError("Mixtures must be finite.")
+        if self.yaw_history is not None:
+            if array_quats_xyzw is None:
+                raise ValueError(
+                    "Yaw compensation requires array orientation at acquisition."
+                )
+            x, y, z, w = array_quats_xyzw.unbind(-1)
+            # Only level arrays support a horizontal yaw correction. A missing
+            # or tilted interval breaks the continuous tone track.
+            yaw = (2 * torch.atan2(z, w)).masked_fill(
+                (x.square() + y.square() > 1e-10)
+                | ~torch.isfinite(array_quats_xyzw).all(1)
+                | (z.square() + w.square() < 1e-10),
+                torch.nan,
+            )
+            old = self.yaw_history[env_ids]
+            index = (
+                torch.arange(_TONE_SAMPLES, device=self.device)[None] + counts[:, None]
+            )
+            self.yaw_history[env_ids] = torch.where(
+                index < _TONE_SAMPLES,
+                old.gather(1, index.clamp_max(_TONE_SAMPLES - 1)),
+                yaw[:, None],
+            )
         combined = torch.cat([self.history[env_ids], values], dim=-1)
         index = (
             torch.arange(self.history.shape[-1], device=self.device)[None]
@@ -349,10 +437,15 @@ class TorchPerception:
             if isinstance(self.localizer, _Stereo):
                 self.localizer.project(result, chunk, samples)
                 continue
+            yaw = (
+                self.yaw_history[env_ids[chunk]]
+                if self.yaw_history is not None
+                else None
+            )
             if not self.adaptive:
                 vectors, mask = self.localizer.localize(samples)
             elif self._adaptive_graph is None:
-                vectors, mask, confidence = self._adaptive_directions(samples)
+                vectors, mask, confidence = self._adaptive_directions(samples, yaw)
             else:
                 # Pack only ready rows. Every solve and convergence flag is
                 # independent. Never project padding or carry it into history.
@@ -360,6 +453,8 @@ class TorchPerception:
                 self._adaptive_input[:n].copy_(samples)
                 if n < len(self._adaptive_input):
                     self._adaptive_input[n:].zero_()
+                if yaw is not None:
+                    self._graph_yaw[:n].copy_(yaw)
                 self._adaptive_graph.replay()
                 vectors, mask, confidence = (v[:n] for v in self._adaptive_output)
             with torch.profiler.record_function("audio.projection"):

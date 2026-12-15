@@ -382,7 +382,18 @@ def _inconsistent_tone(xp, spectrum, grid):
 
 
 def refine(
-    xp, samples, grid, vectors, window, found, mask, *, three_d, vote_window, field=None
+    xp,
+    samples,
+    grid,
+    vectors,
+    window,
+    found,
+    mask,
+    *,
+    three_d,
+    vote_window,
+    field=None,
+    compensated_tone=None,
 ):
     """Qualify the long-window fit and recover a missing recent primary."""
     raw, broad, slices, spectrum = responses(xp, samples[:, :, -1600:], grid, window)
@@ -489,6 +500,11 @@ def refine(
         conflict = (found[:, 0] * vectors[onset]).sum(1) < np.cos(np.deg2rad(30))
         update = rising & clear & conflict & (mask.sum(1) == 1)
         found[:, 0] = xp.where(update[:, None], vectors[onset], found[:, 0])
+        if compensated_tone is not None:
+            direction, use = compensated_tone
+            # Never add, suppress or collapse events based on orientation.
+            use = use & (mask.sum(1) == 1)
+            found[:, 0] = xp.where(use[:, None], direction, found[:, 0])
     # Direction-local power after whitening, relative to incoherent channels.
     # Nearest grid node only, never a probability or source-count estimate.
     alignment = found @ vectors.T

@@ -617,14 +617,14 @@ def _measure(sensor, sim, camera, args, monitor, move, reset, cleanup):
     reader = sensor.audio_reader() if perceive and args.pcm_access == "public" else None
     public_checks = []
 
-    def capture(ids, values, counts):
+    def capture(ids, values, counts, **kwargs):
         # All environments share acquisition clocks; row zero has no padded samples.
         started = time.perf_counter()
         chunks.append(values[:1].clone())
         valid_counts.append(counts[0].clone())
         capture_times.append((time.perf_counter() - started) * 1000)
         if perceive:
-            return ingest(ids, values, counts)
+            return ingest(ids, values, counts, **kwargs)
 
     if backend and reader is None:
         ingest = backend.perception.ingest
@@ -1191,6 +1191,7 @@ def main():
     parser.add_argument("--spatial-coherence", type=float, default=None)
     parser.add_argument("--peak-contrast", action="store_true")
     parser.add_argument("--adaptive-localization", action="store_true")
+    parser.add_argument("--yaw-compensation", action="store_true")
     parser.add_argument("--dynamic-localization", action="store_true")
     parser.add_argument("--motion", choices=MOTIONS, default="joint")
     parser.add_argument("--translation-speed-m-s", type=float, default=1.0)
@@ -1448,6 +1449,11 @@ def main():
                         **(
                             {"localization_adaptive": True}
                             if args.adaptive_localization
+                            else {}
+                        ),
+                        **(
+                            {"localization_yaw_compensation": True}
+                            if args.yaw_compensation
                             else {}
                         ),
                         backend="geometry_acoustics"

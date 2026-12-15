@@ -193,7 +193,7 @@ Optional Geometry entity mode uses `backend="geometry_acoustics"`, explicit
 `geometry_config`, and `bind_entities(..., acoustic_scenes=sessions)`. Each
 environment must own an independent prepared session; overlapping geometry in
 the same stage is rejected. Geometry produces per-environment CPU PCM and
-transfers only the received mixture into the same CUDA perception. Counts govern
+transfers the received mixture into the same CUDA perception. Counts govern
 padding; per-environment reset and producer discontinuities reset the matching
 perceptual context. Geometry entity mode accepts the existing CPU producer's
 validated effects configuration; Analytic entity mode still requires identity
@@ -206,13 +206,35 @@ not completion of general geometric acoustic coverage.
 
 Every `update(dt)` acquires elapsed microphone PCM, including when observation reads are deferred. Static fractional delays, signed polar gains, distance attenuation, emission schedules and file loops agree with Core. For moving geometry, receiver-time distances and gains interpolate between observed physics poses; this is a quasi-static approximation, not Core's retarded-source trajectory solver. A physics interval longer than 100 ms lacks the required pose history: it clears acoustic context, advances the acquisition cursor without fabricating the missing audio, and exposes a discontinuity. Subsequent contiguous updates warm up again. Physics intervals at or below 100 ms and observation cadence are separate settings.
 
-CUDA perception accepts only mixtures and microphone geometry. Its bounded PCM history retains the configured localizer context (750 ms by default) plus sufficient detector history for the configured observation period. By default the detector replays the maintained 50 ms analysis / 100 ms minimum activity / 100 ms tolerated silence rule, including partial analysis frames. Deferred reads return the latest observation window; earlier observations are not queued for policy replay. Both input context and detector state remain independent per environment.
+By default CUDA perception uses only mixtures and microphone geometry. Its bounded PCM history retains the configured localizer context (750 ms by default) plus sufficient detector history for the configured observation period. By default the detector replays the maintained 50 ms analysis / 100 ms minimum activity / 100 ms tolerated silence rule, including partial analysis frames. Deferred reads return the latest observation window; earlier observations are not queued for policy replay. Both input context and detector state remain independent per environment.
 
 The default CUDA path applies WPE in float64 to avoid extra events in
 correlated raised-array mixtures. The sparse fit runs in float32. Geometry
 tables are shared. Power floors and convergence remain independent per
 environment. Processing at most 128 environments per chunk bounds memory
 without limiting the number of sources.
+
+### Compensating for array rotation
+
+Set `localization_yaw_compensation=True` in `AudioArraySensorCfg` for the
+adaptive four-microphone horizontal profile with `bind_entities`. This
+optional input uses the array quaternion at each acquisition. It works with
+free field and native Geometry. The default, Core and scalar reference use
+audio alone. Compare them separately. Source poses, labels and scoring
+references never enter the bearing correction.
+
+For a sustained tone the sensor steers the current spectral line over
+consecutive 25 ms slices, up to 500 ms. Each local ray rotates into
+the current array frame before the circular mean. The bearing can change
+only for a singleton, with at least 100 ms of continuous support, at least
+5° of rotation and a concentrated mean. A tilt, invalid pose, gap or
+reset breaks the track. A fast source change on the same frequency can
+still bias it. Translations and source motion are not compensated.
+
+The setting appears in `processing_status` and in each recorded frame's
+Lab diagnostics when enabled. Replay reads stored observations. For a new
+inference pass preserve acquisition quaternions separately with the PCM.
+Use `--yaw-compensation --trace-poses` in the loaded benchmark.
 
 ### CUDA execution
 

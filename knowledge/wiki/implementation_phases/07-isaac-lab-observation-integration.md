@@ -94,6 +94,13 @@ selective reset and an ordered background writer. See the
 [loaded measurements](../experiments/sdk-paper-runtime.md#streaming-at-60-hz)
 for the separate camera scheduling experiment.
 
+#### Rotation compensation before Phase 3E
+
+Entity bindings can optionally use the [array yaw](../topics/isaac-lab-integration.md#compensating-for-array-rotation)
+to align recent tonal bearings. The correction keeps the event count,
+channel order, audio clock and policy tensor shapes. CUDA tests cover
+wraparound, frame changes, a tilted interval and selective reset.
+
 ## Artifacts
 
 The [36-recording reference](../experiments/lab-perception-runtime.md)

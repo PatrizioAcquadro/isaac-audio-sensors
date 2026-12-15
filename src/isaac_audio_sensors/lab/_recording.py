@@ -121,6 +121,11 @@ def recording_frame(sensor, env_id, frame_index, expected_start_sample):
             "signal": block.signal_diagnostics(),
             "lab": {
                 "episode_id": episode,
+                **(
+                    {"yaw_compensation": True}
+                    if perception.yaw_history is not None
+                    else {}
+                ),
                 "start_sample": start,
                 "end_sample": end,
                 **{k: v.tolist() for k, v in row.items() if k.endswith("_truncated")},

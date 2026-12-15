@@ -59,6 +59,7 @@ class EntityAudioBackend:
 
     def _geometry(self, ids):
         pose = self.binding.pose_batch(ids, device=self.device)
+        self._array_quats = pose.array_quats_xyzw
         b = len(ids)
         meta = pose.static
         m = len(meta.mic_offsets_local)
@@ -187,7 +188,14 @@ class EntityAudioBackend:
                         mixture += signal * gain
                     mixture *= (offsets < n[:, None])[:, None]
                     with torch.profiler.record_function("audio.buffers"):
-                        self.perception.ingest(ids, mixture, n)
+                        self.perception.ingest(
+                            ids,
+                            mixture,
+                            n,
+                            array_quats_xyzw=self._array_quats[ids]
+                            if self.perception.yaw_history is not None
+                            else None,
+                        )
         self.cursor.copy_(end)
         self.time.copy_(end_times)
         self.distance, self.gain = distances, gains
@@ -198,7 +206,7 @@ class EntityAudioBackend:
 
 
 def initialize_perception(backend, binding, cfg):
-    """Share the mixture-only CUDA pipeline and clocks across PCM producers."""
+    """Share the CUDA perception pipeline and clocks across PCM producers."""
     backend.perception = TorchPerception(
         num_envs=binding.num_envs,
         positions=binding.static.mic_offsets_local.cpu().numpy(),
@@ -210,6 +218,9 @@ def initialize_perception(backend, binding, cfg):
         localization_peak_contrast=cfg.localization_peak_contrast,
         localization_dynamic=cfg.localization_dynamic,
         localization_adaptive=cfg.localization_adaptive,
+        localization_yaw_compensation=getattr(
+            cfg, "localization_yaw_compensation", False
+        ),
         max_observations=cfg.max_observations,
         max_doa_candidates=cfg.max_doa_candidates,
         device=backend.device,

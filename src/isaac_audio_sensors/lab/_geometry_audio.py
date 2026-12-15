@@ -54,6 +54,7 @@ class GeometryEntityAudio:
 
     def snapshots(self):
         pose = self.binding.pose_batch(self.ids, device=self.device)
+        self._array_quats = pose.array_quats_xyzw
         ap, aq, sp, sq = [
             v.detach().cpu().numpy()
             for v in (
@@ -180,7 +181,12 @@ class GeometryEntityAudio:
             if maximum:
                 with torch.profiler.record_function("audio.transfer_and_ingest"):
                     self.perception.ingest(
-                        self.ids, torch.as_tensor(values, device=self.device), counts
+                        self.ids,
+                        torch.as_tensor(values, device=self.device),
+                        counts,
+                        array_quats_xyzw=self._array_quats
+                        if self.perception.yaw_history is not None
+                        else None,
                     )
         self.cursor.copy_(end)
         self.time.copy_(end_times)

@@ -2,8 +2,9 @@
 
 A bearing answers **where received energy appears to come from in the array
 frame**. It cannot identify a speaker. Reflections can add peaks and one
-peak can cover several sources. The estimators see only the valid microphone
-channels, their local XYZ positions and the sample rate.
+peak can cover several sources. The default inputs are the valid microphone
+channels, their local XYZ positions and the sample rate. Lab entity bindings
+can also [compensate for measured array rotation](isaac-lab-integration.md#compensating-for-array-rotation).
 
 Use [Getting started](getting-started.md) for installation, [Lab integration](isaac-lab-integration.md)
 for sensor binding and [public contracts](public-contracts-and-recording.md#audiosensorframe)
