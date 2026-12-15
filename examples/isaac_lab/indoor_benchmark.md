@@ -403,7 +403,9 @@ Use `observation_mask` to find slots. A selected azimuth requires
 `bearing_deg_mask`. Check the separate elevation and confidence masks.
 Treat the score as recent spatial support. It can be high on a reflection
 or low on an accurate weak source. A single good ray says little about
-other simultaneous sounds. On horizontal stereo, read a single ambiguous
+other simultaneous sounds. On a noncoplanar array the score discounts
+the strongest competing direction outside a 45° cone. Do not transfer a
+planar cutoff to this smaller scale. On horizontal stereo, read a single ambiguous
 observation with two mirror candidates, check the truncation counters
 and keep both alternatives. A planar array cannot establish elevation sign.
 

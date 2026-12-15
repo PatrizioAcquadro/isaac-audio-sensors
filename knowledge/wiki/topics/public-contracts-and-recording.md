@@ -63,9 +63,14 @@ context_duration_s=0.2, dereverberation_enabled=False,
 spatial_coherence_threshold=0.98)`, the 16 kHz scalar pipeline keeps the
 same event and trace schemas. `bearing_confidence` for a selected ray
 describes recent spatial support in the array frame. For a response B
-at the nearest steering node and M valid microphones, the score is
+at the nearest steering node and M valid microphones, planar support is
 `clip((M B - 1)/(M - 1), 0, 1)`. This subtracts the expected incoherent
-share of normalized steered power. Four recent 25 ms Hann slices use
+share of normalized steered power. For a 3D ray, subtract the largest
+such support more than 45° away and clamp at zero. A competing reflection,
+a second source or a broad vertical lobe can all reduce this margin. The
+two scales differ. A zero margin still has a valid confidence mask.
+
+Four recent 25 ms Hann slices use
 soft spectral whitening. The pool weights each slice by RMS and squared
 excess coherence of its strongest unwhitened beam. A coherent reflection
 or broad lobe can still produce a high score. A valid weak event can have

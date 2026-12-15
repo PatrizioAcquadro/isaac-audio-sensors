@@ -343,3 +343,10 @@ contexts, ambiguity and trace round trips against the implementation.
 Documented CUDA and reference bindings, masks, cadence, effective modes
 and capacity limits. Verified the live square paths and the horizontal
 stereo entity and reset tests. Linked this update from Phase 07.
+
+## 2026-12-15 — update: Distinguish competing spherical directions
+
+Explained the noncoplanar support margin and valid zero in the public
+contract. Verified unchanged rays on the original and two additional
+development groups. The strongest half improved in all three groups,
+with losses at wider coverage on the last two seeds.

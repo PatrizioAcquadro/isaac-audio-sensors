@@ -119,13 +119,23 @@ def refine(xp, samples, grid, vectors, window, found, mask, *, three_d, vote_win
         mask[:, 1] |= add
     # Direction-local power after whitening, relative to incoherent channels.
     # Nearest grid node only, never a probability or source-count estimate.
-    node = (found @ vectors.T).argmax(-1)
+    alignment = found @ vectors.T
+    node = alignment.argmax(-1)
     rows = (
         np.arange(len(found))
         if xp is np
         else xp.arange(len(found), device=found.device)
     )
     confidence = xp.clip((m * broad[rows[:, None], node] - 1) / (m - 1), 0, 1)
+    if three_d:
+        # A shallow vertical aperture can fit widely separated elevations
+        # almost equally well. Measure support above the strongest competing
+        # lobe outside a 45-degree cone. Do not suppress either observation.
+        rival = xp.amax(
+            xp.where(alignment < np.cos(np.pi / 4), broad[:, None, :], 0.0), -1
+        )
+        alternative = xp.clip((m * rival - 1) / (m - 1), 0, 1)
+        confidence = xp.clip(confidence - alternative, 0, 1)
     return found, mask, confidence
 
 
