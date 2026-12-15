@@ -196,3 +196,126 @@ scheduled count also left every prediction unchanged.
 See `build/validation/sdk-public-20261215/` for the development controls.
 The floating-point tolerance remains 0.1° for compared bearings. These
 comparisons assess interference between environments. They leave absolute accuracy open.
+
+### Public access cost under load
+
+At `619c6ec`, only the benchmark's intercept at perception ingest could
+recover every tick. Two fresh baseline runs used it. The three access modes
+below ran on the same eLab1 RTX 4090 with 64 rigid bodies, moving scripted
+poses, 60 Hz physics and one shared 640 × 480 RGB-D camera at 15 or 30 Hz.
+Native Geometry used third-order reflections and −65 dBFS self-noise.
+The 10 Hz detector used the four-second development probe, a 200 ms
+localizer, WPE off and coherence 0.98. Each run added a separate one-second
+reset segment. Each camera rate had two passes in opposite mode order.
+
+| Access and capture | Work per six ticks (ms) | Updates/s | SDK p95 (ms) | Scheduled p95 (ms) | Peak PyTorch increase (MB) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Disabled, independent tap | 58.34 | 9.957 | 15.20 | 26.81 | 0 |
+| Enabled, idle, same tap | 57.34 | 9.958 | 12.85 | 23.55 | 0.014 |
+| Public reads each tick | 60.00 | 9.958 | 14.19 | 25.54 | 0.132 |
+| Public reads plus float WAV | 59.23 | 9.951 | 13.20 | 24.30 | 0.132 |
+
+Entries average four trials per mode, including the individual steady p95s.
+Work excludes pacing waits. SDK time starts at the fenced scene update and
+ends at device readiness. Scheduled delay starts at the target physics tick.
+Camera and render counters measure readout cadence. They do not date optical
+exposure. See [benchmark timing](../../../examples/isaac_lab/indoor_benchmark.md).
+
+All 16 runs passed, giving 640/640 main observations, 1,024,000 samples
+per channel and 1,440 camera frames. Each matched all 22 resolvable active
+windows after startup. Main and reset PCM and every policy field matched
+the corresponding baseline exactly. The native first block after reset
+reported one expected boundary. No steady windows or samples were lost.
+
+Public capture added 1.66 ms per six steps on average relative to disabled
+(range −0.06 to +5.07). Submission added 0.26 ms per tick, including range
+and mask checks. The separate WAV append averaged 0.71 ms per six ticks
+after readiness. Short runs and timing variation preclude a speedup claim
+for either idle access or writing. The benchmark retains the captured blocks.
+
+A two-row free-field control removed capture instrumentation and stepped
+only the initialized sensors. With one second of history and 10 Hz
+observation polling, mean time per tick was 1.895 ms disabled, 1.940 ms
+idle and 2.034 ms consuming 267-wide blocks. Seven 300-step checkpoints
+including warm-up each showed 2,650,112 live PyTorch bytes across all
+three sensors and the latest result. This checks bounded allocation over
+35 simulated seconds, leaving endurance and other memory pools open.
+
+### Clock and quality checks
+
+Before the fix a deferred 30 or 60 Hz read could include the previous
+interval's last sample and trigger false activity. An initial correction
+still missed odd physics steps at 30 Hz. With episode-anchored boundaries,
+two live rows passed 240 steps at each of 10, 20, 30 and 60 Hz, skipping
+six policy polls and resetting one row after tick 49. A consumer every
+seven steps reproduced the 60 Hz reader's valid samples exactly. Repeated
+reads returned no new samples. The overflow fixture lost exactly the first
+800 of 1,600 samples with capacity 800. A retained snapshot survived later
+updates, caller mutations of other batches and reset.
+
+The [adaptive controls](sdk-adaptive-localization.md#delivery-on-each-physics-step)
+used four repeats of the same 11-cue sequence over 32 seconds plus three
+seconds after reset. The generic turn path holds after eight seconds.
+The original scoring code correctly rejected the resulting trajectory
+at tick 552. For matched comparisons we restored the eight-second turn
+cycle in the measurement harness and kept the original scoring rules.
+These are repeated development cues with shared content.
+
+| Backend · observation / RGB-D Hz | Complete / resolvable active | Correct by sample offset | Ready by offset | Updates/s | SDK / scheduled p95 (ms) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Free field · 10 / 15 | 191/191 | 28/44 | 20/44 | 10.00 | 9.42 / 19.86 |
+| Native · 10 / 15 | 183/187 | 24/44 | 20/44 | 10.00 | 10.67 / 21.99 |
+| Native · 30 / 30 | 458/486 | 44/44 | 36/44 | 29.99 | 11.02 / 23.16 |
+| Native · 60 / 15 | 897/941 | 44/44 | 44/44 | 59.98 | 9.65 / 18.05 |
+
+All four main captures had exact CUDA replay at every update (3,520 total),
+no skipped updates or gaps, and scalar agreement within 0.000043° on
+paired directions. The fastest run still missed 32 active directions,
+produced 44 extras on active windows and exceeded 16.7 ms of work on
+265/1,860 steady ticks. The two high-rate controls before the fault
+changes gave identical quality counts. Different camera loads, quiet
+windows, unavailable directions and scheduling affect these comparisons.
+A passing interactive gate gives no guarantee of one-tick delivery.
+
+### Faults and recording
+
+Six initial fault tests exposed batch failure on bad poses, ignored stale
+and invalid channel blocks, and absent native clipping diagnostics.
+The [recovery rules](../topics/isaac-lab-integration.md#acquisition-faults-and-recovery)
+isolate affected rows and invalidate stale results. A 10 s clock jump
+beside a healthy 50 ms step reported 160,000 lost positions and allocated
+only the healthy 800-sample input width. The following good step resumed
+at sample 160,000 with a single gap count. Clipping, channel transitions,
+silence, warm-up, ambiguity and truncation have separate regression checks.
+
+Two [recorded sessions](../topics/public-contracts-and-recording.md#recording-from-isaac-lab)
+each contained two 20-frame episodes with reversed channels. Standalone
+readers checked exact PCM, sample ranges, masks, times, observations,
+separate annotations and split identities. A child exited during physical
+WAV write at frame index 14. Its original partial session had no complete
+manifest. On a copy, resume started at index 10. Replaying known input from
+there reproduced every control file byte for byte. Cancellation left ten
+committed frames and required explicit incomplete mode. Recovering an
+unpublished interval requires access to the original input.
+
+Four more camera-loaded trials added synchronous session writes after
+the WAV append. All 200 frames including reset matched their source PCM
+and observations. Median steady conversion plus append took 1.30–1.33 ms.
+With ten-frame shards, 25.8–30.1 ms spikes occurred on frames 11, 21 and 31
+(one-based). With twenty-frame shards the only spikes moved to frame 21
+(29.9–30.9 ms). Larger shards reduce how often promotion interrupts the
+loop and increase the unpublished interval. Finalization was timed separately.
+These runs ended one tick behind with no missed observations. Applications
+with a hard per-step budget must account for rollover independently of SDK
+readiness.
+
+The local evidence directory contains `PLAN.md`, `REPORT.md`, `COMMANDS.md`,
+`cost.csv`, clock traces, isolation comparisons, scored captures and the
+preserved interrupted session. This development scope leaves fresh installation,
+independent reproduction, longer runs and held-out quality for later work.
+
+The eLab3 archive batch `audio-sdk-public-20261215-elab1` verified 844
+files by SHA-256. Restoring the recovered session to a fresh directory on
+eLab1 passed deep validation. Both episodes, 40 frames and 64,000 samples
+per channel matched the independent control. The original evidence remains
+on eLab1.

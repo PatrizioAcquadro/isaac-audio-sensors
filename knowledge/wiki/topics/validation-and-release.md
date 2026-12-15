@@ -43,6 +43,16 @@ For a custom `--out` with generated audio, put the report **inside the working d
 
 ## Lab perception checks
 
+For the checkout's [live waveform interface](isaac-lab-integration.md#received-audio-on-cuda),
+run `examples/isaac_lab/live_waveform.py` with the CUDA launcher. Add
+`--record build/my-session` with a new path and open it in the core environment
+with `examples/isaac_lab/recording_session.py`. Check 40 consecutive four-channel
+frames, including valid silence. The [loaded benchmark](../../../examples/isaac_lab/indoor_benchmark.md)
+records continuous WAV separately. Compare public and disabled acquisition
+on the same inputs and camera load. Inspect scheduled delay, lost ranges
+and reset prefixes in addition to throughput. The [session measurements](../experiments/sdk-paper-runtime.md#faults-and-recording)
+include the cost of shard rollover.
+
 Run `make test-isaac` for tensor semantics, clocks and isolation. For a live
 check, `make smoke-isaac-lab` exercises 16 active environments by default.
 Use `isaaclab -p tools/smoke/live_isaac_lab_audio_smoke.py --help` for layout,

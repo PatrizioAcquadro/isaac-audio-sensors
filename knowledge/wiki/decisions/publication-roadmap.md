@@ -145,6 +145,11 @@ separate from the reruns after the clock corrections.
 
 ## Phase 4. Make the SDK portable and dependable
 
+December 15 development evidence covers [4F, 4C, 4A and 4B](../experiments/sdk-paper-runtime.md#december-15-follow-up-with-public-readers)
+on the prepared workstation. Session recording uses fixed widths. Use
+readers for variable blocks. Delivery and shard rollover remain timing
+limits. Proceed to 4D with the current installation as a control.
+
 | Step | Acceptance test |
 | --- | --- |
 | 4A · Isolation | Reset one environment during sound and change a neighbor's input. Compare unaffected environments with solo runs and replay. Alter hidden labels while fixing audio and require unchanged observations. |

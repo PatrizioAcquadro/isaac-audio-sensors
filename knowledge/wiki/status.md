@@ -16,7 +16,7 @@ short cues and transfer to physical microphones remain open.
 | [Python and CLI](topics/getting-started.md) | Configure standalone or robot-mounted arrays. Simulate free-field or half-space propagation, detect activity, estimate directions and export multichannel audio. Closed rooms use the optional room solver. |
 | [Recording and replay](topics/public-contracts-and-recording.md) | Store aligned samples and frames, keep privileged supervision separate, recover interrupted sessions and prepare learning splits. |
 | [Isaac Sim and Kit](topics/isaac-sim-and-kit.md) | Attach sensors, discover emitters, inspect results and record. Optional [native Geometry](topics/geometry-acoustics.md) adds material transmission, specular reflections, selected-route diffraction and diffuse pressure. |
-| [Isaac Lab](topics/isaac-lab-integration.md) | Acquire from simulated entities and read fixed-shape, masked observations on CUDA. A scalar binding supplies a reference. On main, opt into batched received PCM and independent readers. |
+| [Isaac Lab](topics/isaac-lab-integration.md) | Acquire from simulated entities and read fixed-shape, masked observations on CUDA. A scalar binding supplies a reference. On main, opt into batched received PCM, independent readers and [synchronized recording](topics/public-contracts-and-recording.md#recording-from-isaac-lab). |
 
 ## What has been demonstrated?
 
@@ -47,10 +47,12 @@ guided development and use different inputs and denominators.
   budget on more than 500 of 3,780 steady steps.
 - **Runtime.** Six of seven short [baseline runs](experiments/sdk-paper-baseline.md)
   met both quality and delivery criteria. The first wheel run missed delivery.
-  [Profiling, isolation and timing checks](experiments/sdk-paper-runtime.md)
-  covered one repeated signal and three matched environments. The team corrected
-  onset scoring and duplicate gap counting. Seeded noise still depends on the
-  physical environment slot.
+  The [public reader trials](experiments/sdk-paper-runtime.md#public-access-cost-under-load)
+  matched baseline audio and observations in 16 short runs. Development
+  checks covered two moving signals, three environments, selective reset
+  and byte-identical recovery from known input. Seeded noise still depends
+  on the physical environment slot. Session shard rollover delayed writing
+  by tens of milliseconds. The 60 Hz scheduled p95 exceeded one physics tick.
 
 ## Open issues
 

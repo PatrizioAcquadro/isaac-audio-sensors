@@ -97,3 +97,16 @@ per-row pose faults, cache invalidation and context recovery.
 
 Added the fixed-window recording recipe, standalone reader and guidance on
 reset, interruption and replay. The session and frame schema versions stand.
+
+## 2026-12-15 — experiment: Public Lab delivery and recovery
+
+Recorded the loaded access comparisons, corrected motion control, selective
+reset, standalone recovery and shard timing. Linked current status, validation
+and roadmap to the measured scope and open limits.
+
+## 2026-12-15 — lint: Check Lab evidence and navigation
+
+Verified the 54 indexed pages, all 501 internal links, changed paths,
+headings, recording and waveform interfaces, timing definitions and Markdown
+whitespace. The raw tree is unchanged. The eLab3 restore passed standalone
+deep audio validation.

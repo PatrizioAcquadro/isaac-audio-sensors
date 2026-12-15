@@ -36,7 +36,7 @@ to generate a sensor frame without a simulator.
 - [SDK paper motion and transients](experiments/sdk-paper-motion.md) — receiver and source motion, speech turns, late arrivals, matched omissions and live delivery.
 - [SDK paper sound, array and confidence assessment](experiments/sdk-paper-transfer.md) — sound levels, mount and room transfer, stereo candidates, delivery and confidence masks.
 - [Adaptive localization](experiments/sdk-adaptive-localization.md) — masked speech, optional waveform filtering, turning tones, stereo ambiguity, support scores and 10–60 Hz delivery.
-- [SDK paper runtime checks](experiments/sdk-paper-runtime.md) — matched costs, independent streams and clock boundaries.
+- [SDK paper runtime checks](experiments/sdk-paper-runtime.md) — waveform cost, clocks, isolation, loaded recording and interruption recovery.
 
 ### Acoustic providers and physical references
 
