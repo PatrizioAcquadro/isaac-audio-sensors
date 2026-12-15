@@ -8,7 +8,7 @@ HISTORY_SAMPLES = 25600  # 1.6 s at 16 kHz. Does not delay startup.
 
 def current_activity(xp, samples, threshold_dbfs):
     """Energy in this read, without borrowing an earlier token's silence."""
-    # At 30 Hz the sample clock alternates 533 and 534 samples. Keep
+    # At 30 or 60 Hz the sample clock uses fractional intervals. Keep
     # all of the current block, including its partial final 10 ms slice.
     n = samples.shape[-1]
     frames = samples.reshape(*samples.shape[:2], -1, min(800, n))
@@ -462,6 +462,16 @@ def refine(
             add[:, None], xp.where(swap[:, None], first, other), found[:, 1]
         )
         mask[:, 1] |= add
+        # A new impulse at the end of a Hann window can be nearly
+        # invisible to the fit. Recenter on its leading edge. Only
+        # correct a conflicting singleton after a sustained quiet gap.
+        tip = samples[:, :, -96:]
+        floor = (samples[:, :, -1600:-96] ** 2).mean((1, 2))
+        rising = (tip**2).mean((1, 2)) > 20 * (floor + 1e-15)
+        onset, clear = _arrival(xp, samples[:, :, -224:], grid)
+        conflict = (found[:, 0] * vectors[onset]).sum(1) < np.cos(np.deg2rad(30))
+        update = rising & clear & conflict & (mask.sum(1) == 1)
+        found[:, 0] = xp.where(update[:, None], vectors[onset], found[:, 0])
     # Direction-local power after whitening, relative to incoherent channels.
     # Nearest grid node only, never a probability or source-count estimate.
     alignment = found @ vectors.T
@@ -794,12 +804,15 @@ def _persistent_partner(
         & (support[:, -6:].sum(1) > 3)
         & (slices[:, :-6].sum(1) > 5)
         & (votes > 2)
+        & (xp.amax(slices[:, -6:], 1) < 0.75 * votes)
         & (slices[:, -1] > 0.15)
         & (xp.minimum(slices, support).sum(1) < 0.45 * level)
     )
     # A room tail can retain its direction as it decays. Require the
     # unexplained power in the lobe to persist, not just the vote count.
     local = weight * (_planar_separation(xp, index, node[:, None, None]) <= 15)
+    # Reject a transient or one harmonic leaking into neighboring bins.
+    ok &= (local[:, :, -6:].sum(2) > 0.2).sum(1) >= 4
     innovation = local * (xp.abs(residual) ** 2).sum(2)
     fraction = (innovation[:, :, -6:] / xp.clip(e[:, :, -6:], 1e-18, None)).sum((1, 2))
     power = innovation.sum(1)

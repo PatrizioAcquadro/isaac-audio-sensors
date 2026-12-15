@@ -576,14 +576,14 @@ def test_independent_partner_requires_more_than_a_fading_primary():
     assert valid.tolist() == [False, True]
     np.testing.assert_allclose(ray[1], vectors[24], atol=0.02)
 
-    # A second short glimpse can confirm an earlier masked arrival.
-    # Removing that glimpse must not carry the old one across the gap.
-    visible = ((time > 0.49) & (time < 0.60)) | (time > 0.768)
+    # Confirm a returning source on multiple recent frames. A single
+    # dominant frame after a gap is insufficient for the longer fit.
+    visible = ((time > 0.49) & (time < 0.60)) | (time > 0.736)
     primary = wave(0, [735, 1235, 2040]) * np.where(visible, 0.04, 1)
     partner = wave(24, [1310, 1790, 2000, 2200]) * 0.25 * visible
     ray, valid = recent._independent_partner(
         np,
-        np.stack([primary, primary + partner, primary + partner * (time < 0.75)]),
+        np.stack([primary, primary + partner, primary + partner * (time < 0.70)]),
         recent.steering(positions, vectors),
         vectors,
         np.hanning(512),
@@ -591,6 +591,19 @@ def test_independent_partner_requires_more_than_a_fading_primary():
     )
     assert valid.tolist() == [False, True, False]
     np.testing.assert_allclose(ray[1], vectors[24], atol=0.02)
+
+    glimpse = ((time > 0.49) & (time < 0.60)) | (time > 0.768)
+    brief = wave(0, [735, 1235, 2040]) * np.where(glimpse, 0.04, 1)
+    brief += wave(24, [1310, 1790, 2000, 2200]) * 0.25 * glimpse
+    _, valid = recent._independent_partner(
+        np,
+        brief[None],
+        recent.steering(positions, vectors),
+        vectors,
+        np.hanning(512),
+        vectors[[0]],
+    )
+    assert not valid[0]
 
 
 @pytest.mark.parametrize("size", [266, 267, 533, 534])
@@ -642,3 +655,32 @@ def test_raised_tone_tracks_horizontal_rotation_but_rejects_a_jump(angle):
     )
     assert ok.tolist() == [True, False]
     np.testing.assert_allclose(estimated[0], rays[angle // 5], atol=0.05)
+
+
+def test_sharp_arrival_can_correct_only_a_conflicting_singleton():
+    from isaac_audio_sensors.core.plugins import _adaptive_localization as recent
+
+    positions = np.array(
+        [[-0.033, -0.033, 0], [-0.033, 0.033, 0], [0.033, 0.033, 0], [0.033, -0.033, 0]]
+    )
+    angles = np.deg2rad(np.arange(0, 360, 5))
+    rays = np.column_stack((np.cos(angles), np.sin(angles), np.zeros_like(angles)))
+    # Supply the conflicting long-window fit directly. The last 6 ms
+    # favor the positive X axis. Keep the two-source fit untouched.
+    phase = (np.arange(3200) - 3104) / 16000 + positions[:, :1] / 343
+    signal = np.sin(2 * np.pi * 1200 * phase) * (phase > 0)
+    found = np.stack([rays[[18, 36]], rays[[18, 36]]])
+    corrected, mask, _ = recent.refine(
+        np,
+        np.stack([signal, signal]),
+        recent.steering(positions, rays),
+        rays,
+        np.hanning(400),
+        found,
+        np.array([[True, False], [True, True]]),
+        three_d=False,
+        vote_window=np.hanning(512),
+    )
+    assert mask.tolist() == [[True, False], [True, True]]
+    np.testing.assert_allclose(corrected[0, 0], rays[0], atol=0.05)
+    np.testing.assert_allclose(corrected[1], rays[[18, 36]])

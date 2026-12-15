@@ -479,3 +479,10 @@ loaded observations against CUDA replay and Core.
 Recorded the bounded correction and two-candidate requirement in
 [[topics/isaac-lab-integration]]. Replayed both axes and three
 additional spacings. No separated pair became a selected direction.
+
+## 2026-12-15 — update: Check brief evidence at the read boundary
+
+Documented the planar singleton correction, temporal limits on a
+masked partner and current geometry handling in
+[[topics/isaac-lab-integration]] and phase 04. Added checks for a
+weak return, the edge of the analysis window and pair preservation.

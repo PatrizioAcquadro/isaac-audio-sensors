@@ -125,8 +125,10 @@ arrival before a strong reflection. A delayed plane-wave test checks
 the raised direction and preservation of the stereo pair.
 
 Sustained tonal recovery additionally checks up to 1.6 seconds of
-causal evidence for a stable channel response. Stereo can discount
-a diffuse contribution without choosing a mirror. For a masked
-secondary planar source the optional transfer check estimates channel
-ratios over 800 ms and votes only on recent slices. See the
+causal evidence. Raised arrays can also estimate a horizontal
+rotation from changing pressure gradients. Stereo checks the diffuse
+correction against leading edges without selecting a mirror. For a
+masked secondary planar source the optional transfer check estimates
+channel ratios over 800 ms and requires continuing support on shorter
+intervals. A recent impulse can correct a conflicting singleton. See the
 [adaptive study](../experiments/sdk-adaptive-localization.md).

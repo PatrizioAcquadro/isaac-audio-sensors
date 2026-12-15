@@ -269,11 +269,20 @@ physics or scheduling delays.
   combines 20 frames (336 ms). The last six must independently select
   the same lobe within 10°. Both sources must still have support.
   The second needs a distinct temporal pattern, evidence in the
-  final frame and sustained residual power. These checks can only
+  final frame and sustained residual power. At least four frequency
+  bins must contribute, and one frame cannot supply three quarters
+  of recent support. These checks can only
   extend a singleton. They leave the original direction intact.
   These empirical checks do not determine the number of sources.
   Reflections can still create false partners. A weak second voice can
   remain undetected, especially when both voices change rapidly.
+  For a sharp arrival at the very end of a read, the edge of the
+  Hann window can suppress the evidence. If the final 6 ms rise
+  strongly above both the preceding 8 ms and the earlier part of
+  the last 100 ms, the estimator checks a window centered on that
+  arrival. A clear plane-wave fit can correct a singleton more than
+  30° away. This correction cannot create a new observation or
+  replace a pair.
 - Noncoplanar arrays use spherical steering for the recent check and
   can replace a single stale peak when another direction has stronger
   recent support. The local power distribution refines a singleton
