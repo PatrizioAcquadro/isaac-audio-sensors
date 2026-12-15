@@ -491,3 +491,114 @@ for the room response, using new speech and matched solo controls.
 Local evidence in `build/validation/sdk-overlap-phase-20261214/` includes
 `PLAN.md`, `SELECTION.md`, `REPORT.md`, `COMMANDS.md`, `TABLES.md`, `LIVE.md`,
 `scores/paired.csv` and `failure.csv`. All inputs were development only.
+
+## Quieter speech in the standard room
+
+December 14, 2026. Local SDK revision `872531c` compared with
+`5be2728`. The existing [[topics/isaac-lab-integration#Peak contrast for overlapping speech|peak contrast option]]
+now checks whether recent arrivals across several frequencies agree
+with a second estimate weighted by power outside the primary beam.
+It appends a supported direction after retaining existing detections.
+No new setting, source-count assumption, history, clock or default.
+
+### Why count occupied frequencies?
+
+[Li et al.](https://arxiv.org/abs/1509.03205) motivated testing
+per-frequency microphone transfer estimates in a reflective room.
+[Hammer et al.](https://link.springer.com/article/10.1186/s13636-021-00203-w)
+motivated checking agreement across time-frequency cells. On the
+previous SDK's live PCM, a primary projection recovered nine weaker
+overlaps but added four false directions. The transfer estimate
+recovered eight with three extras. Both admitted fading reflections.
+Requiring support in both high and low frequencies missed valid
+low-band arrivals and still admitted a reflected direction.
+
+The first revision found no extra weak matches on new speech.
+The second added a spurious 345° during yaw. Ten of its twelve
+coherent cells were in the earlier half of the window. The third
+required a majority in the later half. It improved nine of twelve
+pairs at the exact placement in replay but failed in live Geometry
+under the microphone noise used in the benchmark. At 2.0 s it added
+65° for a 90° target. Three widely separated bins had passed the
+bandwidth test. Requiring more than four distinct recent occupied
+bins removed that error and retained the correct arrivals at 2.2
+and 3.2 s. This sacrificed some replay gains of the rejected version.
+All earlier confirmations became development inputs.
+
+### Frozen confirmation and replay
+
+The final rule recovered 22 matches, 18 of them weaker overlaps,
+on 148 earlier streams. The original three 2A episodes stayed at
+145/190 complete sets and 33/64 weak overlaps. The reflected solo
+controls stayed at 36/36 and 175/181 with no duplicates. The 440
+controlled probe rows per version retained identical directions,
+including a duplicate on one of the 24 equal-spectrum delayed copies.
+
+The last confirmation used new lines across all twelve ordered pairs
+of four synthesized voices and their primary-only controls. Eight
+used the original placement, three varied placement and gain, and
+one alternated. The same clips were repeated with different noise.
+Only matched comparisons within each row share a denominator.
+
+| Replay subset | Complete | Weak in overlap | Misses | Active extras | Quiet events |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Standard, original noise | 170→173/266 | 77→79/160 | 97→94 | 5 | 6/292 |
+| Varied, original noise | 60→61/96 | 26/53 | 40→39 | 5 | 2/115 |
+| Standard, live-derived noise | 180→184/263 | 81→84/157 | 82→78 | 3 | 7/292 |
+| Varied, live-derived noise | 64→65/95 | 29→30/52 | 30→29 | 6 | 3/115 |
+
+Solo and alternating results stayed unchanged. Two added directions
+on unresolved reads were excluded. Across the 196 replay streams,
+no resolved read lost a match or gained an extra at any of the three
+presence settings. New matches can have larger errors. Assigned p95
+on the varied live-noise subset rose from 11.22° to 12.36°. Core
+and CUDA agreed on 15,680 updates within 0.00014°. The 14 motion
+paths repeated two stimuli, preserving all 63 individual burst
+responses and the existing five stale misses on each fast turn.
+
+### Live Isaac Lab results
+
+Unchanged Geometry room with absorption 0.4, order-three reflections,
+−65 dBFS microphone noise and sources at 0° and 90°, 2.25 and 1.75 m
+away. The second emitter had −9 dB gain. The array ran at 16 kHz
+with 100 ms updates, 200 ms context, WPE off and coherence 0.98.
+The 20° assignment gate, startup exclusions and scoring were unchanged.
+
+| Live input | Complete | Weak in overlap | Misses | Active extras | Quiet events | Scheduled p95 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Original speech | 50→55/64 | 17→22/28 | 14→9 | 1 | 2/6 | 21.81→22.31 |
+| talk0 | 22→24/38 | 9→11/24 | 16→14 | 0 | 1/30 | 21.53→21.78 |
+| study0 | 28→29/37 | 20→21/26 | 10→9 | 0 | 0/33 | 21.39→21.92 |
+| final0 | 27/35 | 20/22 | 7 | 1 | 0/31 | 22.56→22.17 |
+| exact0 | 28→29/37 | 19→20/24 | 8→7 | 1 | 1/32 | 21.93→22.40 |
+| independent0 | 23/41 | 10/26 | 18 | 0 | 1/30 | 21.52→23.14 |
+| Analytic speech | 59→60/71 | 29→30/35 | 13→12 | 0 | 0/2 | 23.29→22.88 |
+
+Original weak matches including nonoverlap rose from 24 to 29 of 35.
+The five additions were at 2.8, 4.7, 5.4, 5.5 and 5.7 s. The long
+incomplete run disappeared. Coverage stayed at 63/64 and assigned
+p95 fell from 1.99° to 1.96°. Onsets stayed within 200 ms. Replay
+of the same live input with unfiltered, hard and fixed-band soft
+controls returned 18, 10 and 16 of 28 weak overlaps with 77, 11
+and 26 active extras respectively.
+
+All ten revised runs met delivery timing with 64 moving bodies and
+15 Hz RGB-D on the RTX 4090. The original pair used 4,729 MB peak
+framebuffer before and after. PCM matched across versions. CUDA
+replay matched live directions and resets reproduced both PCM and
+observations. Only the stationary solo and smooth-yaw controls met
+both quality and timing, at 65/66 and 44/47 complete. The harmonic
+control still found one of 41 weak overlaps. The original pair's
+85.9% complete sets still fall short of 90%. This is a partial
+opt-in improvement on simulated development inputs.
+
+Four of six remaining weak misses had a maximum within 5° but below
+threshold. At 2.9 and 4.8 s a correct detection preceded the miss by
+one update. Test whether fresh low-band evidence can confirm fading
+speech without extending reflected tails or carrying stale bearings
+through a turn.
+
+Local evidence in `build/validation/sdk-room-speech-20261214/` includes
+`PLAN.md`, `SELECTION-4.md`, `REPORT.md`, `COMMANDS.md`, `TABLES.md`,
+`LIVE.md`, `scores/paired.csv`, `live-controls.csv`, `remaining.log` and
+the rejected integrated version in `rejected-live/`.

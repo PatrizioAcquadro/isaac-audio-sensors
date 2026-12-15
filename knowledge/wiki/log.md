@@ -224,3 +224,16 @@ the results with matched CUDA and Core replay, loaded runs and resets.
 Updated the [[topics/isaac-lab-integration#Peak contrast for overlapping speech|peak contrast topic]],
 Core and Lab phase follow-ups, the index and the runnable example for
 quieter overlapping speech with early reflections.
+
+## 2026-12-14 — experiment: Verify quieter speech in the standard room
+
+Recorded the failed live noise case, final confirmation, paired gains,
+remaining misses and loaded controls in the
+[[experiments/sdk-paper-overlap|overlap study]]. Updated the current
+status and the 2A and 2B decisions.
+
+## 2026-12-14 — lint: Check standard-room claims and links
+
+Verified page coverage, links, headings, whitespace and configuration
+names. Checked the results against per-source changes, stored live PCM,
+timing and reset reports, including the rejected revision.

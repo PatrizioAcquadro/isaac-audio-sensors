@@ -80,10 +80,17 @@ recovered the weaker harmonic signal in 41/41 live analytic overlaps,
 up from 9/41. Native Geometry rose from 3 to 14/41 with higher absorption
 but stayed at 1/41 in the standard room. Analytic speech gained three
 complete sets. Weak speech recall and delayed-copy errors were unchanged.
-Three of seven loaded runs passed quality and timing. Next investigate
-how to separate reflected speech from independent evidence across
-frequency bands. See the [checkout example](../../examples/core/overlapping_sources.py).
-Defaults are unchanged.
+Three of seven loaded runs passed quality and timing.
+
+The [standard-room speech update](experiments/sdk-paper-overlap.md#quieter-speech-in-the-standard-room)
+raised live weak overlap matches from 17 to 22 of 28 and complete sets
+from 50 to 55 of 64. The original active extra and two quiet events
+remain. Four of six live native speech pairs improved and two stayed
+unchanged. No new false directions or lost matches were observed on
+resolved reads. All ten revised runs passed timing. Only the solo
+and yaw controls passed both gates. The next check is fading speech
+versus lingering echoes. See the [checkout example](../../examples/core/overlapping_sources.py).
+Peak contrast stays off by default.
 
 The [2C and 2D motion study](experiments/sdk-paper-motion.md) separated
 source motion, receiver yaw, translation, combined paths and abrupt turns.
