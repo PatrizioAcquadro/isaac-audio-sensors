@@ -270,11 +270,12 @@ def _sustained(xp, samples, grid, *, motion=None):
     return xp.where(stable[:, None], ray, moved), stable | turning
 
 
-def _delay(xp, delay, spectrum, diffuse):
+def _delay(xp, delay, spectrum, diffuse, grid, raw):
     # Diffuse energy can pull weak delay estimates toward broadside.
     # Discount half the apparent incoherent fraction, with the same
     # soft whitening as the beam. Keep the measured lobe and its sign.
-    power = (xp.abs(spectrum[:, :, -4:]) ** 2).mean(1)
+    energy = (xp.abs(spectrum) ** 2).mean(1)
+    power = energy[:, -4:]
     weight = power / (power + 0.1 * power.mean(-1, keepdims=True) + 1e-15)
     weight = weight.mean(1)
     weight /= xp.clip(weight.sum(1, keepdims=True), 1e-15, None)
@@ -291,7 +292,39 @@ def _delay(xp, delay, spectrum, diffuse):
         & ((original < 100) == (best < 100))
     )
     # Five grid steps are 5% of the physical one-sided delay range.
-    return xp.where(use, original + xp.clip(best - original, -5, 5), original)
+    selected = xp.where(use, original + xp.clip(best - original, -5, 5), original)
+
+    # Diffuse-field correction can overshoot. Compare normalized onsets
+    # in the last 100 ms with the unwhitened delay. If both agree on
+    # a smaller delay in a coherent field, keep the uncorrected peak.
+    p = energy[:, 1:]
+    rise = xp.clip(p - energy[:, :-1], 0, None)
+    cross = spectrum[:, 0, 1:] * spectrum[:, 1, 1:].conj()
+    cross /= p + 0.1 * p.mean(-1, keepdims=True) + 1e-15
+    phase = grid[:, 0].conj() * grid[:, 1]
+    relative = rise[:, -4:] / xp.clip(power, 1e-18, None)
+    onset = ((cross[:, -4:] * relative).sum(1) @ phase).real.argmax(1)
+    direct = raw.argmax(1)
+    sign = xp.where(original >= 100, 1, -1)
+    veto = (
+        (xp.amax(raw, 1) > 0.95)
+        & (xp.abs(onset - direct) < 10)
+        & ((original - onset) * sign > 5)
+        & ((original - direct) * sign > 5)
+    )
+    selected = xp.where(veto, original, selected)
+    # Only move farther toward endfire if the higher-energy leading
+    # edges across the full history corroborate the recent onset.
+    leading = ((cross * xp.sqrt(rise)).sum(1) @ phase).real.argmax(1)
+    extend = (
+        (peak < 0.75)
+        & (line.mean(1) < 0.35)
+        & (xp.abs(selected - 99.5) > 50)
+        & (xp.abs(selected - 99.5) < 94)
+        & ((onset - selected) * sign > 5)
+        & ((leading - selected) * sign > 5)
+    )
+    return xp.where(extend, selected + 5 * sign, selected)
 
 
 def stereo(xp, samples, grid, rays, window, diffuse):
@@ -301,7 +334,9 @@ def stereo(xp, samples, grid, rays, window, diffuse):
     raw, delay, _, spectrum = responses(xp, samples, grid, window)
     node, clear = _arrival(xp, samples, grid)
     line = _concentrated(xp, spectrum[:, :, -4:])
-    selected = xp.where(clear & line, node, _delay(xp, delay, spectrum, diffuse))
+    selected = xp.where(
+        clear & line, node, _delay(xp, delay, spectrum, diffuse, grid, raw)
+    )
     selected = xp.where(stable, sustained, selected)
     return rays[selected], xp.amax(raw, -1) >= 0.625
 

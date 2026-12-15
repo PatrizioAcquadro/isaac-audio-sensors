@@ -473,3 +473,9 @@ Documented absolute boundaries, current energy and delivery cost in
 [[topics/isaac-lab-integration]], [[topics/public-contracts-and-recording]],
 phase 07 and the example. Checked mixed block lengths, reset and 3,840
 loaded observations against CUDA replay and Core.
+
+## 2026-12-15 — update: Cross-check stereo delays against rising energy
+
+Recorded the bounded correction and two-candidate requirement in
+[[topics/isaac-lab-integration]]. Replayed both axes and three
+additional spacings. No separated pair became a selected direction.

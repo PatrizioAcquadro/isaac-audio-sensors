@@ -290,8 +290,12 @@ physics or scheduling delays.
   responses away from broadside and the physical delay limit, a
   diffuse-field correction can move the peak by at most 5% of the
   one-sided delay range. The correction assumes isotropic reflections.
-  It can overcorrect in a directional echo. A moving source can
-  outrun the longer estimate. Read both candidate slots and the
+  A coherent raw peak and recent spectral rises can veto a move
+  away from broadside. If the last 100 ms of fractional spectral
+  rises and the stronger leading edges across the full window both
+  indicate a larger delay, a further 5% step toward endfire is
+  possible. Directional echoes can bias both checks. A moving source
+  can outrun the longer estimate. Read both candidate slots and the
   ambiguity mask. A truncated pair is incomplete. A tilted or zero-length
   baseline is unsupported. Legacy entity localization still requires
   noncollinear geometry.
