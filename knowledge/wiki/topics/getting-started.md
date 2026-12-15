@@ -2,11 +2,16 @@
 
 ## Choose the Runtime
 
-The pure package supports Python 3.10 or newer and imports without Isaac Sim, Isaac Lab, Kit, CUDA, Torch, or room-acoustics dependencies.
+Use a fresh environment with Python 3.10–3.12. Start with the smallest
+install that covers your experiment.
 
-Use the pure environment for contracts, configuration, deterministic backends, recording, replay, CLI operations, and host tests.
-
-Use the official Isaac Lab launcher for Isaac Sim, Isaac Lab, Kit, GPU, and live-stage validation because those packages are user-managed NVIDIA runtime dependencies rather than PyPI dependencies of this project.
+| Goal | What to install | First check |
+| --- | --- | --- |
+| Free-field microphones, activity, session recording and replay | Base package with NumPy, Auditok and Tomli on 3.10 | [First CLI workflow](#first-cli-workflow) |
+| Closed rooms, SRP, multisource WPE, file codecs and FLAC | `[room]` adds pyroomacoustics, SciPy, NARA-WPE and SoundFile | `python tools/smoke/optional_audio.py` in the matching checkout |
+| Live Sim sensors and Lab observations | Existing Isaac launcher, compatible GPU and [staged audio modules](#isaac-runtime-and-development) | Lab RMS, bearings and saved frames |
+| Kit UI | [Extracted Linux archive](validation-and-release.md#offline-kit-archive), Kit with Python 3.12, NumPy and typing extensions | Enable the extension and open its window |
+| Prepared USD Geometry | [Separate qualified builds](geometry-acoustics.md#build-the-qualified-providers) and a USD runtime | Verify both provider paths before loading a scene |
 
 ## Check dependencies
 
@@ -31,7 +36,10 @@ Version 3 breaks the 2.0 contracts; follow [[decisions/product-boundary-and-comp
 
 ## Install the Checkout
 
-The checkout includes features developed after the 3.0.0 release. To follow these examples, create an environment from the repository root.
+The checkout and published release both say **3.0.0**. Use matching source
+for the live reader, dependency diagnostics and new native builds. Examples
+and validation tools live in the repository, outside the wheel. Start in a
+fresh checkout. For just the first example, omit `[dev]`.
 
 ```bash
 python3 -m venv .venv
@@ -46,11 +54,18 @@ Install approximate room-acoustics support only when needed:
 python -m pip install --editable ".[room]"
 ```
 
-Install an audited local wheel with:
+For [a newly built wheel](validation-and-release.md#build-and-audit), start
+another environment without an editable install or `PYTHONPATH`. Check the
+source revision in the build checkout and verify the import location.
 
 ```bash
-python -m pip install dist/isaac_audio_sensors-3.0.0-py3-none-any.whl
-python -m isaac_audio_sensors --version
+git rev-parse HEAD
+wheel="$PWD/dist/isaac_audio_sensors-3.0.0-py3-none-any.whl"
+sha256sum "$wheel"
+python -m pip install "$wheel"
+python -m pip check
+python -c 'import isaac_audio_sensors as sdk; print(sdk.__file__)'
+python -m isaac_audio_sensors capabilities
 ```
 
 ## First CLI Workflow
@@ -67,7 +82,7 @@ Generate a deterministic analytic frame:
 isaac-audio-sensors simulate examples/configs/isaac_audio_sensors_demo.toml --backend analytic_acoustics --array-id rig_front --energy-threshold-dbfs -60
 ```
 
-The maintained configuration uses `free_field`, so neither command needs Isaac, a GPU, or the optional `room` extra.
+Expect four valid channels at 48 kHz and nonzero levels. The maintained configuration uses `free_field`, so neither command needs Isaac, a GPU, or the optional `room` extra.
 
 Export an analytic trace and the public frame schema:
 
@@ -108,4 +123,61 @@ Isaac examples under `examples/isaac_sim/` and `examples/isaac_lab/` are concise
 
 ## Isaac runtime and development
 
-The live Sim, Lab, and Kit workflows run through the Isaac Lab launcher. Follow [validation and release](validation-and-release.md#live-runtime-gates) for commands, GPU checks and required working directories. For API changes, consult the [architecture](system-architecture.md) and [compatibility guide](../decisions/product-boundary-and-compatibility.md).
+Start from the checkout root, outside activated environments. Use a working
+`isaaclab -p` or substitute the path to `isaaclab.sh -p`. This recipe uses
+Linux x86-64, Python 3.12 and an existing CUDA Sim/Lab environment with
+NumPy, SciPy, Torch, Click, CFFI, pycparser and typing extensions. Check the
+launcher first. Use a separate Python of the same ABI to stage just the audio
+modules. Never add a full host environment to Isaac's import path.
+
+```bash
+unset PYTHONPATH
+isaaclab -p -c 'import numpy, scipy, torch, click, cffi, pycparser, typing_extensions; print(torch.__version__, torch.cuda.is_available())'
+mkdir -p build
+deps=$(mktemp -d "$PWD/build/isaac-deps-XXXXXXXX")
+python3.12 -m pip install --only-binary=:all: --no-deps --target "$deps" \
+  auditok==0.5.2 nara-wpe==0.0.11 pyroomacoustics==0.10.1 soundfile==0.14.0
+audio="$PWD/src:$deps"
+```
+
+For a fresh **wheel** instead of source, run the following two lines after
+staging. Use the exact wheel from the matching clean build.
+
+```bash
+python3.12 -m pip install --no-deps --target "$deps" dist/isaac_audio_sensors-3.0.0-py3-none-any.whl
+audio="$deps"
+```
+
+These targeted installs cover the SDK's runtime imports only. Use normal pip
+dependency resolution for standalone Python. The following commands use
+the matching checkout as a client. The Lab test checks CUDA masks and
+selective reset. Pick a new recording directory on each run.
+
+```bash
+PYTHONPATH="$audio" isaaclab -p -m isaac_audio_sensors capabilities
+PYTHONPATH="$audio" isaaclab -p tools/smoke/live_isaac_sim_audio_smoke.py --out build/sim/report.json
+PYTHONPATH="$audio" isaaclab -p tools/smoke/live_isaac_lab_audio_smoke.py --out build/lab/report.json
+PYTHONPATH="$audio" isaaclab -p examples/isaac_lab/live_waveform.py --record build/my-session
+.venv/bin/python examples/isaac_lab/recording_session.py build/my-session
+```
+
+Expect 40 consecutive four-channel frames at 16 kHz, including valid quiet
+intervals. See [runtime validation](validation-and-release.md#live-runtime-gates)
+for working directories, caches and Kit.
+
+## Recover a failed setup
+
+- If `auditok` is missing or file decoding reports `soundfile`, check
+  `capabilities` with the **same launcher and path**. Stage all four modules
+  in a fresh target. A bare `src` directory cannot supply the dependencies.
+- For an incompatible pyroomacoustics version, missing WPE functions or
+  broken libsndfile, remove any shadowing path. In standalone Python run
+  `python -m pip install "$wheel[room]"` for a local wheel or
+  `python -m pip install -e ".[room]"` for source. Run `pip check` and
+  the optional audio smoke again. Use a clean environment if system packages
+  are leaking in. In Isaac, check the launcher prerequisites above.
+- If CUDA is unavailable, fix the launcher and GPU access before running Lab.
+  If Kit shows enabled with no window, check its startup log, extraction
+  directory and duplicate SDK paths. Run the clean manager test separately.
+- A native digest mismatch requires the matching [build recipe](geometry-acoustics.md#build-the-qualified-providers).
+  The room extra alone cannot load Geometry.

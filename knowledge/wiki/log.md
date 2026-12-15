@@ -110,3 +110,7 @@ Verified the 54 indexed pages, all 501 internal links, changed paths,
 headings, recording and waveform interfaces, timing definitions and Markdown
 whitespace. The raw tree is unchanged. The eLab3 restore passed standalone
 deep audio validation.
+
+## 2026-12-15 — update: Clean installation and native builds
+
+Added [first-run recovery](topics/getting-started.md), [local Kit checks](topics/validation-and-release.md#offline-kit-archive) and [qualified provider builds](topics/geometry-acoustics.md#build-the-qualified-providers). The checkout and public 3.0.0 require separate checks.

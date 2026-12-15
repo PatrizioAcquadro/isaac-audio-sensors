@@ -21,7 +21,11 @@ Use `make validate-config` for the example TOML and `make validate-fixture` for 
 
 ## Live runtime gates
 
-Run from the checkout root, outside unrelated virtual environments. If the
+Run from the checkout root, outside unrelated virtual environments. First
+[stage the audio dependencies](getting-started.md#isaac-runtime-and-development).
+For the **source** Make targets below, set `export PYTHONPATH="$deps"`.
+Make prepends the checkout source. For wheel tests, use the guide's direct
+commands with only the isolated wheel target. If the
 launcher is on your path, set `export ISAAC_LAB_PYTHON="isaaclab -p"` before
 using Make. With a source installation, set `ISAAC_LAB_ROOT` to the directory
 containing `isaaclab.sh` (default `~/IsaacLab`). For direct commands below and
@@ -33,13 +37,43 @@ in the experiment recipes, substitute your working launcher for `isaaclab -p`.
 | `make smoke-isaac-lab` | Real Lab bindings, fixed-shape observations, per-environment reset, and CUDA placement. |
 | `make smoke-kit` | Extension Manager, configuration and attachment, instruments, OmniGraph, recording, screenshots, and shutdown. |
 
-On a read-only Isaac installation, the Sim and Kit smokes and the rendered
+On a read-only Isaac installation, the Sim, Lab and Kit smokes and the rendered
 performance benchmark use `ISAAC_SHARED_KIT_ROOT` when the launcher supplies
 it. If needed, set it to a writable directory for Kit data, logs and shader
 caches before launch. A CUDA device can be visible while RTX viewport creation
 fails because Kit cannot initialize its shader cache.
 
 For a custom `--out` with generated audio, put the report **inside the working directory** or one of its subdirectories. The smoke writes its signal files beside the report and records their paths relative to the working directory. The Kit application output root is a separate setting, `ISAAC_AUDIO_SENSORS_OUTPUT_ROOT`. For packaged validation use the extracted extension as the import source.
+
+## Offline Kit archive
+
+Use the ZIP from a [clean build](#build-and-audit) and matching checkout
+tools. The package targets Kit 110.1 on Linux x86-64 with CPython 3.12.
+Use a host with its own RTX support and installed Isaac extensions. These
+commands turn off pip indexes and the tests disable Kit registry lookup.
+They exercise local loading without installing packages into the host.
+
+```bash
+unset PYTHONPATH
+mkdir -p build
+trial=$(mktemp -d "$PWD/build/kit-XXXXXXXX")
+ext="$trial/isaac_audio_sensors.omni"
+unzip -q dist/PatrizioAcquadro-isaac-audio-sensors-linux-x86_64-v3.0.0.zip -d "$ext"
+export ISAAC_AUDIO_SENSORS_OUTPUT_ROOT="$trial/output"
+mkdir "$ISAAC_AUDIO_SENSORS_OUTPUT_ROOT"
+export PIP_CONFIG_FILE=/dev/null PIP_NO_INDEX=1
+isaaclab -p tools/smoke/kit_registration.py "$ext"
+PYTHONPATH="$ext" isaaclab -p tools/smoke/live_omniverse_extension_ux.py \
+  --extension-path "$ext" --require-screenshot --out "$trial/ui/report.json"
+unset PIP_NO_INDEX PIP_CONFIG_FILE ISAAC_AUDIO_SENSORS_OUTPUT_ROOT
+```
+
+First check for a registered window action and its removal on shutdown.
+Kit can report enabled after a Python startup failure. The second process
+imports the extracted client directly for attachment, instruments, recording
+and screenshots. Inspect the report, dependency origins and exit status.
+The archive includes SciPy, but a manager that already loaded host SciPy
+can retain it. Neither check verifies Community Registry availability.
 
 ## Lab perception checks
 
@@ -126,6 +160,20 @@ The frame, dataset-manifest, and calibration-profile schema versions remain inde
 
 ## Build and Audit
 
+Use a disposable clone of the committed revision. **Release clears
+`dist/`**. Keep previous artifacts elsewhere. In the clone with a fresh
+Python 3.12 environment and `.[dev,room]` installed, run
+
+```bash
+mkdir -p build
+locked=$(mktemp -d "$PWD/build/locked-XXXXXXXX")
+python -m pip download --require-hashes --only-binary=:all: --no-deps \
+  --dest "$locked" -r tools/release/kit_dependencies.lock
+make check smoke-optional
+make release WHEELHOUSE="$locked"
+sha256sum dist/*
+```
+
 The `dev` extra installs the build frontend, Setuptools 77 or newer, and wheel, matching the default non-isolated source/wheel build and its PEP 639 license metadata.
 
 `make release WHEELHOUSE=<path>` runs one preflight for version synchronization, clean Git source, and the locked wheelhouse before clearing `dist/`. It builds the source distribution, builds the universal wheel from that source distribution, creates the self-contained Kit ZIP, and requires those exact synchronized filenames as the complete flat outbox. It never publishes, tags, or pushes.
@@ -164,16 +212,14 @@ require the local qualified Steam binary and skip explicitly if it is absent.
 The live GPU/panel gate is:
 
 ```bash
-PYTHONPATH=src:tools/smoke:exts/isaac_audio_sensors.omni CUDA_VISIBLE_DEVICES=0 \
+PYTHONPATH="src:tools/smoke:exts/isaac_audio_sensors.omni:$deps" CUDA_VISIBLE_DEVICES=0 \
   isaaclab -p tools/smoke/live_acoustic_scene.py \
   --library /absolute/path/to/qualified/libphonon.so \
   --out build/validation/r10/scene
 ```
 
-The Isaac/Kit runtime also needs Auditok 0.5.2 and NARA WPE 0.0.11. If absent,
-install their existing wheels with `pip install --no-deps --target <runtime-deps>`
-and append that directory to `PYTHONPATH`. Keep Isaac's native packages and CUDA
-PyTorch authoritative; do not add the entire host virtual environment to its path.
+Use the [isolated launcher target](getting-started.md#isaac-runtime-and-development)
+for `$deps`. Keep Isaac's native packages and CUDA PyTorch authoritative.
 The gate compares native exported coordinates, exercises PhysX poses without
 USD writes, tests shared Kit edits and Undo/Redo, and captures the actual panel.
 It does not qualify propagation PCM or perceptual accuracy.

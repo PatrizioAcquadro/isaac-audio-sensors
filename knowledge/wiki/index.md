@@ -15,7 +15,7 @@ to generate a sensor frame without a simulator.
 
 ## Topics
 
-- [Getting Started](topics/getting-started.md) — runtime choice, installation, CLI, and examples.
+- [Getting Started](topics/getting-started.md) — installation choices, first audio, Isaac dependencies and troubleshooting.
 - [System Architecture](topics/system-architecture.md) — component responsibilities, data flow, and dependencies.
 - [Acoustic Modeling](topics/acoustic-modeling.md) — microphone geometry, analytic propagation, effects and fidelity limits.
 - [Direction Estimation](topics/direction-estimation.md) — Core and Lab profiles, supported geometries, motion, ambiguity and waveform filtering.

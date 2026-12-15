@@ -49,12 +49,17 @@ python -m pip install --editable .
 Validate the scene and generate a free-field audio frame:
 
 ```bash
+isaac-audio-sensors capabilities
 isaac-audio-sensors validate-config examples/configs/isaac_audio_sensors_demo.toml
 isaac-audio-sensors simulate examples/configs/isaac_audio_sensors_demo.toml \
   --backend analytic_acoustics --array-id rig_front --energy-threshold-dbfs -60
 ```
 
-The simulation prints a JSON sensor frame with the selected array's sample rate, time window, channel validity, and aggregate microphone levels. Activity depends on the signal and detector history; a short first window can contain no observations. The `-60` dBFS threshold is specific to this generated-signal example; choose a threshold for your application.
+Look for four valid channels at 48 kHz and nonzero microphone levels. An empty
+event list can be normal during detector warm-up. The threshold here is for
+the example signal. For a complete recording and replay, run
+`python examples/core/learning_samples.py`. The base install can do all of
+this even when capabilities reports room, WPE and FLAC unavailable.
 
 To see how two microphones preserve direction ambiguity:
 
@@ -93,31 +98,16 @@ Current source version: `3.0.0`. Use the [v3.0.0 tag](https://github.com/Patrizi
 
 Isaac Sim, Isaac Lab, Kit, CUDA, and Torch are user-managed runtime dependencies. The Python core imports without them. The packaged Kit extension targets **Linux x86_64, Kit 110.1, and Python 3.12** and includes its audio dependencies. Native Geometry providers require [separate setup](knowledge/wiki/topics/geometry-acoustics.md).
 
-The Sim and Lab recipes assume an initialized compatible runtime. From a configured checkout, run the live smoke workflows through your Isaac Lab launcher; leave the core virtual environment first:
+For live sensors, [stage the audio dependencies](knowledge/wiki/topics/getting-started.md#isaac-runtime-and-development)
+beside your launcher first. The Lab example then computes 20 Hz microphone
+RMS and 10 Hz bearings on CUDA. Record into a new directory and replay with
+the core interpreter. The [recording guide](knowledge/wiki/topics/public-contracts-and-recording.md#recording-from-isaac-lab)
+explains intervals, reset and recovery.
 
-```bash
-deactivate
-make smoke-isaac-sim
-make smoke-isaac-lab
-make smoke-kit
-```
-
-From this checkout, run `PYTHONPATH=src isaaclab -p examples/isaac_lab/live_waveform.py`
-to compute 20 Hz microphone RMS and 10 Hz bearings from the same generated
-signal. [Configure the history and read valid ranges](knowledge/wiki/topics/isaac-lab-integration.md#received-audio-on-cuda).
-
-To save both observations and audio, choose a **new** session directory.
-Run the second command with the core Python environment outside Isaac.
-
-```bash
-PYTHONPATH=src isaaclab -p examples/isaac_lab/live_waveform.py --record build/my-session
-PYTHONPATH=src .venv/bin/python examples/isaac_lab/recording_session.py build/my-session
-```
-
-The [recording guide](knowledge/wiki/topics/public-contracts-and-recording.md#recording-from-isaac-lab)
-explains fixed-size intervals, reset and recovery.
-
-Set `ISAAC_LAB_ROOT` or `ISAAC_LAB_PYTHON` if your launcher is outside the default `~/IsaacLab`. The Lab smoke requires a working CUDA GPU. See [runtime validation](knowledge/wiki/topics/validation-and-release.md) for prerequisites and optional native providers.
+For the [packaged Kit workflow](knowledge/wiki/topics/validation-and-release.md#offline-kit-archive),
+extract the ZIP directly into `isaac_audio_sensors.omni` and add its parent
+directory to Extension Manager. Start a fresh process with no SDK on the
+Python path.
 
 ## Documentation
 

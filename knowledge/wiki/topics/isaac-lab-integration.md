@@ -39,7 +39,7 @@ for every event you want to retain, and inspect truncation counts.
 
 For either entity backend, set `audio_history_samples` to 1–16,000 in
 `AudioArraySensorCfg`. Zero (default) disables reads and allocates no reader
-state. The [runnable example](../../../examples/isaac_lab/live_waveform.py)
+state. [Stage the launcher dependencies](getting-started.md#isaac-runtime-and-development) first. The [runnable example](../../../examples/isaac_lab/live_waveform.py)
 uses a scripted robot root, four microphones and the generated probe.
 
 ```python
