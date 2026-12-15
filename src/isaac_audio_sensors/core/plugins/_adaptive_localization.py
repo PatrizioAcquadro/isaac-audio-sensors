@@ -835,11 +835,11 @@ def _persistent_partner(
     )
     # Require continuing votes from both directions.
     votes = slices[:, -6:].sum(1)
+    earlier = slices[:, :-6].sum(1)
     ok = (
         distinct
         & (level < support.sum(1))
         & (support[:, -6:].sum(1) > 3)
-        & (slices[:, :-6].sum(1) > 5)
         & (votes > 2)
         & (xp.amax(slices[:, -6:], 1) < 0.75 * votes)
         & (slices[:, -1] > 0.15)
@@ -864,11 +864,26 @@ def _persistent_partner(
     previous = xp.maximum(prior[:, :, -9:-3], prior[:, :, -8:-2])
     previous = xp.maximum(previous, prior[:, :, -7:-1])
     independent = local[:, :, -6:] * (2 * e[:, :, -6:] > previous)
+    sustained = ok & (earlier > 5)
     corroborate = (
-        ok
+        sustained
         & (2 * overlap < level)
         & (2 * independent.sum((1, 2)) > votes)
         & (votes < support[:, -6:].sum(1))
         & (xp.amin(slices[:, -3:], 1) > 0.15)
     )
-    return ray, ok & (overlap < 0.45 * level), corroborate
+    # A rising partner may have little early support. Require coherent
+    # arrivals across at least four bins and three slices which exceed
+    # even the preceding 64 ms of the dominant beam in those bins.
+    strongest = xp.maximum(previous, prior[:, :, -10:-4])
+    direct = local[:, :, -6:] * (e[:, :, -6:] > strongest) * (peak[:, :, -6:] > 0.9)
+    rising = (
+        ok
+        & (earlier > 2)
+        & (overlap < 0.6 * level)
+        & (votes < support[:, -6:].sum(1))
+        & (xp.amin(slices[:, -3:], 1) > 0.15)
+        & ((direct.sum(2) > 0.1).sum(1) >= 4)
+        & ((direct.sum(1) > 0.1).sum(1) >= 3)
+    )
+    return ray, (sustained & (overlap < 0.45 * level)) | rising, corroborate

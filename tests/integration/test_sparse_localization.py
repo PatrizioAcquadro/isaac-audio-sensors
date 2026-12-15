@@ -701,3 +701,36 @@ def test_sharp_arrival_can_correct_only_a_conflicting_singleton():
     assert mask.tolist() == [[True, False], [True, True]]
     np.testing.assert_allclose(corrected[0, 0], rays[0], atol=0.05)
     np.testing.assert_allclose(corrected[1], rays[[18, 36]])
+
+
+def test_rising_partner_needs_new_energy_across_bands():
+    from isaac_audio_sensors.core.plugins._adaptive_localization import (
+        _persistent_partner,
+    )
+
+    # Only three early votes for a second lobe. The primary and rising
+    # partner alternate until the latter fills the last three slices.
+    peak = np.zeros((2, 80, 20))
+    index = np.zeros_like(peak, dtype=int)
+    energy = np.ones_like(peak)
+    peak[:, :10, :-3] = 1
+    peak[:, 10:13, 1] = 1
+    peak[:, 10:14, -3:] = 1
+    index[:, 10:14] = 18
+    prior = np.zeros_like(peak)
+    # The same lobe in the second row can be explained by delayed energy.
+    prior[1, 10:14, -4] = 2
+    residual = np.ones((2, 80, 4, 20)) / 2
+    _, present, _ = _persistent_partner(
+        np,
+        direction_grid(False)[0],
+        np.arange(72),
+        np.zeros(2, dtype=int),
+        index,
+        peak,
+        prior,
+        5 * index,
+        energy,
+        residual,
+    )
+    assert present.tolist() == [True, False]

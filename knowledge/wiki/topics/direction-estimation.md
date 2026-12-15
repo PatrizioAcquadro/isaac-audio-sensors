@@ -127,6 +127,11 @@ and 250 ms for stereo.
 | Raised, rank-3 array | Refine a single ray in XYZ. A sharp tonal onset can anchor elevation before early reflections. A changing pressure gradient can update yaw. | Tilt, translation and changing reflections can invalidate the onset. Weak or spatially flat tones can yield no estimate. |
 | Horizontal stereo | Use a nonzero baseline, 250 ms of delay evidence and recent support. Both candidates remain unselected. | Diffuse-field corrections assume isotropic reflections. Check both candidates and their truncation count near endfire. |
 
+For a rising second lobe with limited earlier support, the four-channel
+fit also checks coherent energy in at least four frequency bins and three
+recent slices against the preceding 64 ms of primary energy. This tests
+for an independent arrival. It cannot identify a speaker.
+
 Read the [support score and activity rules](public-contracts-and-recording.md#adaptive-event-support)
 before setting a cutoff. Scores differ across array geometries and a correct
 bearing can have zero support. Use the [Lab sample clock](isaac-lab-integration.md#observation-cadence)
