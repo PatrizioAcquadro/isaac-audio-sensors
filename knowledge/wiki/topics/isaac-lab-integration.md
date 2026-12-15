@@ -52,9 +52,37 @@ unchanged. The
 bounded single-voice profile and its explicit overlapping/weak-voice failures.
 The [[experiments/sdk-paper-overlap|matched overlap study]] separates band
 selection from masking and compares level-matched reflection controls.
-Soft weights are confined to validation. For CUDA, the grid exclusion table
+The soft covariance variants remain validation-only. For CUDA, the grid exclusion table
 uses the same pairwise dot products as Core at the 20° separation boundary.
 The subsequent 30° centroid check is separate from this grid comparison.
+
+### Peak contrast for overlapping speech
+
+Set `localization_peak_contrast=True` on `AudioArraySensorCfg` with
+`doa_enabled=True`, a coherence threshold strictly between zero and one
+and enough observation slots for the expected output. Both bindings use
+the same rule. The [Core example](../../../examples/core/overlapping_sources.py)
+uses `MaintainedEventLocalizer(peak_contrast=True, ...)`. The tested setting
+is 0.98, 200 ms, WPE off, a 16 kHz square and 100 ms updates. The option
+defaults to false. Stereo retains its existing role.
+
+The strongest sparse peak anchors the search. No sparse peak means no
+directions. Other waves get votes for the part of their normalized
+projection that exceeds the anchor's at each time and frequency. A soft
+coherence weight and compressed magnitude limit the influence of loud
+components. Rising magnitude over 16 ms emphasizes new arrivals. Every
+additional mode needs a coherent rise nearby. Above the approximate
+half-wavelength limit, votes also require hard coherence and sparse
+support. The limit uses the longest edge of a minimum spanning tree
+of the microphones. It estimates the spacing needed to connect the
+array and cannot rule out all spatial aliases.
+
+The existing grid and peak thresholds apply to the vote map. The whole
+current window refines the bearings. There is no extra history, waiting
+period, scene input or source-count cap. A weak or steady source can
+still lack a distinct rise. Incorrect anchors, correlated sources and
+fast turns remain failure modes. The setting is experimental outside
+the tested speech conditions.
 
 ## Observation Contract
 

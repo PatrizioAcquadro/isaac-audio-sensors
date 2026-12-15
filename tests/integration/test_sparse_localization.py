@@ -81,3 +81,26 @@ def test_group_solver_matches_nonnegative_orthogonal_closed_form(rho):
     fitted, diagnostic = fit_groups(dictionary, observed, 0.5, rho=rho, iterations=500)
     np.testing.assert_allclose(fitted, expected, atol=5e-5)
     assert diagnostic["solver_converged"]
+
+
+def test_peak_contrast_uses_the_mixture_and_preserves_the_primary():
+    from examples.core.overlapping_sources import POSITIONS, microphone_signals
+    from isaac_audio_sensors.core.plugins.multisource import MaintainedEventLocalizer
+
+    settings = dict(
+        context_duration_s=0.2,
+        dereverberation_enabled=False,
+        spatial_coherence_threshold=0.98,
+    )
+    estimator = MaintainedEventLocalizer(**settings, peak_contrast=True)
+    mixture = microphone_signals()
+    original, _ = MaintainedEventLocalizer(**settings).localize(
+        mixture, POSITIONS, 16000
+    )
+    assert len(original) == 1
+    pair, _ = estimator.localize(mixture, POSITIONS, 16000)
+    assert len(pair) == 2 and pair[0] == original[0]
+    for count in range(4):
+        events, _ = estimator.localize(microphone_signals(count, 0.2), POSITIONS, 16000)
+        bearings = sorted(event.estimated_bearing_deg % 360 for event in events)
+        np.testing.assert_allclose(bearings, [15, 125, 235][:count], atol=10)

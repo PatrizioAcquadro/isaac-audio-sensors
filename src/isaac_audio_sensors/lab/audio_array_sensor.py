@@ -109,6 +109,7 @@ class AudioArraySensor(SensorBase):
             localization_context_s=self.cfg.localization_context_s,
             localization_dereverberation=self.cfg.localization_dereverberation,
             localization_spatial_coherence=self.cfg.localization_spatial_coherence,
+            localization_peak_contrast=self.cfg.localization_peak_contrast,
             effects=self.cfg.effects,
             snapshots=snapshots,
             array_ids=array_ids,

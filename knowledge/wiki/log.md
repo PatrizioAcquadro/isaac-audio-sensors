@@ -161,3 +161,8 @@ exact Lab replay. The original SDK settings and perception code are unchanged.
 Checked 53 pages and 397 local links, index coverage, command syntax,
 evidence paths, timing and accuracy gates, profile tables, burst counts
 and whitespace. No raw source or implementation phase changed.
+
+## 2026-12-14 — update: Opt-in directional contrast
+
+Documented the Core and Lab estimator option, sampling heuristic, causal
+window, configuration and failure modes as a later Phase 04 follow-up.

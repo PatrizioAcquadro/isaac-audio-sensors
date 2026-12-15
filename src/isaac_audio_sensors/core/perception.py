@@ -634,6 +634,7 @@ def _build_standard_perception_pipeline(
     localization_context_s: float = 0.75,
     localization_dereverberation: bool = True,
     localization_spatial_coherence: float | None = None,
+    localization_peak_contrast: bool = False,
 ) -> AudioPerceptionPipeline:
     """Compose the maintained scalar detector and optional DOA consumer."""
 
@@ -661,6 +662,7 @@ def _build_standard_perception_pipeline(
                 context_duration_s=localization_context_s,
                 dereverberation_enabled=localization_dereverberation,
                 spatial_coherence_threshold=localization_spatial_coherence,
+                peak_contrast=localization_peak_contrast,
             )
             if doa_enabled
             else None

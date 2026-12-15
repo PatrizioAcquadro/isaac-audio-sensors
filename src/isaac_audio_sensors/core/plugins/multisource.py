@@ -23,14 +23,22 @@ def localization_context_samples(duration_s: float) -> int:
     return round(duration_s * 16000)
 
 
-def validate_spatial_coherence_threshold(threshold: float | None) -> None:
+def validate_spatial_coherence_threshold(
+    threshold: float | None, *, peak_contrast: bool = False
+) -> None:
     """Optional squared plane-wave coherence; never a source-count prior."""
+    if not isinstance(peak_contrast, bool):
+        raise TypeError("peak_contrast must be a boolean.")
     if threshold is None:
+        if peak_contrast:
+            raise ValueError("Peak contrast requires a spatial coherence threshold.")
         return
     if isinstance(threshold, bool) or not isinstance(threshold, Real):
         raise TypeError("spatial coherence threshold must be a real number or None.")
     if not math.isfinite(threshold) or not 0 < threshold <= 1:
         raise ValueError("spatial coherence threshold must be in (0, 1].")
+    if peak_contrast and threshold == 1:
+        raise ValueError("Peak contrast requires spatial coherence below 1.")
 
 
 class MaintainedEventLocalizer:
@@ -41,7 +49,9 @@ class MaintainedEventLocalizer:
     can be selected explicitly for dynamic listening. WPE may be disabled for
     a direct-covariance free-field profile. Context is not response latency.
     Optional plane-wave coherence selection reduces reflected events; overlapping
-    voices may lose support. It never selects only the strongest frame event.
+    voices may lose support. With peak_contrast=True, additional directions
+    need rising plane-wave evidence distinct from the strongest sparse peak.
+    Use with 0.2 s, no WPE and coherence 0.98 for the indoor speech pilot.
     Physical recordings and arbitrary rooms are unqualified.
     Stereo and other planar sample rates keep the existing single-event role.
     All dependencies remain lazy.
@@ -58,11 +68,15 @@ class MaintainedEventLocalizer:
         context_duration_s: float = 0.75,
         dereverberation_enabled: bool = True,
         spatial_coherence_threshold: float | None = None,
+        peak_contrast: bool = False,
     ) -> None:
         if not isinstance(dereverberation_enabled, bool):
             raise TypeError("dereverberation_enabled must be a boolean.")
         self.dereverberation_enabled = dereverberation_enabled
-        validate_spatial_coherence_threshold(spatial_coherence_threshold)
+        validate_spatial_coherence_threshold(
+            spatial_coherence_threshold, peak_contrast=peak_contrast
+        )
+        self.peak_contrast = peak_contrast
         self.spatial_coherence_threshold = spatial_coherence_threshold
         self.context_samples = localization_context_samples(context_duration_s)
         self.consumer_context_duration_s = self.context_samples / 16000
@@ -136,11 +150,13 @@ class MaintainedEventLocalizer:
                 ) from exc
             self._spatial = (
                 WpeSparseCovariance(
-                    spatial_coherence_threshold=self.spatial_coherence_threshold
+                    spatial_coherence_threshold=self.spatial_coherence_threshold,
+                    peak_contrast=self.peak_contrast,
                 )
                 if self.dereverberation_enabled
                 else GroupSparseCovariance(
-                    spatial_coherence_threshold=self.spatial_coherence_threshold
+                    spatial_coherence_threshold=self.spatial_coherence_threshold,
+                    peak_contrast=self.peak_contrast,
                 )
             )
         directions, diagnostics = self._spatial.localize(
@@ -178,4 +194,5 @@ class MaintainedEventLocalizer:
             "context_duration_s": self.consumer_context_duration_s,
             "dereverberation_enabled": self.dereverberation_enabled,
             "spatial_coherence_threshold": self.spatial_coherence_threshold,
+            **({"peak_contrast": True} if self.peak_contrast else {}),
         }

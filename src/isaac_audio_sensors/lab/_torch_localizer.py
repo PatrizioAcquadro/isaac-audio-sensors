@@ -76,6 +76,7 @@ class TorchEventLocalizer:
         context_duration_s: float = 0.75,
         dereverberation_enabled: bool = True,
         spatial_coherence_threshold: float | None = None,
+        peak_contrast: bool = False,
     ) -> None:
         from isaac_audio_sensors.core.plugins.multisource import (
             localization_context_samples,
@@ -83,13 +84,17 @@ class TorchEventLocalizer:
         )
 
         self.context_samples = localization_context_samples(context_duration_s)
-        validate_spatial_coherence_threshold(spatial_coherence_threshold)
+        validate_spatial_coherence_threshold(
+            spatial_coherence_threshold, peak_contrast=peak_contrast
+        )
+        self.peak_contrast = peak_contrast
         self.spatial_coherence_threshold = spatial_coherence_threshold
         if not isinstance(dereverberation_enabled, bool):
             raise TypeError("dereverberation_enabled must be a boolean.")
         self.dereverberation_enabled = dereverberation_enabled
         from isaac_audio_sensors.core.plugins._multisource_sparse import (
             GroupSparseCovariance,
+            spatial_sampling_limit,
         )
 
         positions = np.asarray(positions, dtype=float)
@@ -102,6 +107,10 @@ class TorchEventLocalizer:
         self.bins = torch.tensor(bins, device=device)
         # Build in reference precision once; runtime fitting uses float32.
         frequencies = np.fft.rfftfreq(1024, 1 / 16000)[bins]
+        if self.peak_contrast:
+            self.low_bands = torch.tensor(
+                frequencies < spatial_sampling_limit(positions), device=device
+            )
         steering = np.exp(
             2j
             * np.pi
@@ -203,9 +212,23 @@ class TorchEventLocalizer:
                 else samples.double()
             )
         with torch.profiler.record_function("audio.sparse"):
-            histogram = self._fit(processed)
+            evidence = None
+            if self.peak_contrast:
+                spectrum, power, active = self._spectrum(processed)
+                coherence, energetic, winner, total = self._plane_waves(spectrum)
+                evidence = (
+                    spectrum,
+                    total,
+                    coherence,
+                    winner,
+                    energetic & active[..., None],
+                )
+                weights, bands = self._weights(coherence, energetic, active)
+                histogram = self._fit_bands(spectrum * weights[:, None], power, bands)
+            else:
+                histogram = self._fit(processed)
         with torch.profiler.record_function("audio.peaks"):
-            directions, mask = self._events(histogram)
+            directions, mask = self._events(histogram, evidence)
             return directions.float(), mask
 
     def _spectrum(self, samples):
@@ -222,19 +245,31 @@ class TorchEventLocalizer:
         active = power > (power.amax(dim=-1, keepdim=True) * 1e-4).clamp_min(1e-20)
         return spectrum, power, active
 
-    def _coherence(self, spectrum):
+    def _plane_waves(self, spectrum):
         total = spectrum.abs().square().sum(dim=1)
         projection = torch.zeros_like(total)
-        for steering in self.steering.split(64, dim=-1):
+        winner = (
+            torch.zeros_like(total, dtype=torch.long) if self.peak_contrast else None
+        )
+        for chunk, steering in enumerate(self.steering.split(64, dim=-1)):
             response = steering.conj().transpose(-1, -2)[None] @ spectrum.transpose(
                 1, 2
             )
-            projection = projection.maximum(response.abs().square().amax(dim=-2))
+            squared = response.abs().square()
+            if self.peak_contrast:
+                best, index = squared.max(dim=-2)
+                winner = torch.where(best > projection, index + chunk * 64, winner)
+            else:
+                best = squared.amax(dim=-2)
+            projection = projection.maximum(best)
         coherent = projection / (spectrum.shape[1] * total).clamp_min(1e-20)
         energetic = total > (total.amax(dim=(-2, -1), keepdim=True) * 1e-4).clamp_min(
             1e-20
         )
-        return coherent, energetic
+        return coherent, energetic, winner, total
+
+    def _coherence(self, spectrum):
+        return self._plane_waves(spectrum)[:2]
 
     def _weights(self, coherence, energetic, active):
         keep = (coherence >= self.spatial_coherence_threshold) & energetic
@@ -260,11 +295,14 @@ class TorchEventLocalizer:
         return indices, valid, used
 
     def _fit(self, samples: torch.Tensor) -> torch.Tensor:
-        b, m, _ = samples.shape
         spectrum, power, active = self._spectrum(samples)
         if self.spatial_coherence_threshold is not None:
             weights, active = self._weights(*self._coherence(spectrum), active)
             spectrum = spectrum * weights[:, None]
+        return self._fit_bands(spectrum, power, active)
+
+    def _fit_bands(self, spectrum, power, active):
+        b, m = spectrum.shape[:2]
         indices, valid, used = self._bands(active)
         x = spectrum.gather(
             2, indices[:, None, :, None].expand(-1, m, -1, spectrum.shape[-1])
@@ -318,18 +356,65 @@ class TorchEventLocalizer:
                     break
         return z
 
-    def _events(self, histogram: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
-        histogram = histogram.double()
+    def _contrast_votes(self, scores, spectrum, total, coherence, winner, eligible):
+        """Batched counterpart of Core's rising plane-wave contrast."""
+        anchor = self.steering.permute(2, 0, 1)[scores.argmax(-1)]
+        response = (anchor.conj().unsqueeze(2) @ spectrum.transpose(1, 2)).squeeze(2)
+        primary = response.abs().square() / (spectrum.shape[1] * total).clamp_min(1e-20)
+        cutoff = self.spatial_coherence_threshold
+        clear = coherence >= cutoff
+        index = winner.flatten(1)
+        backed = (scores >= 0.025).gather(1, index).reshape_as(winner)
+        usable = self.low_bands[:, None] | (clear & backed)
+        contrast = (coherence - primary).clamp_min(0) * usable
+        amplitude = total.sqrt()
+        weight = (
+            eligible
+            * amplitude.sqrt()
+            * (1 - cutoff)
+            / (1 - coherence).clamp_min(1 - cutoff)
+        )
+        rise = torch.zeros_like(amplitude)
+        rise[..., 2:] = (
+            1 - amplitude[..., :-2] / amplitude[..., 2:].clamp_min(1e-20)
+        ).clamp_min(0)
+
+        def pool(values):
+            return torch.zeros_like(scores).scatter_add_(1, index, values.flatten(1))
+
+        attack = weight * rise
+        return (
+            pool(attack * contrast) / attack.sum((1, 2)).clamp_min(1e-20)[:, None],
+            pool(weight * contrast),
+            pool((eligible & clear & (rise > 0)).double()),
+        )
+
+    def _smooth(self, histogram):
         smooth = histogram @ self.smoothing.T
         smooth -= histogram.mean(dim=1, keepdim=True) * self.smoothing.sum(dim=1)
+        return smooth
+
+    def _events(
+        self, histogram: torch.Tensor, evidence=None
+    ) -> tuple[torch.Tensor, torch.Tensor]:
+        histogram = histogram.double()
+        smooth = self._smooth(histogram)
+        batch, grid = histogram.shape
+        directions = histogram.new_zeros((batch, grid, 3))
+        occupied = torch.zeros_like(histogram, dtype=torch.bool)
+        slot = 0
+        if evidence is not None:
+            strength, index = smooth.max(-1)
+            centers = (histogram * self.centroid[index]) @ self.vectors
+            directions[:, 0] = torch.nn.functional.normalize(centers, eps=1e-20)
+            occupied[:, 0] = strength >= 0.025
+            slot = 1
+            votes, histogram, support = self._contrast_votes(smooth, *evidence)
+            smooth = self._smooth(votes)
         maxima = smooth[:, None, :].masked_fill(~self.near, -torch.inf).amax(dim=-1)
         eligible = (smooth >= 0.025) & (smooth >= maxima)
-        batch, grid = eligible.shape
-        directions = torch.zeros(
-            (batch, grid, 3), dtype=histogram.dtype, device=histogram.device
-        )
-        occupied = torch.zeros_like(eligible)
-        slot = 0
+        if evidence is not None:
+            eligible &= occupied[:, :1] & ((support @ self.smoothing.T) > 0)
         while eligible.any():
             present = eligible.any(dim=-1)
             index = smooth.masked_fill(~eligible, -torch.inf).argmax(dim=-1)

@@ -8,6 +8,7 @@ frequency normalization/thinning, finite iterations and angular event rejection.
 from functools import lru_cache
 
 import numpy as np
+from scipy.sparse.csgraph import minimum_spanning_tree
 from scipy.spatial import cKDTree
 
 from isaac_audio_sensors.core.plugins.adapters import _validate_doa_inputs
@@ -54,11 +55,14 @@ def neighborhoods(data, shape):
     return np.concatenate(near), np.r_[0, np.cumsum([len(n) for n in near])][:-1]
 
 
-def select_peaks(vectors, scores, threshold, separation=20):
+def select_peaks(vectors, scores, threshold, separation=20, *, supported=None):
     vectors = np.asarray(vectors, dtype=np.float64)
     indices, offsets = neighborhoods(vectors.tobytes(), vectors.shape)
     maxima = np.maximum.reduceat(scores[indices], offsets)
-    peaks = np.flatnonzero((scores >= threshold) & (scores >= maxima)).tolist()
+    eligible = (scores >= threshold) & (scores >= maxima)
+    if supported is not None:
+        eligible &= supported
+    peaks = np.flatnonzero(eligible).tolist()
     peaks.sort(key=lambda i: (-scores[i], i))
     selected = []
     for i in peaks:
@@ -69,6 +73,53 @@ def select_peaks(vectors, scores, threshold, separation=20):
     return vectors[selected], scores[selected]
 
 
+def spatial_sampling_limit(positions):
+    """Half-wavelength heuristic using the shortest spacing connecting the array."""
+    distances = np.linalg.norm(positions[:, None] - positions[None, :], axis=-1)
+    pitch = minimum_spanning_tree(distances).max()
+    return 343 / (2 * pitch)
+
+
+def _smooth(histogram, near):
+    mean = histogram.mean()
+    return np.array([histogram[n].sum() - len(n) * mean for n in near])
+
+
+def _contrast_votes(
+    scores, threshold, cutoff, x, steering, total, coherence, winner, eligible, low
+):
+    """Find rising waves that the strongest sparse direction cannot explain."""
+    anchor = steering[:, :, scores.argmax()]
+    response = np.einsum("fm,mft->ft", anchor.conj(), x)
+    primary = np.abs(response) ** 2 / np.maximum(len(x) * total, 1e-20)
+    clear = coherence >= cutoff
+    # Above the array sampling limit require corroboration by the sparse fit.
+    usable = low[:, None] | (clear & (scores[winner] >= threshold))
+    contrast = np.maximum(coherence - primary, 0) * usable
+    amplitude = np.sqrt(total)
+    weight = (
+        eligible
+        * np.sqrt(amplitude)
+        * (1 - cutoff)
+        / np.maximum(1 - coherence, 1 - cutoff)
+    )
+    # Relative magnitude growth over two STFT hops (16 ms at 16 kHz).
+    rise = np.zeros_like(amplitude)
+    rise[:, 2:] = np.maximum(
+        1 - amplitude[:, :-2] / np.maximum(amplitude[:, 2:], 1e-20), 0
+    )
+
+    def pool(values):
+        return np.bincount(winner.ravel(), values.ravel(), minlength=len(scores))
+
+    attack = weight * rise
+    return (
+        pool(attack * contrast) / max(attack.sum(), 1e-20),
+        pool(weight * contrast),
+        pool(eligible & clear & (rise > 0)),
+    )
+
+
 class GroupSparseCovariance:
     def __init__(
         self,
@@ -77,12 +128,16 @@ class GroupSparseCovariance:
         energy_floor=0.0001,
         *,
         spatial_coherence_threshold=None,
+        peak_contrast: bool = False,
     ):
         from isaac_audio_sensors.core.plugins.multisource import (
             validate_spatial_coherence_threshold,
         )
 
-        validate_spatial_coherence_threshold(spatial_coherence_threshold)
+        validate_spatial_coherence_threshold(
+            spatial_coherence_threshold, peak_contrast=peak_contrast
+        )
+        self.peak_contrast = peak_contrast
         self.spatial_coherence_threshold = spatial_coherence_threshold
         self.threshold = threshold
         self.nfft, self.hop = 1024, 128
@@ -126,6 +181,7 @@ class GroupSparseCovariance:
         power = np.mean(np.abs(x) ** 2, axis=(0, 2))
         active = power > max(power.max() * self.energy_floor, 1e-20)
         diagnostic = {}
+        evidence = None
         if self.spatial_coherence_threshold is not None:
             frequencies = np.fft.rfftfreq(self.nfft, 1 / sample_rate)[bins]
             steering = np.exp(
@@ -137,16 +193,33 @@ class GroupSparseCovariance:
             )
             total = (np.abs(x) ** 2).sum(axis=0)
             projection = np.zeros_like(total)
+            if self.peak_contrast:
+                winner = np.zeros(total.shape, dtype=np.intp)
             # Bound the temporary grid workspace for nonplanar arrays too.
             for start in range(0, len(vectors), 64):
                 response = np.einsum(
                     "fmg,mft->fgt", steering[:, :, start : start + 64].conj(), x
                 )
-                projection = np.maximum(projection, (np.abs(response) ** 2).max(axis=1))
+                squared = np.abs(response) ** 2
+                best = squared.max(axis=1)
+                if self.peak_contrast:
+                    winner = np.where(
+                        best > projection, start + squared.argmax(1), winner
+                    )
+                projection = np.maximum(projection, best)
             coherent = projection / np.maximum(microphones * total, 1e-20)
-            keep = (coherent >= self.spatial_coherence_threshold) & (
-                total > max(total.max() * self.energy_floor, 1e-20)
-            )
+            energetic = total > max(total.max() * self.energy_floor, 1e-20)
+            keep = (coherent >= self.spatial_coherence_threshold) & energetic
+            if self.peak_contrast:
+                evidence = (
+                    x,
+                    steering,
+                    total,
+                    coherent,
+                    winner,
+                    energetic & active[:, None],
+                    frequencies < spatial_sampling_limit(positions),
+                )
             active &= keep.any(axis=-1)
             x = x * keep[None]
             diagnostic["coherent_tf_fraction"] = float(keep.mean())
@@ -187,18 +260,33 @@ class GroupSparseCovariance:
         )
         diagnostic.update(solver_diagnostic)
         diagnostic["frequency_bins"] = len(frequencies)
-        return self.events(vectors, coefficients[:, :-2].mean(axis=0), near, diagnostic)
+        return self.events(
+            vectors, coefficients[:, :-2].mean(axis=0), near, diagnostic, evidence
+        )
 
-    def events(self, vectors, histogram, near, diagnostics):
+    def events(self, vectors, histogram, near, diagnostics, evidence=None):
         # Float32 reduction order can break ties across the same peak plateau.
         histogram = np.asarray(histogram, dtype=np.float64)
-        mean = histogram.mean()
-        smooth = np.array([histogram[n].sum() - len(n) * mean for n in near])
+        smooth = _smooth(histogram, near)
         found, strengths = select_peaks(vectors, smooth, self.threshold)
+        refinement = histogram
+        if evidence is not None and len(found):
+            votes, refinement, support = _contrast_votes(
+                smooth, self.threshold, self.spatial_coherence_threshold, *evidence
+            )
+            extra, scores = select_peaks(
+                vectors,
+                _smooth(votes, near),
+                self.threshold,
+                supported=np.array([support[n].any() for n in near]),
+            )
+            found = np.concatenate((found[:1], extra))
+            strengths = np.concatenate((strengths[:1], scores))
         # A centroid avoids quantization without adding another DOA estimator.
         for i, v in enumerate(found):
             selected = vectors @ v >= np.cos(np.radians(self.smoothing_deg))
-            center = histogram[selected] @ vectors[selected]
+            weights = histogram if i == 0 else refinement
+            center = weights[selected] @ vectors[selected]
             found[i] = center / max(np.linalg.norm(center), 1e-20)
         diagnostic = dict(
             status="events" if len(found) else "no_events",
@@ -207,7 +295,8 @@ class GroupSparseCovariance:
         )
         # Refinement can bring formerly distinct grid peaks into the same lobe.
         selected = []
-        for index in np.argsort(-np.array(diagnostic["scores"]), kind="stable"):
+        # select_peaks already sorts by strength. Keep the sparse anchor first.
+        for index in range(len(found)):
             if all(found[index] @ found[j] < np.cos(np.radians(30)) for j in selected):
                 selected.append(index)
         diagnostic["scores"] = [diagnostic["scores"][i] for i in selected]
@@ -261,12 +350,14 @@ class WpeSparseCovariance:
         regularization=0.03,
         *,
         spatial_coherence_threshold=None,
+        peak_contrast: bool = False,
     ):
         self.taps = taps
         self.spatial = GroupSparseCovariance(
             threshold,
             regularization,
             spatial_coherence_threshold=spatial_coherence_threshold,
+            peak_contrast=peak_contrast,
         )
 
     def localize(self, samples, positions, sample_rate):

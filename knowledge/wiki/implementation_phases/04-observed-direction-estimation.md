@@ -70,10 +70,18 @@ bounded reference. 07.3 retired unshipped candidate interfaces while preserving
 failures. Continuous acoustic timing is corrected separately; it does not qualify
 fast moving-source DOA. Reopen perception research only for a concrete authorized task.
 
+## Later SDK follow-up for overlapping speech
+
+On December 14, 2026, the SDK added optional
+[[topics/isaac-lab-integration#Peak contrast for overlapping speech|peak contrast]]
+to Core and Lab. This changes how secondary peaks are discovered on a
+causal window. The original 04.4 qualification and default behavior stay
+separate. Fast-turn tracking and physical transfer remain open.
+
 ## Artifacts
 
 [[experiments/04-4-multisource-localization|04.4 evidence]] owns protocols, numerical gates, rejected DP-RTF/weighted-SRP/ODAS/OnlineWPE and temporal controls. The maintained localizer passed actual RTX scalar/reference projection; CUDA adaptation belongs to Phase 07. Original 04.2 details remain in this path at `5cfe48d`.
 
 ## Files
 
-`src/isaac_audio_sensors/core/plugins/`, `core/perception.py`, `lab/torch_perception.py`; the experiment record owns replay locations.
+`src/isaac_audio_sensors/core/plugins/`, `core/perception.py`, `lab/_torch_perception.py`, `lab/_torch_localizer.py`; the experiment record owns replay locations.

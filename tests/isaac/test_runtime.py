@@ -139,6 +139,7 @@ def test_reference_backend_supports_standard_doa_opt_in() -> None:
         localization_context_s=0.25,
         localization_dereverberation=False,
         localization_spatial_coherence=0.98,
+        localization_peak_contrast=True,
         effects=AudioArraySensorCfg(prim_path="/World/Audio").effects,
         snapshots=(_snapshot(array, ()),),
         array_ids=("array",),
@@ -147,6 +148,7 @@ def test_reference_backend_supports_standard_doa_opt_in() -> None:
     assert reference._perception[0]._event_localizer.consumer_context_duration_s == 0.25
     assert not reference._perception[0]._event_localizer.dereverberation_enabled
     assert reference._perception[0]._event_localizer.spatial_coherence_threshold == 0.98
+    assert reference._perception[0]._event_localizer.peak_contrast
 
 
 def test_reference_backend_rejects_array_id_absent_from_snapshot() -> None:
@@ -213,6 +215,7 @@ def test_cfg_and_data_contract_are_minimal_and_fixed_shape():
     assert cfg.localization_context_s == 0.75
     assert cfg.localization_dereverberation is True
     assert cfg.localization_spatial_coherence is None
+    assert cfg.localization_peak_contrast is False
     assert AudioArraySensorCfg(prim_path="/World/Audio").max_observations == 1
     assert cfg.max_doa_candidates == 2
     data = AudioArraySensorData.allocate(num_envs=2, max_observations=2, device="cpu")

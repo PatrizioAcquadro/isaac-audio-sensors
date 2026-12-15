@@ -65,6 +65,7 @@ class TorchPerception:
         localization_context_s=0.75,
         localization_dereverberation=True,
         localization_spatial_coherence=None,
+        localization_peak_contrast=False,
     ):
         self.device = device
         self.threshold = threshold_dbfs
@@ -85,6 +86,7 @@ class TorchPerception:
                 context_duration_s=localization_context_s,
                 dereverberation_enabled=localization_dereverberation,
                 spatial_coherence_threshold=localization_spatial_coherence,
+                peak_contrast=localization_peak_contrast,
             )
             if doa_enabled
             else None

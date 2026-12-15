@@ -125,3 +125,14 @@ def test_stereo_remains_one_ambiguous_event_without_optional_stack():
     assert len(events) == 1
     assert len(events[0].candidate_bearing_deg) == 2
     assert diagnostics["single_event_policy"]
+
+
+def test_peak_contrast_requires_a_finite_coherence_margin():
+    assert not MaintainedEventLocalizer().peak_contrast
+    for threshold in (None, 1):
+        with pytest.raises(ValueError, match="Peak contrast"):
+            MaintainedEventLocalizer(
+                spatial_coherence_threshold=threshold, peak_contrast=True
+            )
+    with pytest.raises(TypeError, match="peak_contrast"):
+        MaintainedEventLocalizer(spatial_coherence_threshold=0.98, peak_contrast=1)

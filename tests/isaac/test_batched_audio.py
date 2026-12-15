@@ -465,6 +465,7 @@ def test_entity_received_pcm_matches_core_and_partial_reset(
         localization_context_s=0.75,
         localization_dereverberation=True,
         localization_spatial_coherence=None,
+        localization_peak_contrast=False,
         update_period=0.1,
         energy_threshold_dbfs=-60,
         doa_enabled=False,
@@ -621,3 +622,42 @@ def test_peak_exclusion_matches_scalar_at_exact_grid_separation(cuda):
     limit = np.cos(np.radians(20))
     expected = [[a @ b >= limit for b in vectors] for a in vectors]
     np.testing.assert_array_equal(model.exclusion.cpu().numpy(), expected)
+
+
+def test_peak_contrast_batch_isolation_and_replay(cuda):
+    from examples.core.overlapping_sources import POSITIONS, microphone_signals
+    from isaac_audio_sensors.core.plugins.multisource import MaintainedEventLocalizer
+
+    settings = dict(
+        context_duration_s=0.2,
+        dereverberation_enabled=False,
+        spatial_coherence_threshold=0.98,
+        peak_contrast=True,
+    )
+    localizer = TorchEventLocalizer(POSITIONS, device=cuda, **settings)
+    scalar = MaintainedEventLocalizer(**settings)
+    signals = np.stack(
+        [
+            microphone_signals(0),
+            microphone_signals(1, 0.2),
+            microphone_signals(),
+            microphone_signals(3, 0.2),
+            separated_band_voices(POSITIONS)[:, -3200:],
+        ]
+    )
+    samples = torch.tensor(signals, device=cuda)
+    vectors, mask = localizer.localize(samples)
+    assert mask.sum(-1).tolist() == [0, 1, 2, 3, 2]
+    for i, signal in enumerate(signals):
+        events, _ = scalar.localize(signal, POSITIONS, 16000)
+        valid = vectors[i, mask[i]]
+        angles = np.radians([event.estimated_bearing_deg for event in events])
+        expected = np.column_stack(
+            [np.cos(angles), np.sin(angles), np.zeros_like(angles)]
+        )
+        errors = np.degrees(np.arccos(np.clip(valid.cpu().numpy() @ expected.T, -1, 1)))
+        assert len(valid) == len(events)
+        if len(valid):
+            assert errors.min(axis=0).max() < 0.1
+        alone, selected = localizer.localize(samples[i : i + 1])
+        torch.testing.assert_close(valid, alone[0, selected[0]], atol=1e-5, rtol=1e-4)
