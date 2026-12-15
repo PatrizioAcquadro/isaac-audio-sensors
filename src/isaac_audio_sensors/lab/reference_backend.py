@@ -43,6 +43,7 @@ class ReferenceBackend:
         snapshots: Sequence[AudioSceneSnapshot],
         array_ids: Sequence[str],
     ) -> None:
+        self._adaptive = localization_adaptive
         self.snapshots = tuple(snapshots)
         self.array_ids = tuple(array_ids)
         if not self.snapshots or len(self.snapshots) != len(self.array_ids):
@@ -121,7 +122,13 @@ class ReferenceBackend:
             window_samples = max(1, round(window_s * sample_rate))
             while self._next_samples[env_id] < end_sample:
                 start_sample = self._next_samples[env_id]
-                stop_sample = min(start_sample + window_samples, end_sample)
+                if self._adaptive and sample_rate == 16000 and window_s == 1 / 30:
+                    # Use the next absolute sample boundary. Adding a rounded
+                    # 533 samples would publish a one-sample frame every third read.
+                    tick = ((start_sample + 1) * 30 - 1) // sample_rate + 1
+                    stop_sample = min(tick * sample_rate // 30, end_sample)
+                else:
+                    stop_sample = min(start_sample + window_samples, end_sample)
                 frame, _ = simulate_frame(
                     self._backends[env_id],
                     snapshot,

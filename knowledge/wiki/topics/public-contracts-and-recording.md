@@ -97,10 +97,13 @@ The effective active-frame settings appear under `perception.localization`.
 The legacy sparse profiles still omit confidence. Detection scores
 remain independent and optional.
 
-With standard Auditok timing on 50 or 100 ms blocks the adaptive pipeline
-uses the configured energy threshold on current 50 ms slices. A shorter
+With standard Auditok timing the adaptive pipeline uses the configured
+energy threshold on current 50 ms slices of 50 or 100 ms blocks. On
+533- and 534-sample blocks at 16 kHz it checks the full block. A shorter
 arrival can qualify if every valid channel reaches threshold in the same
-10 ms slice. `detector_diagnostics.token_active` preserves the original
+10 ms slice. For a partial final slice the last 160 samples are
+also checked, overlapping the preceding slice. No samples are borrowed
+from the previous read. `detector_diagnostics.token_active` preserves the original
 token decision. This can produce a new activity edge sooner, and can
 end a token before its silence allowance expires. Other detector settings
 retain their own decision. Always check activity and direction separately.

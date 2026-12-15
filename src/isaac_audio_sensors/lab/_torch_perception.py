@@ -227,8 +227,10 @@ class TorchPerception:
             device=self.device,
         )
         counts = self.samples[env_ids]
+        fractional = self.adaptive and self.window_samples == 533
+        block_limit = 534 if fractional else self.window_samples
         current_start = self.last_processed[env_ids].maximum(
-            (counts - self.window_samples).clamp_min(0)
+            (counts - block_limit).clamp_min(0)
         )
         with torch.profiler.record_function("audio.detector"):
             active = activity(
@@ -236,15 +238,20 @@ class TorchPerception:
                 counts,
                 current_start,
                 self.threshold,
-                max_block_samples=self.window_samples,
+                max_block_samples=block_limit,
             )
-            if self.adaptive and self.window_samples in (800, 1600):
-                block = self.history[env_ids, :, -self.window_samples :].double()
-                active = torch.where(
-                    counts - current_start == self.window_samples,
-                    recent.current_activity(torch, block, self.threshold),
-                    active,
-                )
+            if self.adaptive and self.window_samples in (533, 800, 1600):
+                block = self.history[env_ids, :, -block_limit:].double()
+                # Environments can be at different phases of the sample clock.
+                sizes = (533, 534) if fractional else (self.window_samples,)
+                for size in sizes:
+                    active = torch.where(
+                        counts - current_start == size,
+                        recent.current_activity(
+                            torch, block[:, :, -size:], self.threshold
+                        ),
+                        active,
+                    )
             elif (
                 isinstance(self.localizer, TorchEventLocalizer)
                 and self.localizer.dynamic

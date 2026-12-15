@@ -842,3 +842,37 @@ def test_adaptive_localization_cuda_masks_and_partial_reset(cuda, positions):
                 first = observed
         assert abs((first.bearing_deg[0, 0].item() + 180) % 360 - 180) < 1
         assert observed.bearing_deg[0, 0].item() != first.bearing_deg[0, 0].item()
+
+
+def test_adaptive_fractional_read_uses_each_environments_actual_samples(cuda):
+    from isaac_audio_sensors.lab._torch_perception import TorchPerception
+
+    pipeline = TorchPerception(
+        num_envs=2,
+        positions=LAYOUTS[1],
+        threshold_dbfs=-60,
+        doa_enabled=True,
+        max_observations=2,
+        max_doa_candidates=2,
+        device=cuda,
+        window_samples=533,
+        localization_context_s=0.2,
+        localization_dereverberation=False,
+        localization_spatial_coherence=0.98,
+        localization_peak_contrast=True,
+        localization_dynamic=True,
+        localization_adaptive=True,
+    )
+    ids = torch.arange(2, device=cuda)
+    # A crossing in the last sample belongs only to the 534-sample row.
+    # The next read must not reuse that sample or the other row's padding.
+    data = torch.zeros(2, 4, 534, device=cuda)
+    data[:, :, -1] = 0.02
+    counts = torch.tensor([533, 534], device=cuda)
+    pipeline.ingest(ids, data, counts)
+    assert not pipeline.observations(ids).observation_mask.any()
+    assert pipeline.active.tolist() == [False, True]
+    pipeline.ingest(ids, data.zero_(), counts.flip(0))
+    pipeline.observations(ids)
+    assert pipeline.active.tolist() == [False, False]
+    assert pipeline.samples.tolist() == [1067, 1067]

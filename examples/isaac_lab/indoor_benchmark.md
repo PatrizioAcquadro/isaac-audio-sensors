@@ -395,7 +395,14 @@ options = dict(
 
 For short sounds, try `update_period=0.05` and read every third physics
 tick at 60 Hz. Continue calling `update` each tick. This doubles the
-number of inference calls. The benchmark command above uses the original
+number of inference calls. For 30 Hz, set `update_period=1/30` and read
+every second physics tick. This triples the 10 Hz inference rate. At 16 kHz
+the read lengths repeat 533, 533 and 534 samples. For Core replay split
+the PCM at `(i * 16000) // 30` for each observation index starting at 1.
+Keep the sample endpoint distinct from the scheduled time and the actual
+return time. A completed 33 ms window can still arrive after a short cue.
+
+The benchmark command above uses the original
 100 ms grid. Measure wall-clock readiness before assuming the robot can
 respond during the event. At 20 Hz, include all three acquisition steps,
 rendering and the consumer in the 50 ms budget. Count individual late

@@ -80,7 +80,7 @@ class MaintainedEventLocalizer:
     adaptive=True is also set. This experimental 16 kHz extension uses
     recent steered power and reports per-direction support, including on
     noncoplanar arrays. Horizontal stereo reports two unselected rays.
-    Standard Auditok reads of 50 or 100 ms use current-block energy.
+    Standard Auditok reads at 10, 20 or 30 Hz use current-block energy.
     Physical recordings and arbitrary rooms are unqualified.
     Legacy stereo and other planar rates retain the single-event role.
     All dependencies remain lazy.

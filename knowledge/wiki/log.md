@@ -434,3 +434,9 @@ point-confidence semantics. See [[topics/isaac-lab-integration]].
 Documented the longer causal transfer estimate and recent independent
 support used to supplement a single planar direction in
 [[topics/isaac-lab-integration]]. Existing directions keep precedence.
+
+## 2026-12-15 — update: Support adaptive reads at 30 Hz
+
+Documented the 533, 533, 534 sample cadence, partial-tail energy,
+absolute endpoints and actual delivery in [[topics/isaac-lab-integration]],
+[[topics/public-contracts-and-recording]] and the indoor benchmark.

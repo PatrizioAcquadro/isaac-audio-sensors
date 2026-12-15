@@ -8,11 +8,16 @@ HISTORY_SAMPLES = 25600  # 1.6 s at 16 kHz. Does not delay startup.
 
 def current_activity(xp, samples, threshold_dbfs):
     """Energy in this read, without borrowing an earlier token's silence."""
-    frames = samples.reshape(*samples.shape[:2], -1, 800)
+    # At 30 Hz the sample clock alternates 533 and 534 samples. Keep
+    # all of the current block, including its partial final 10 ms slice.
+    n = samples.shape[-1]
+    frames = samples.reshape(*samples.shape[:2], -1, min(800, n))
     peak = xp.amax((frames**2).mean(-1), (1, 2))
     # For brief arrivals, require a simultaneous crossing on every
     # channel if neither 50 ms frame is above threshold.
-    fast = samples.reshape(*samples.shape[:2], -1, 160)
+    fast = samples[..., : n // 160 * 160].reshape(*samples.shape[:2], -1, 160)
+    if n % 160:
+        fast = xp.concatenate((fast, samples[:, :, None, -160:]), axis=2)
     common = xp.amax(xp.amin((fast**2).mean(-1), 1), 1)
     peak = xp.maximum(peak, common)
     return (peak > 0) & (10 * xp.log10(xp.clip(peak, 1e-30, None)) >= threshold_dbfs)

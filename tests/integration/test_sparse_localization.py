@@ -575,3 +575,13 @@ def test_independent_partner_requires_more_than_a_fading_primary():
     )
     assert valid.tolist() == [False, True]
     np.testing.assert_allclose(ray[1], vectors[24], atol=0.02)
+
+
+@pytest.mark.parametrize("size", [533, 534])
+def test_adaptive_short_read_includes_partial_tail(size):
+    from isaac_audio_sensors.core.plugins._adaptive_localization import current_activity
+
+    samples = np.zeros((2, 4, size))
+    samples[:, :, -1] = 0.02
+    samples[0, 0] = 0
+    assert current_activity(np, samples, -60).tolist() == [False, True]
