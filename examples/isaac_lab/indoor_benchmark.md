@@ -234,6 +234,17 @@ It profiles active windows starting at 1 s after a separate sensor reset.
 Use `--export-trace` only when the large profiler timeline is needed. Do not
 add nested costs or substitute profiled times for paced times.
 
+### Overlap RGB-D with localization
+
+Use `--overlap-camera` with full or record mode. The default remains serial.
+On joint ticks, sensor processing uses a second CUDA stream after acquisition.
+Camera readout starts after dispatch. Delivery waits for both. The SDK wall
+interval therefore includes concurrent camera work. Compare
+`deadline_to_sdk_ms` across schedules and inspect `tick_delay_ms` for the
+entire step, including the consumer. Overlapping stage times cannot be summed.
+The diagnostic profiler still fences stages separately for attribution.
+See the [Lab loop](../../knowledge/wiki/topics/isaac-lab-integration.md#overlap-independent-camera-readout).
+
 ## Independent streams and reset
 
 Use the development probe, libraries, Lab environment and GPU reservation

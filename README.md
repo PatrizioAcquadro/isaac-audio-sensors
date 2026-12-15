@@ -104,6 +104,16 @@ RMS and 10 Hz bearings on CUDA. Record into a new directory and replay with
 the core interpreter. The [recording guide](knowledge/wiki/topics/public-contracts-and-recording.md#recording-from-isaac-lab)
 explains intervals, reset and recovery.
 
+On main, the [streaming example](examples/isaac_lab/streaming_session.py)
+records 60 Hz intervals at 16 kHz with an independent 20 Hz reader.
+It resets one of two environments during sound. Use the same development
+build for capture and replay. Choose a new session directory.
+
+```bash
+PYTHONPATH="src:$AUDIO_DEPS" isaaclab -p examples/isaac_lab/streaming_session.py build/session
+PYTHONPATH=src python examples/isaac_lab/streaming_session.py build/session --replay
+```
+
 For the [packaged Kit workflow](knowledge/wiki/topics/validation-and-release.md#offline-kit-archive),
 extract the ZIP directly into `isaac_audio_sensors.omni` and add its parent
 directory to Extension Manager. Start a fresh process with no SDK on the

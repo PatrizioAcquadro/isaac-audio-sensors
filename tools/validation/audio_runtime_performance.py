@@ -549,6 +549,25 @@ def _measure(sensor, sim, camera, args, monitor, move, reset, cleanup):
     frame_trace = []
     poses = []
     previous_rgb = None
+    audio_stream = torch.cuda.Stream() if args.overlap_camera else None
+
+    def read_camera():
+        nonlocal previous_rgb
+        camera.update(1 / args.camera_hz)
+        outputs = camera.data.output
+        rgb = outputs["rgb"].torch[..., :3].float()
+        stats = [rgb.mean(), rgb.var()]
+        if args.camera_depth:
+            depth = outputs["distance_to_image_plane"].torch
+            stats.append((torch.isfinite(depth) & (depth > 0)).float().mean())
+        if previous_rgb is not None:
+            stats.append((rgb != previous_rgb).any().float())
+        else:
+            stats.append(rgb.new_ones(()))
+        previous_rgb = rgb.clone()
+        frame_trace.append(camera.frame.torch.clone())
+        render_stats.append(torch.stack(stats))
+
     # Only acquisition-only, older SDKs and matched baseline controls need
     # the original independent tap. Normal capture reads the public stream.
     reader = sensor.audio_reader() if perceive and args.pcm_access == "public" else None
@@ -598,21 +617,10 @@ def _measure(sensor, sim, camera, args, monitor, move, reset, cleanup):
         camera_due = camera is not None and (tick + 1) % (60 // args.camera_hz) == 0
         sim.step(render=camera_due)
         stepped = time.perf_counter()
-        if camera_due:
-            camera.update(1 / args.camera_hz)
-            outputs = camera.data.output
-            rgb = outputs["rgb"].torch[..., :3].float()
-            stats = [rgb.mean(), rgb.var()]
-            if args.camera_depth:
-                depth = outputs["distance_to_image_plane"].torch
-                stats.append((torch.isfinite(depth) & (depth > 0)).float().mean())
-            if previous_rgb is not None:
-                stats.append((rgb != previous_rgb).any().float())
-            else:
-                stats.append(rgb.new_ones(()))
-            previous_rgb = rgb.clone()
-            frame_trace.append(camera.frame.torch.clone())
-            render_stats.append(torch.stack(stats))
+        due = (tick + 1) % stride == 0
+        overlap = camera_due and due and audio_stream is not None
+        if camera_due and not overlap:
+            read_camera()
         readback = time.perf_counter()
         # A moving source and rotating receiver expose stale direction information.
         audio_s = (tick + 1) / 60
@@ -622,7 +630,6 @@ def _measure(sensor, sim, camera, args, monitor, move, reset, cleanup):
         moved = time.perf_counter()
         torch.cuda.synchronize()
         window_end = time.perf_counter()
-        due = (tick + 1) % stride == 0
         if sensor is not None:
             sensor.update(1 / 60)
             if reader is not None:
@@ -676,9 +683,20 @@ def _measure(sensor, sim, camera, args, monitor, move, reset, cleanup):
                 backend.perception.samples[0] - backend.perception.last_processed[0]
             )
         if perceive and due:
-            data = sensor.data
+            # The current mixture and pose are complete. Dispatch perception
+            # before the independent RGB-D fetch. Both must finish this tick.
             ready_event = torch.cuda.Event(enable_timing=True)
-            ready_event.record()
+            if overlap:
+                audio_stream.wait_stream(torch.cuda.current_stream())
+                with torch.cuda.stream(audio_stream):
+                    data = sensor.data
+                    ready_event.record()
+                camera_start_wall = time.perf_counter()
+                read_camera()
+                row["camera_ms"] = (time.perf_counter() - camera_start_wall) * 1000
+            else:
+                data = sensor.data
+                ready_event.record()
             dispatched = time.perf_counter()
             torch.cuda.synchronize()
             ready = time.perf_counter()
@@ -964,6 +982,7 @@ def diagnostics(sensor, sim, camera, args, move):
         wrap(backend, "snapshots", "pose_device_to_host")
         for producer in backend.producers:
             wrap(producer, "propagate", "cpu_native_generation")
+            wrap(producer.chain, "apply_mixture", "microphone_effects")
         import numpy as np
 
         wrap(
@@ -1050,6 +1069,12 @@ def main():
         choices=("off", "acquire", "full", "record"),
         default="full",
         help="Benchmark control. Record appends received PCM to a live WAV.",
+    )
+    parser.add_argument(
+        "--overlap-camera",
+        action="store_true",
+        help="Run perception on a separate CUDA stream during RGB-D readout, "
+        "then fence both before delivery.",
     )
     parser.add_argument(
         "--pcm-access",
@@ -1158,6 +1183,8 @@ def main():
         parser.error("Matched controls require one environment")
     if args.audio_mode in ("off", "acquire") and args.pcm_access != "auto":
         parser.error("--pcm-access requires full or record mode")
+    if args.overlap_camera and args.audio_mode not in ("full", "record"):
+        parser.error("--overlap-camera requires full or record mode")
     args.asset = args.asset.resolve(strict=True)
     args.out.mkdir(parents=True, exist_ok=False)
     # Public source paths must stay inside this checkout. Preserve the input bytes.

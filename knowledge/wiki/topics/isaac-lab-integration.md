@@ -229,6 +229,30 @@ without limiting the number of sources.
   adaptive graph. Stateless initialization warms FFTs and solvers without
   advancing clocks. Budget memory and report setup time separately.
 
+### Overlap independent camera readout
+
+On a simultaneous audio and RGB-D tick, prepare both from the current
+physics state. Use a persistent CUDA stream for perception while the camera
+fetches its frame. Keep the observations read-only until both streams finish.
+For example, create `audio_stream = torch.cuda.Stream(device=sensor.device)`
+once after binding and initialization. On each joint update use
+
+```python
+sensor.update(dt)
+audio_stream.wait_stream(torch.cuda.current_stream())
+with torch.cuda.stream(audio_stream):
+    observation = sensor.data
+camera.update(camera_dt)
+images = camera.data.output
+torch.cuda.synchronize(sensor.device)
+# Both results are ready. Consume or snapshot them before the next update.
+```
+
+This assumes independent sensors and a single caller. Keep scene writes,
+resets and the next acquisition outside this interval. For recording, the
+[streaming example](../../../examples/isaac_lab/streaming_session.py) shows
+the producer cursor and selective reset without a camera dependency.
+
 ## Reference Binding
 
 `bind_reference(snapshots, array_ids)` accepts equal non-empty sequences of pure snapshots and string selectors. Each selected array must exist and selected arrays must share a microphone count. Each environment owns an independent persistent standard pipeline. `simulate_frame()` supplies actual observed activity and optional geometry-routed DOA; only `frame.observations` enters the tensor conversion.

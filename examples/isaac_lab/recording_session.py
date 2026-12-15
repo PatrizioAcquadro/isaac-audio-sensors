@@ -4,6 +4,7 @@ from pathlib import Path
 
 from isaac_audio_sensors import __version__
 from isaac_audio_sensors.recording import (
+    AsyncSessionRecorder,
     CreationProvenance,
     DeviceProvenance,
     SessionDataset,
@@ -11,10 +12,16 @@ from isaac_audio_sensors.recording import (
 )
 
 
-def open_session(path, sensor):
+def open_session(path, sensor, *, background=False, shard_frames=10):
     audio = sensor.read_audio(1)
-    width = round(audio.sample_rate_hz * sensor.cfg.update_period)
-    return SessionRecorder(
+    width = audio.sample_rate_hz * sensor.cfg.update_period
+    timing = (
+        dict(window_sample_count=int(width), hop_sample_count=int(width))
+        if float(width).is_integer() and width > 0
+        else dict(variable_intervals=True)
+    )
+    recorder = AsyncSessionRecorder if background else SessionRecorder
+    return recorder(
         path,
         dict(
             dataset_id=path.name,
@@ -25,9 +32,8 @@ def open_session(path, sensor):
             channel_order=list(audio.microphone_ids),
             dtype="float32",
             session_seed=42,
-            window_sample_count=width,
-            hop_sample_count=width,
-            shard_max_frames=10,
+            **timing,
+            shard_max_frames=shard_frames,
             shard_episode_aligned=False,
             split_grouping_key="scene_id",
         ),
