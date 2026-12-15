@@ -448,3 +448,16 @@ def test_adaptive_weak_arrival_preserves_broadband_direction():
         events, _ = estimator.localize(samples, positions, 16000)
         directions = sorted(event.estimated_bearing_deg % 360 for event in events)
         assert directions == pytest.approx(expected, abs=20)
+
+
+def test_planar_partner_boundaries_are_exact_across_zero():
+    from isaac_audio_sensors.core.plugins._adaptive_localization import (
+        _planar_separation,
+    )
+
+    # The 215° / 155° pair straddled the 60° gate on CPU and CUDA.
+    first = np.array([215, 5, 15, 345, 355, 0]) // 5
+    second = np.array([155, 305, 330, 30, 25, 180]) // 5
+    np.testing.assert_array_equal(
+        _planar_separation(np, first, second), [60, 60, 45, 45, 30, 180]
+    )

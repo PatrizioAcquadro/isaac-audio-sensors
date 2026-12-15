@@ -192,6 +192,14 @@ def refine(xp, samples, grid, vectors, window, found, mask, *, three_d, vote_win
     return found, mask, confidence
 
 
+def _planar_separation(xp, first, second):
+    """Shortest distance in degrees between nodes on the 5° azimuth grid."""
+    # A dot product for exactly 60° can round to either side of 0.5
+    # across CPU and GPU reductions. Keep the strict boundaries exact.
+    distance = xp.abs(first - second)
+    return 5 * xp.minimum(distance, 72 - distance)
+
+
 def _partner(xp, samples, grid, vectors, window):
     # Broadband anchor and distinct, independently supported changes in
     # local inter-channel ratios. Six latest 32 ms slices, 50% overlap.
@@ -247,6 +255,9 @@ def _partner(xp, samples, grid, vectors, window):
             hist.scatter_add_(1, index.flatten(1), vote.flatten(1))
         return sum(xp.roll(hist, d, 1) for d in range(-3, 4))
 
+    nodes = np.arange(72) if xp is np else xp.arange(72, device=z.device)
+    separation = _planar_separation(xp, anchor[:, None], nodes)
+
     def votes(y, steering):
         y = y[:, :, :, -6:]
         e = (xp.abs(y) ** 2).sum(2)
@@ -257,8 +268,8 @@ def _partner(xp, samples, grid, vectors, window):
         index = fit.argmax(2)
         weight = e * (xp.clip(peak - 0.85, 0, None) / 0.15) ** 2
         vote = weight / xp.clip(e.sum((1, 2))[:, None, None], 1e-15, None)
-        secondary = histogram(index, vote) * ((primary @ vectors.T) < 0.5)
-        return vectors[secondary.argmax(-1)], xp.amax(secondary, -1), peak, index
+        secondary = histogram(index, vote) * (separation > 60)
+        return secondary.argmax(-1), xp.amax(secondary, -1), peak, index
 
     other, mass, peak, index = votes(z, atom[None])
     independent, score, _, _ = votes(residual, projected)
@@ -269,7 +280,7 @@ def _partner(xp, samples, grid, vectors, window):
         & (mass > 0.02)
         & (score > 0.05)
         & (mass > 0.1 * score)
-        & ((other * independent).sum(1) > np.cos(np.deg2rad(30)))
+        & (_planar_separation(xp, other, independent) < 30)
     )
     # A brief independent signal can be weak in the full mixture.
     # Weight its original direction votes by spectral excess after
@@ -292,7 +303,7 @@ def _partner(xp, samples, grid, vectors, window):
     ratio = energy[:, :, -6:] / xp.clip(floor[:, :, None], 1e-15, None)
     excess = xp.clip(ratio - 2, 0, None)
     votes_extra = histogram(index, excess * xp.clip(peak - 0.82, 0, None) ** 2)
-    votes_extra *= (primary @ vectors.T) < np.cos(np.pi / 4)
-    candidate = vectors[votes_extra.argmax(-1)]
+    votes_extra *= separation > 45
+    candidate = votes_extra.argmax(-1)
     eligible = strong & (xp.amax(votes_extra, 1) > 0.5)
-    return primary, xp.where(valid[:, None], other, candidate), valid | eligible
+    return primary, vectors[xp.where(valid, other, candidate)], valid | eligible

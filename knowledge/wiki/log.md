@@ -372,3 +372,9 @@ Described the second planar check and its limits. Compared target
 recovery, dominant retention and false partners against the previous
 adaptive implementation on identical input signals. Added a Core
 check for an isolated broadband wave and a weaker delayed onset.
+
+## 2026-12-15 — update: Compare planar grid separations exactly
+
+Recorded the Core/CUDA boundary at 215° and 155°. The strict
+separation test now counts azimuth grid steps. Clarified where
+adaptive support differs from legacy confidence availability.

@@ -238,6 +238,10 @@ with the existing threshold. See [[topics/public-contracts-and-recording|event s
   channel ratios. If that fails, it removes the dominant plane wave
   and looks for a rise above the local spectral background (±250 Hz).
   Only directions supported in the original mixture receive votes.
+  On the 5° azimuth grid the first check requires more than 60°
+  separation and less than 30° disagreement. The second requires
+  more than 45° separation. Both implementations compare grid steps
+  to keep the exact boundaries consistent.
   Reflections can still create false partners. A weak second voice can
   remain undetected, especially when both voices change rapidly.
 - Noncoplanar arrays use spherical steering for the recent check and
