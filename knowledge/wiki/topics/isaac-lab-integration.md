@@ -303,7 +303,10 @@ physics or scheduling delays.
   away from broadside. If the last 100 ms of fractional spectral
   rises and the stronger leading edges across the full window both
   indicate a larger delay, a further 5% step toward endfire is
-  possible. Directional echoes can bias both checks. A moving source
+  possible. If raw power and the stronger leading edges both place a
+  broadband peak in the outer tenth of the delay range, one more
+  step of at most 5% toward the nearer of those two delays is possible.
+  Directional echoes can bias these checks. A moving source
   can outrun the longer estimate. Read both candidate slots and the
   ambiguity mask. A truncated pair is incomplete. A tilted or zero-length
   baseline is unsupported. Legacy entity localization still requires
@@ -314,8 +317,11 @@ For stereo and raised arrays, the adaptive path can steer the first
 traveling wave well. This helps when a later reflection dominates.
 A separate 1.6 s causal history can recover the first arrival of
 a sustained line after it leaves the fit window. This requires a
-sharp rise above observed background and at least three settled 25 ms
-slices. The line and its energy must persist. Stereo also requires
+sharp rise above observed background. Raised arrays fit the first
+4 ms for sustained tones to reduce contamination by early reflections.
+If at least two cycles fit in those 4 ms, one settled 25 ms slice
+can confirm the line. At lower frequencies and on stereo, three
+settled slices are required. The line and its energy must persist. Stereo also requires
 stable channel ratios. A noncoplanar array can follow gradual yaw by
 fitting the horizontal rotation between the settled and current
 complex pressure gradients around the array centroid. This rotates

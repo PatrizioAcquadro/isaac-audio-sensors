@@ -549,6 +549,36 @@ def test_sustained_tone_requires_continuous_spatial_evidence():
     assert supported.tolist() == [True, False]
 
 
+def test_raised_tonal_onset_needs_enough_cycles_for_early_confirmation():
+    from isaac_audio_sensors.core.plugins import _adaptive_localization as recent
+
+    positions = np.array(
+        [
+            [-0.03, -0.03, 0],
+            [-0.03, 0.03, 0],
+            [0.03, 0.03, 0],
+            [0.03, -0.03, 0],
+            [0, 0, 0.04],
+        ]
+    )
+    az = np.deg2rad(np.arange(0, 360, 5))
+    rays = np.column_stack((np.cos(az), np.sin(az), np.zeros_like(az)))
+    time = np.arange(3200) / 16000 - 0.13
+    phase = time + positions[:, :1] / 343
+    noise = np.random.default_rng(9).normal(0, 1e-5, phase.shape)
+    signals = np.stack(
+        [np.sin(2 * np.pi * hz * phase) * (phase > 0) + noise for hz in (375, 1000)]
+    )
+    found, supported = recent._sustained(
+        np,
+        signals,
+        recent.steering(positions, rays),
+        motion=(recent.field_matrix(positions), rays),
+    )
+    assert supported.tolist() == [False, True]
+    np.testing.assert_allclose(found[1], rays[0], atol=0.05)
+
+
 def test_independent_partner_requires_more_than_a_fading_primary():
     from isaac_audio_sensors.core.plugins import _adaptive_localization as recent
 

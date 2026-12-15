@@ -228,9 +228,9 @@ def _sustained(xp, samples, grid, *, motion=None):
         fraction = power / xp.clip((xp.abs(x) ** 2).sum((1, 2)), 1e-20, None)
         return wave / xp.sqrt(xp.clip(power[:, None], 1e-20, None)), fraction
 
-    # Fit the first 6 ms before late reflections. Compare the settled
+    # Fit the onset before late reflections. Compare the settled
     # channel ratios (including multipath) with every subsequent 25 ms.
-    first, _ = tone(transform(segment(0, 96)))
+    first, _ = tone(transform(segment(0, 96 if motion is None else 64)))
     settled, line = tone(transform(segment(400, 400)))
     current, recent = tone(end)
     fit = xp.abs((first[:, :, None] * grid[band].conj()).sum(1)) ** 2 / channels
@@ -243,12 +243,16 @@ def _sustained(xp, samples, grid, *, motion=None):
     continuous = (power > 0.2 * (xp.abs(spectrum) ** 2).sum((1, 3))) & (
         power > 0.05 * xp.amax(power * full, 1)[:, None]
     )
+    # On a raised array the additional spatial constraints let us use
+    # a 4 ms onset and one settled slice if the onset spans two
+    # cycles. Low frequencies and stereo need longer confirmation.
+    required = 3 if motion is None else xp.where(band + 10 >= 16, 1, 3)
     supported = (
         trigger.any(1)
         & (recent > 0.35)
         & (line > 0.30)
         & (peak > 0.92)
-        & (full.sum(1) >= 3)
+        & (full.sum(1) >= required)
         & (~full | continuous).all(1)
     )
     if channels > 2:
@@ -324,7 +328,17 @@ def _delay(xp, delay, spectrum, diffuse, grid, raw):
         & ((onset - selected) * sign > 5)
         & ((leading - selected) * sign > 5)
     )
-    return xp.where(extend, selected + 5 * sign, selected)
+    selected = xp.where(extend, selected + 5 * sign, selected)
+    # A strong reflection can bias even a coherent broadband peak
+    # toward broadside. Require raw and rising power to independently
+    # place the delay in the outer tenth of the physical range.
+    edge = xp.minimum((direct - 99.5) * sign, (leading - 99.5) * sign)
+    magnitude = (selected - 99.5) * sign
+    advance = xp.clip(xp.minimum(direct * sign, leading * sign) - selected * sign, 0, 5)
+    corroborated = (
+        (edge > 90) & (magnitude > 65) & (magnitude < 94) & (line.mean(1) < 0.35)
+    )
+    return xp.where(corroborated, selected + advance * sign, selected)
 
 
 def stereo(xp, samples, grid, rays, window, diffuse):

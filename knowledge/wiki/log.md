@@ -498,3 +498,9 @@ remaining partial-overlap errors and the two loaded 60 Hz repetitions.
 Checked 55 indexed pages and 500 links, including the new delivery
 section. Verified evidence references, practical configuration,
 profile boundaries, tests and diff whitespace. Raw sources are unchanged.
+
+## 2026-12-15 — update: Qualify earlier tonal onsets and near-axis delays
+
+Updated the direction estimation phase and Lab integration guidance.
+The raised onset fit uses 4 ms. The stereo correction requires agreement
+between raw power and leading edges. Both candidates stay unselected.
