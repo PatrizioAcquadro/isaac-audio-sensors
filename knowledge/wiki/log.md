@@ -286,3 +286,16 @@ index and benchmark guide for motion refinement and quiet bearings.
 Checked the allowed tree, phase attribution, links, index, configuration
 names, mask semantics, whitespace and both runnable examples for the
 new option. The motion scorer also read the captured turn.
+
+## 2026-12-15 — experiment: Compare motion, offsets and held restarts
+
+Recorded matched controls, fresh speech and cue paths, loaded timing,
+weak overlap checks and residual failures in the motion study. Updated
+the overlap cross-reference, status, roadmap and index.
+
+## 2026-12-15 — lint: Verify matched motion and transient results
+
+Checked tree shape, page coverage, links, phase attribution, whitespace,
+the sample and replay commands, and study references. Recomputed the
+reported pass counts, bursts, quiet directions and weak overlaps from
+the recorded tables.

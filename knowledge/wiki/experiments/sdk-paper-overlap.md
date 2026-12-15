@@ -834,8 +834,9 @@ score excludes one unresolved gain. The 67 deliberate stops kept
 all post-stop bearings. Core and CUDA agreed across 30,800 reads
 and 16,756 bearings within 0.00015°. The original 2A results stayed
 at 145/190 complete and 33/64 weak overlaps. All 440 synthetic probe
-rows and all 63 burst response times were unchanged. The previous
-fast-turn failures persist.
+rows and all 63 burst response times were unchanged. The peak contrast
+control retained its fast-turn failures. The [later motion study](sdk-paper-motion.md#dynamic-localization-in-core-and-lab)
+checks a separate opt-in setting on those same recordings.
 
 Three independent microphone noise seeds per level gave the
 following recoveries on the same two target updates in replay.

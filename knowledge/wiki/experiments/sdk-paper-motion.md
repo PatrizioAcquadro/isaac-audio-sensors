@@ -189,3 +189,140 @@ reads with only stale candidates. The corresponding unscaled counts were
 three and four. Reflections contribute to duplicates in this room.
 They cannot fully explain the error during rotation. The controls do
 not isolate the effects of context length, detector state or solver behavior.
+
+## Dynamic localization in Core and Lab
+
+December 15, 2026. The optional
+[[topics/isaac-lab-integration#Dynamic localization|dynamic setting]]
+at `5532a8f` builds on peak contrast at `5a08ff1`. Both controls remain
+available. See the [Core example](../../../examples/core/dynamic_localization.py)
+and [Lab commands](../../../examples/isaac_lab/indoor_benchmark.md#motion-and-transient-checks).
+The earlier sections describe the original hard filter and study.
+
+### Selection
+
+[LOCATA](https://arxiv.org/pdf/1909.01008#page=19) discusses the need for
+enough speech context while geometry changes. The frequency-domain
+beamformer of [Valin et al.](https://arxiv.org/abs/1602.08139) motivated
+a short steered search within a longer event estimate.
+[Wilson and Darrell](https://www.ee.columbia.edu/~dpwe/e6820/papers/WilsD06-preceff.pdf)
+used spectral energy changes to weight localization evidence in rooms.
+Here we tested changes in received energy together with spatial support.
+The numerical criteria are empirical.
+
+At 1.3 s during the first speech turn the 200 ms bearing was 354° for
+330° truth. The last four 25 ms scans peaked at 355°, 345°, 330° and
+325°. The new fit returned 320°. At 1.4 s it returned 305° for 300°
+instead of 344°. Simply zeroing the older 100 ms lost 27 motion matches
+and 26 on the three overlap schedules. Following the latest scan lost
+85 motion matches. Monotonic movement of four peaks recovered eight
+but lost five on other inputs. Comparing six slices with a static fit
+recovered nine without those losses. A tenfold power drop and weak
+spatial response alone lost 22 matches on other streams. Requiring a
+steady diffuse floor preserved the soft continuations. We froze both
+checks before generating new development scenes.
+
+### Original inputs at the same endpoints
+
+Both controls reproduced the archived counts, activity, masks and
+assignments over 1,120 reads each on the same PCM. All profiles below
+use 200 ms, WPE off, 0.98 coherence and the same 10 Hz observations.
+The screens are **replay quality** on two inputs repeated over seven
+paths. The live hard control separately passed 9/14 joint screens.
+
+| Measure | Hard | Peak contrast | Dynamic |
+| --- | ---: | ---: | ---: |
+| Passing paths | 9/14 | 13/14 | 14/14 |
+| Complete active sets | 705/791 | 753/791 | 762/791 |
+| Speech turn at 300°/s | 53/66 | 60/66 | 64/66 |
+| Burst turn at 300°/s | 34/47 | 39/47 | 44/47 |
+| Extra active directions | 58 | 10 | 1 |
+| Quiet directions in 210 gap reads | 63 | 54 | 0 |
+
+From peak contrast to dynamic, stale misses fell from 5 to 1 of 19
+eligible speech reads and 5 to 0 of 15 burst reads. Turn coverage
+remained 65/66 and 44/47. The longest missing and incomplete runs both
+fell from 200 to 100 ms. Recovery at the first and third turn stops
+improved by one read. Assigned p95 fell from 26.88° to 8.06° on speech
+and 28.14° to 9.25° on bursts. Valid-only burst p95 rose from 5.35° to
+9.00° as five formerly wrong estimates became matches. At 7.0 s speech
+still had a 38° error. All six other paths kept 65/66 and 44/47 complete.
+Direct-only turns improved from 62 to 63/66 and 39 to 43/47. The
+level-matched controls improved from 61 to 62/66 and 38 to 43/47.
+
+The original 70/70 segments still received an accurate response within
+200 ms and all 63 individual bursts within 170 ms. All seven 40 ms cues
+matched at 100 ms, after the sound ended. In 49 of 56 observable gaps
+the first empty direction set came 100 ms earlier. The remaining seven
+were unchanged. The 54 prior quiet directions occupied 49 reads.
+Detector activity stayed high on 56/210 quiet reads. Seven room-only
+reads retained seven directions. Seven restarts crossed no full quiet
+read and had activity held throughout. No extra edge was generated.
+
+### Fresh development controls
+
+Four new turning cue paths at −250, +200, −400 and +350°/s improved
+from 170 to 188/204 complete and from 1 to 4/4 passing. Stale misses
+fell from 18 to 1 of 74 eligible reads. The slowest correct burst
+response fell from 430 to 230 ms. The other 39/40 were within 160 ms.
+Eleven starts were held. Quiet directions fell from 20 to two in 94
+gap reads with unchanged activity on 32. Static cues kept 190/204.
+Four new speech turns stayed at 167/191 with 12/52 stale misses and
+only one pass. Their static twins kept 180/191.
+
+For a 47 ms pause, compare the returning cue with its omitted twin.
+A shared endpoint counts only for the earlier burst. At the first
+correct response, 2/8 then 4/8 pairs had a bearing only in the returning
+case. By 200 ms this rose from 6/8 to 8/8. Activity was still high on
+both sides at the first response in all eight. Two of four omitted
+turning schedules still failed the quality screen.
+
+Across 476 dependent replay streams there were no lost matches or new
+extras on resolved common reads at zero or ±3 dB presence. The
+[[experiments/sdk-paper-overlap|overlap controls]] retained 145/190
+complete sets and 33/64 weak overlaps. The previous 24 speech pairs
+kept 301/498 weak overlaps and 45 noise variants kept 724/1,001.
+All three archived soft returns stayed distinct from their paired
+cutoffs. Across 67 cuts only 33 of 3,159 subsequent reads changed,
+all quiet. The 440 delayed-copy and independent-source checks kept
+their previous failures. Silence and noise alone yielded zero reports.
+
+### Live comparison under load
+
+Each pair had identical PCM and used the original 15 Hz RGB-D load.
+Six peak contrast controls and seven dynamic trials were new. The
+standard-room pair used the preceding live control. Each cell gives
+complete active reads. Both profiles passed timing in all seven cases.
+
+| Scene | Peak contrast | Dynamic | Dynamic joint gate |
+| --- | ---: | ---: | --- |
+| Native original speech turn | 60/66 | 64/66 | Pass |
+| Native original cue turn | 39/47 | 44/47 | Pass |
+| Native new cues at 360°/s | 41/49 | 46/49 | Pass |
+| Analytic new cues at 360°/s | 40/49 | 44/49 | Fail |
+| Native new speech at 240°/s | 53/61 | 53/61 | Fail |
+| Native combined motion with new cues | 44/50 | 44/50 | Fail |
+| Native standard speech pair | 59/64 | 59/64 | Pass |
+
+The standard pair kept 26/28 weak overlaps. Joint passes rose from
+2/7 to 4/7. SDK p95 ranged from 13.07–14.59 ms before to 13.92–18.93 ms
+after. Scheduled delivery p95 rose from 23.35–25.52 to 24.06–30.99 ms.
+Peak framebuffer stayed at 4,729 MB. The original 40 ms cue reached
+the SDK about 122 ms after binned arrival. All reset prefixes reproduced
+the first 30 reads exactly. Loaded CUDA replay matched all 1,120 reads.
+A separate 195-stream scalar comparison covered 15,600 reads with
+equal counts, activity and matches, maximum deviation under 0.00011°.
+
+On the new voice the fit at 1.3 s pointed to 335° for 336° truth but
+had weak support in one slice. The old 357.8° bearing remained. Three
+analytic doubles survived because motion refinement protects multiple
+sources. In combined motion the detector missed the 2.9 s read of a
+40 ms cue. At 3.0 s a bearing arrived in an unresolved window. Neither
+version earned a match. Next test speech-band weighting against source
+switches and within-block onset support against short fades and noise.
+Keep the opt-in scope and use new confirmation inputs before broader claims.
+
+Local evidence in `build/validation/sdk-current-20261215/` includes
+`PLAN.md`, `SELECTION.md`, `REPORT.md`, `COMMANDS.md`, `TABLES.md`,
+`episodes.csv`, `paired.csv`, `bursts.csv`, `restart.csv`, `turns.csv`,
+`live.csv`, `live.json` and `diagnostics.log`.

@@ -109,10 +109,21 @@ Peak contrast stays off by default.
 
 The [2C and 2D motion study](experiments/sdk-paper-motion.md) separated
 source motion, receiver yaw, translation, combined paths and abrupt turns.
-Nine of fourteen runs passed both gates. All met delivery targets.
+Nine of fourteen original hard-filter runs passed both gates.
+All met delivery targets.
 Stationary controls produced extra opposite bearings, and abrupt turns
 left estimates near earlier directions. The live profile answered all
 nine bursts on each path but stayed active across a 100 ms pause.
+
+The [optional dynamic setting](experiments/sdk-paper-motion.md#dynamic-localization-in-core-and-lab)
+passed 14/14 replay screens on the same two inputs, up from 13/14
+with peak contrast. In live 300°/s turns speech rose from 60 to 64/66 complete
+and cues from 39 to 44/47. In replay the 54 directions across 210 quiet
+burst-gap reads cleared while detector activity stayed at 56/210.
+Four new turning cue paths improved. Four new speech turns did not.
+Only 4/7 matched loaded cases passed both gates. A short cue during
+combined motion remained unmatched. Keep the option experimental.
+See the [Core example](../../examples/core/dynamic_localization.py).
 
 The [SDK paper runtime study](experiments/sdk-paper-runtime.md) established
 a short 3A baseline at both camera rates. All 12 perception launches met the
