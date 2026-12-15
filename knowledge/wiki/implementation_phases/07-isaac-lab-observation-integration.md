@@ -53,7 +53,9 @@ speech in a reflective room, CUDA also compares the contrast map with
 votes weighted by power outside the primary and checks recent evidence
 and delayed copies separately in each environment. When the signal
 fades, the check for fresh evidence excludes STFT frames that
-straddle the window midpoint. Observation
+straddle the window midpoint. On December 15, 2026, Core and CUDA
+added a shared calculation for a renewed arrival above a predicted
+reflection tail. Each environment uses its own current audio. Observation
 shapes and clocks are unchanged.
 The [development results](../experiments/sdk-paper-overlap.md#engineering-follow-up--peak-contrast)
 cover controlled replay and short loaded runs only.

@@ -157,6 +157,68 @@ def _contrast_votes(vectors, peak, backed, current, cutoff, evidence, near):
     return scores, pool(weight * contrast), pool(rising), agreement, rising, transverse
 
 
+def _renewal_score(x, anchor, candidate, maximum):
+    """Test for new low-band energy above the predicted reflection tail.
+
+    NumPy and batched Torch share this calculation. The trailing axes of
+    x are frequency, microphone and frame. Steering columns have unit norm.
+    """
+
+    def reject(v, axis):
+        return v - axis * (axis.conj() * v).sum(-1)[..., None]
+
+    def unit(v):
+        return v / ((abs(v) ** 2).sum(-1) + 1e-20)[..., None] ** 0.5
+
+    # Null waves on both ends of the dominant axis. A fourth microphone
+    # leaves a separate background measurement after fitting the candidate.
+    reverse = unit(reject(anchor.conj(), anchor))
+    wave = unit(reject(reject(candidate, anchor), reverse))
+    primary = (anchor.conj()[..., None, :] @ x)[..., 0, :]
+    residual = x - anchor[..., None] * primary[..., None, :]
+    residual = residual - reverse[..., None] * (reverse.conj()[..., None, :] @ residual)
+    other = (wave.conj()[..., None, :] @ residual)[..., 0, :]
+    background = residual - wave[..., None] * other[..., None, :]
+
+    # One exponentially decaying step, estimated from two preceding
+    # half-window intervals (32 ms each at 16 kHz). Never predict growth.
+    power = abs(other) ** 2
+    total = power.sum(-2)
+    noise = (abs(background) ** 2).sum((-3, -2))
+    start, middle, end = total[..., -9], total[..., -5], total[..., -1]
+    predicted = middle * middle / (maximum(start, middle) + 1e-20)
+    past = slice(None, x.shape[-1] // 2)
+    earlier = total[..., past].mean(-1)
+
+    # A rising, broadband residual should separate from the falling
+    # primary in both its envelope and its complex spectrum.
+    main = (abs(primary) ** 2).sum(-2)
+    cross = abs((primary.conj() * other).sum(-1)).sum(-1)
+    valid = (
+        (earlier > 2 * maximum(middle, noise[..., past].mean(-1)))
+        & (end > middle)
+        & (main[..., -1] < main[..., -5])
+        & (end - predicted > 2 * noise[..., -1])
+        & (end**2 > 4 * (power[..., -1] ** 2).sum(-1))
+        & (4 * cross**2 < main.sum(-1) * total.sum(-1))
+    )
+    return valid * (end - predicted - noise[..., -1]) / (end + 1e-20)
+
+
+def _continuation_score(support, clear, rise, low, broad, chance, transverse):
+    earlier = support[:, : support.shape[-1] // 2]
+    # Half a 1024-sample window occupies four 128-sample hops.
+    fresh = earlier.shape[-1] + 4
+    bins = np.flatnonzero(low & rise[:, 4:].any(-1))
+    if not len(bins) or earlier.any(-1).sum() <= 4:
+        return 0
+    if not broad and bins[-1] - bins[0] <= 4:
+        return 0
+    past = max(earlier.sum() / clear[:, : earlier.shape[-1]].sum() - chance, 0)
+    now = max(support[:, fresh:].sum() / clear[:, fresh:].sum() - chance, 0)
+    return np.sqrt(past * now) * transverse**2
+
+
 def _residual_peak(
     peak, evidence, near, agreement, rising, transverse, cutoff, threshold
 ):
@@ -171,24 +233,30 @@ def _residual_peak(
     half = support.shape[-1] // 2
     earlier, recent = support[:, :half], support[:, half:]
     rise = recent & rising[:, half:]
-    if not support[low].any() or not rise.any():
+    if not support[low].any():
         return None
     broad = recent.any(-1).sum() > 4
-    if strength < threshold or recent.sum() <= earlier.sum() or not broad:
-        # A fading voice can lose power while its bearing remains consistent.
-        # Skip frames straddling the midpoint. Half a 1024-sample window
-        # occupies four 128-sample hops.
-        fresh = half + 4
-        bins = np.flatnonzero(low & rise[:, 4:].any(-1))
-        if not len(bins) or earlier.any(-1).sum() <= 4:
+    growing = broad and recent.sum() > earlier.sum() and rise.any()
+    if not growing or strength < threshold:
+        strength = _continuation_score(
+            support,
+            clear,
+            rise,
+            low,
+            broad,
+            len(near[index]) / len(near),
+            transverse[index],
+        )
+    if strength < threshold:
+        if len(spectrum) < 4 or support.shape[-1] < 9 or earlier[low].any(-1).sum() < 2:
             return None
-        if not broad and bins[-1] - bins[0] <= 4:
-            return None
-        # Require above-chance directional support in both intervals.
-        chance = len(near[index]) / len(near)
-        past = max(earlier.sum() / clear[:, :half].sum() - chance, 0)
-        now = max(support[:, fresh:].sum() / clear[:, fresh:].sum() - chance, 0)
-        strength = np.sqrt(past * now) * transverse[index] ** 2
+        unit = steering[low] / np.sqrt(len(spectrum))
+        strength = _renewal_score(
+            spectrum[:, low].transpose(1, 0, 2),
+            unit[:, :, peak],
+            unit[:, :, index],
+            np.maximum,
+        )
         if strength < threshold:
             return None
     # Check for a copy across all active bands, including high-band witnesses.
@@ -204,7 +272,8 @@ def _residual_peak(
 
 def _independent_peak(peak, evidence, energy_floor):
     """Look for changing channel ratios even when both waves share every band."""
-    spectrum, steering, total, _, _, _, low, _ = evidence
+    spectrum, steering, total, _, _, _, low, active = evidence
+    low = low & active
     if not low.any():
         return None
     x = spectrum[:, low].transpose(1, 0, 2)
@@ -355,7 +424,7 @@ class GroupSparseCovariance:
                     coherent,
                     winner,
                     energetic & active[:, None],
-                    active & (frequencies < spatial_sampling_limit(positions)),
+                    frequencies < spatial_sampling_limit(positions),
                     active,
                 )
             active = active & keep.any(axis=-1)

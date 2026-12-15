@@ -257,3 +257,9 @@ rule that added a direction on a stopped voice was rejected.
 Checked wiki structure, coverage, links and changed references against
 the SDK, examples, test logs and per-run measurements. Verified the
 replay and loaded comparisons, cutoff controls and Markdown whitespace.
+
+## 2026-12-15 — update: Check soft returns against decaying reflections
+
+Updated the Core and Lab follow-ups, index and
+[[topics/isaac-lab-integration#Peak contrast for overlapping speech|peak contrast documentation]]
+for the shared decay calculation and runnable soft-return example.

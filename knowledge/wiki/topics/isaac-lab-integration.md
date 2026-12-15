@@ -116,7 +116,8 @@ original contrast map favors bearings supported by both. The same
 angular weighting suppresses directions along the primary axis.
 
 Only the strongest positive candidate is considered. Its neighborhood
-needs coherent evidence below the sampling limit and a recent rise.
+needs coherent evidence below the sampling limit and a recent rise
+in either the wave votes or the isolated candidate signal.
 For a growing arrival, the combined map must pass the peak threshold.
 More coherent cells must support it in the later half of the STFT
 frames than in the earlier half, occupying more than four recent bins.
@@ -136,7 +137,30 @@ squared angular weight to limit duplicates near the primary. This
 score must pass the same 0.025 peak threshold. No prior observation
 is required or held after an offset.
 
-Both paths check for delayed copies across all active bands. A passing
+A quieter arrival after a deeper fade can lack any newly coherent
+bin. With at least four microphones and nine frames, the estimator
+also checks the strongest positive candidate for energy above a
+predicted reflection tail. At least two earlier coherent low bins
+must support its bearing. The shared Core and CUDA calculation
+projects out the primary plane wave and its opposite, then measures
+the candidate and the remaining background separately. It uses the
+full band below the spatial sampling limit, including quiet bins.
+
+Use three frame powers four hops apart, ending at the latest frame.
+If the first two powers are A and B, predict B × min(1, B/A) with
+a numerical floor on the denominator. This extrapolates a short
+exponential decay. It does not estimate the room's reverberation
+time. Mean candidate power in the earlier half must exceed twice B
+and twice the earlier background. Candidate power must rise while
+primary power falls. The new power must exceed the prediction by
+more than twice the background across more than four effective bins.
+Require normalized cross amplitude with the primary below 0.5,
+summing per-band magnitudes. The fraction of new power remaining
+after subtracting prediction and background must pass the peak
+threshold. These are empirical checks. The low-band projection can
+be unreliable when the actual room violates the plane-wave model.
+
+All three paths check for delayed copies across active bands. A passing
 direction must be more than 30° from every retained bearing and is
 appended after the earlier checks. The scores are internal diagnostics
 with different normalizations.

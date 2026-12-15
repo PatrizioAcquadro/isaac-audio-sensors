@@ -84,9 +84,41 @@ def fading_or_stopped():
     return fading, stopped
 
 
+def soft_return_or_stop():
+    """A second voice trails off, then returns softly or stays silent."""
+    rng = np.random.default_rng(1)
+    frequency = np.fft.rfftfreq(6400, 1 / 16000)
+    time = (np.arange(6400) - 1600) / 16000
+
+    def voice(bearing, envelope):
+        spectrum = np.fft.rfft(rng.standard_normal(6400))
+        spectrum *= (frequency >= 350) & (frequency <= 2200)
+        pitch = 190 if bearing else 135
+        spectrum *= 0.04 + np.exp(
+            -(((frequency - pitch * np.round(frequency / pitch)) / 24) ** 2)
+        )
+        direct = _wave(spectrum, frequency, bearing)
+        direct *= envelope
+        # Opposite-wall image, delayed by 10 ms.
+        reflected = _wave(spectrum, frequency, bearing + 180)
+        return (direct + 0.18 * np.roll(reflected * envelope, 160, axis=1))[
+            :, 1600:4800
+        ]
+
+    loud = voice(0, np.interp(time, [0, 0.08, 0.14, 0.2], [0.5, 1, 1, 0.45]))
+    loud += rng.normal(0, 0.01, loud.shape)
+    weak = voice(90, np.interp(time, [0.04, 0.09, 0.15, 0.17], [0.35, 0, 0, 0.12]))
+    # The first syllable and its echo have ended by 100 ms. Only the
+    # softer second syllable starts at 150 ms.
+    stopped = weak.copy()
+    stopped[:, 2400:] = 0
+    return tuple((0.05 * (loud + x)).astype(np.float32) for x in (weak, stopped))
+
+
 if __name__ == "__main__":
     solo, pair = reflected_voices()
     fading, stopped = fading_or_stopped()
+    returned, ended = soft_return_or_stop()
     mixtures = {
         "Original": microphone_signals(),
         "Quieter, overlapping bands": microphone_signals(
@@ -99,6 +131,8 @@ if __name__ == "__main__":
         "Four echoes, rising quieter voice": pair,
         "Quieter voice fading": fading,
         "Quieter voice stopped": stopped,
+        "Quieter voice returning softly": returned,
+        "Same pause without a return": ended,
     }
     for enabled in (False, True):
         estimator = MaintainedEventLocalizer(

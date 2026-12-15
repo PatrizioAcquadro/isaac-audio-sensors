@@ -477,6 +477,24 @@ class TorchEventLocalizer:
         scale = math.sqrt(x.shape[2])
         anchor = steering[peak] / scale
         candidate = steering[index] / scale
+        if spectrum.shape[1] >= 4 and spectrum.shape[-1] >= 9:
+            from isaac_audio_sensors.core.plugins._multisource_sparse import (
+                _renewal_score,
+            )
+
+            low = slice(self.low_count)
+            # Keep the full low band for estimating background energy.
+            renewed = _renewal_score(
+                spectrum[:, :, low].transpose(1, 2),
+                anchor[:, low],
+                candidate[:, low],
+                torch.maximum,
+            )
+            valid |= (
+                (strength > 0)
+                & (earlier[:, low].any(-1).sum(-1) >= 2)
+                & (renewed >= 0.025)
+            )
         primary = (anchor.conj().unsqueeze(2) @ x).squeeze(2)
         copy = self._delayed_copy(x, anchor, primary, candidate)
         return self.vectors[index], valid & ~copy
