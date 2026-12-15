@@ -424,3 +424,27 @@ def test_adaptive_nonplanar_distinguishes_vertical_delay_from_common_phase():
         else:
             (event,) = events
             assert event.estimated_elevation_deg * sign > 70
+
+
+def test_adaptive_weak_arrival_preserves_broadband_direction():
+    estimator = adaptive_estimator()
+    positions = np.array(
+        [[-0.033, -0.033, 0], [-0.033, 0.033, 0], [0.033, 0.033, 0], [0.033, -0.033, 0]]
+    )
+    time = np.arange(3200) / 16000
+    frequencies = np.fft.rfftfreq(len(time), 1 / 16000)
+
+    def plane_wave(signal, degrees):
+        az = np.radians(degrees)
+        delay = positions @ [np.cos(az), np.sin(az), 0] / 343
+        return np.fft.irfft(
+            np.fft.rfft(signal) * np.exp(2j * np.pi * delay[:, None] * frequencies)
+        )
+
+    noise = plane_wave(np.random.default_rng(532).normal(0, 0.01, len(time)), 25)
+    envelope = np.clip((time - 0.11) * 100, 0, 1)
+    tone = plane_wave(0.0025 * envelope * np.sin(2 * np.pi * 2310 * time), 150)
+    for samples, expected in [(noise, [25]), (noise + tone, [25, 150])]:
+        events, _ = estimator.localize(samples, positions, 16000)
+        directions = sorted(event.estimated_bearing_deg % 360 for event in events)
+        assert directions == pytest.approx(expected, abs=20)

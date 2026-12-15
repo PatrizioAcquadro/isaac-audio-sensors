@@ -239,6 +239,14 @@ def _partner(xp, samples, grid, vectors, window):
         (xp.abs(projected) ** 2).sum(2, keepdims=True) ** 0.5, 1e-6, None
     )
 
+    def histogram(index, vote):
+        hist = xp.zeros_like(response)
+        if xp is np:
+            np.add.at(hist, (np.arange(len(z))[:, None, None], index), vote)
+        else:
+            hist.scatter_add_(1, index.flatten(1), vote.flatten(1))
+        return sum(xp.roll(hist, d, 1) for d in range(-3, 4))
+
     def votes(y, steering):
         y = y[:, :, :, -6:]
         e = (xp.abs(y) ** 2).sum(2)
@@ -249,18 +257,11 @@ def _partner(xp, samples, grid, vectors, window):
         index = fit.argmax(2)
         weight = e * (xp.clip(peak - 0.85, 0, None) / 0.15) ** 2
         vote = weight / xp.clip(e.sum((1, 2))[:, None, None], 1e-15, None)
-        # Accumulate votes within 15 degrees around each planar node.
-        hist = xp.zeros_like(response)
-        if xp is np:
-            np.add.at(hist, (np.arange(len(z))[:, None, None], index), vote)
-        else:
-            hist.scatter_add_(1, index.flatten(1), vote.flatten(1))
-        smooth = sum(xp.roll(hist, d, 1) for d in range(-3, 4))
-        secondary = smooth * ((primary @ vectors.T) < 0.5)
-        return vectors[secondary.argmax(-1)], xp.amax(secondary, -1)
+        secondary = histogram(index, vote) * ((primary @ vectors.T) < 0.5)
+        return vectors[secondary.argmax(-1)], xp.amax(secondary, -1), peak, index
 
-    other, mass = votes(z, atom[None])
-    independent, score = votes(residual, projected)
+    other, mass, peak, index = votes(z, atom[None])
+    independent, score, _, _ = votes(residual, projected)
     # Discard secondary lobes visible only after nulling. Near a deep
     # null a weak mirror can dominate the entire residual.
     valid = (
@@ -270,4 +271,28 @@ def _partner(xp, samples, grid, vectors, window):
         & (mass > 0.1 * score)
         & ((other * independent).sum(1) > np.cos(np.deg2rad(30)))
     )
-    return primary, other, valid
+    # A brief independent signal can be weak in the full mixture.
+    # Weight its original direction votes by spectral excess after
+    # removing the direct plane wave. Estimate the local background
+    # over this context in a ±250 Hz neighborhood.
+    blocked = z - u[..., None] * a[:, :, None]
+    energy = (xp.abs(blocked) ** 2).sum(2)
+    avg = energy.mean(-1)
+    if xp is np:
+        from scipy.ndimage import uniform_filter1d
+
+        def smooth(x):
+            return uniform_filter1d(x, size=17, axis=-1, mode="constant")
+
+        floor = smooth(avg) / smooth(np.ones_like(avg))
+    else:
+        floor = xp.nn.functional.avg_pool1d(
+            avg[:, None], 17, stride=1, padding=8, count_include_pad=False
+        )[:, 0]
+    ratio = energy[:, :, -6:] / xp.clip(floor[:, :, None], 1e-15, None)
+    excess = xp.clip(ratio - 2, 0, None)
+    votes_extra = histogram(index, excess * xp.clip(peak - 0.82, 0, None) ** 2)
+    votes_extra *= (primary @ vectors.T) < np.cos(np.pi / 4)
+    candidate = vectors[votes_extra.argmax(-1)]
+    eligible = strong & (xp.amax(votes_extra, 1) > 0.5)
+    return primary, xp.where(valid[:, None], other, candidate), valid | eligible

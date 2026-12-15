@@ -365,3 +365,10 @@ Documented the stereo integration interval, spherical interpolation and
 abstention on inconsistent tones. Compared both microphone orders and
 the two earlier stereo methods. Tested simultaneous phase and steep
 physical plane waves separately.
+
+## 2026-12-15 — update: Recover weak arrivals during broadband interference
+
+Described the second planar check and its limits. Compared target
+recovery, dominant retention and false partners against the previous
+adaptive implementation on identical input signals. Added a Core
+check for an isolated broadband wave and a weaker delayed onset.

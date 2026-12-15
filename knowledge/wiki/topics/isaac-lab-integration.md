@@ -233,10 +233,13 @@ with the existing threshold. See [[topics/public-contracts-and-recording|event s
   primary and suppress a flat diffuse floor. Two highly coherent recent
   slices can update the direction of an isolated wave.
 - A four-channel planar array additionally checks for well-separated
-  secondary directions under a stable broadband interferer. It requires
-  spatial agreement between the mixture and the residual after fitting
-  channel ratios. Echoes, correlated signals and low contrast can defeat
-  this check. It never receives the number of sources.
+  secondary directions under a stable broadband interferer. It first
+  checks agreement between the mixture and the residual after fitting
+  channel ratios. If that fails, it removes the dominant plane wave
+  and looks for a rise above the local spectral background (±250 Hz).
+  Only directions supported in the original mixture receive votes.
+  Reflections can still create false partners. A weak second voice can
+  remain undetected, especially when both voices change rapidly.
 - Noncoplanar arrays use spherical steering for the recent check and
   can replace a single stale peak when another direction has stronger
   recent support. The local power distribution refines a singleton
