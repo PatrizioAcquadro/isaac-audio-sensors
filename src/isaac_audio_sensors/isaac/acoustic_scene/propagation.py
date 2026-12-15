@@ -243,25 +243,31 @@ class GeometryAcoustics:
                     + np.pad(b, (0, max(0, len(a) - len(b))))
                     for a, b in zip(responses, scattered, strict=True)
                 ]
+            # Generate the direct fractional delays for all channels in one
+            # native call. Keep each receiver's own filter and propagation gain.
+            distances = np.linalg.norm(
+                np.asarray(positions) - source.position_world, axis=1
+            )
+            if np.any(distances <= 1e-6):
+                raise ValueError("Source and microphone positions must be distinct.")
+            delays = distances / self.speed
+            if np.any(delays > self.config.max_delay_s):
+                raise ValueError("Direct arrival exceeds max_delay_s.")
+            samples = delays * rate
+            offsets = np.floor(samples).astype(np.int64)
+            kernels = np.zeros((len(positions), 81), np.float32)
+            specular.pra.libroom.fractional_delay(
+                kernels, (samples - offsets).astype(np.float32), 20, 1
+            )
             for i, (mic, position, receiver) in enumerate(
                 zip(array.microphones, positions, stream["receivers"], strict=True)
             ):
-                distance = np.linalg.norm(np.asarray(position) - source.position_world)
-                if distance <= 1e-6:
-                    raise ValueError(
-                        "Source and microphone positions must be distinct."
-                    )
-                delay = distance / self.speed
-                if delay > self.config.max_delay_s:
-                    raise ValueError("Direct arrival exceeds max_delay_s.")
-                sample = delay * rate
-                integer = math.floor(sample)
-                kernel = np.zeros((1, 81), np.float32)
-                specular.pra.libroom.fractional_delay(
-                    kernel, np.array([sample - integer], np.float32), 20, 1
+                response = receiver.impulse(source.source_id)
+                direct = (
+                    response * kernels[i]
+                    if len(response) == 1
+                    else fftconvolve(response, kernels[i])
                 )
-                direct = fftconvolve(receiver.impulse(source.source_id), kernel[0])
-                direct = np.pad(direct, (integer, 0))[40:]
                 gain = pair_directivity_gain(
                     source_pattern=source.directivity,
                     microphone_pattern=mic.directivity,
@@ -273,10 +279,18 @@ class GeometryAcoustics:
                     ),
                 )
                 direct *= gain / (4 * math.pi)
-                length = max(len(direct), len(responses[i]))
-                responses[i] = np.pad(direct, (0, length - len(direct))) + np.pad(
-                    responses[i], (0, length - len(responses[i]))
+                # Remove the native kernel's 40-sample group delay, cropping
+                # arrivals before sample zero. Avoid padded copies of both IRs.
+                shift = int(offsets[i]) - 40
+                reflected = responses[i]
+                combined = np.zeros(
+                    max(shift + len(direct), len(reflected)), np.float32
                 )
+                combined[: len(reflected)] = reflected
+                combined[max(shift, 0) : shift + len(direct)] += direct[
+                    max(-shift, 0) :
+                ]
+                responses[i] = combined
             if self.effects.channel_response.enabled:
                 length = max(map(len, responses)) + self._response_margin(rate)
                 matrix = np.array([np.pad(r, (0, length - len(r))) for r in responses])

@@ -18,11 +18,11 @@ class ConvolutionStream:
         length = max(map(len, responses))
         if length > len(self.history) + 1:
             raise ValueError("Native impulse response exceeds the configured history.")
-        impulse = np.array(
-            [np.pad(row, (0, length - len(row))) for row in responses], dtype=np.float32
-        )
-        if impulse.shape[0] != self.microphones:
+        if len(responses) != self.microphones:
             raise ValueError("Native response microphone count changed.")
+        impulse = np.zeros((self.microphones, length), dtype=np.float32)
+        for channel, row in zip(impulse, responses, strict=True):
+            channel[: len(row)] = row
         if self.current is not None and np.array_equal(self.current, impulse):
             return
         if self.previous is not None and self.transition < self.transition_samples:
