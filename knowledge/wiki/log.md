@@ -179,3 +179,10 @@ the defaults and the failed two-speaker quality results.
 Verified 53 pages and 410 local links, phase attribution, index coverage,
 reproduction syntax, paired counts, replay and live gates, paths and
 whitespace. The original controls and raw materials remain intact.
+
+## 2026-12-14 — update: Support sustained speech in peak contrast
+
+Updated the Lab integration topic and the later follow-ups in Phases
+04 and 07. The opt-in estimator uses recent evidence for missing primaries
+and sustained speech. The Core example now includes a reflected solo
+and a quieter signal sharing most of its band with the louder source.

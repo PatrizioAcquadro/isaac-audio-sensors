@@ -50,7 +50,8 @@ class MaintainedEventLocalizer:
     a direct-covariance free-field profile. Context is not response latency.
     Optional plane-wave coherence selection reduces reflected events; overlapping
     voices may lose support. With peak_contrast=True, additional directions
-    need rising plane-wave evidence distinct from the strongest sparse peak.
+    require a coherent rise distinct from the primary direction. Recent
+    coherent waves can support steady speech or supply a missing primary.
     Use with 0.2 s, no WPE and coherence 0.98 for the indoor speech pilot.
     Physical recordings and arbitrary rooms are unqualified.
     Stereo and other planar sample rates keep the existing single-event role.

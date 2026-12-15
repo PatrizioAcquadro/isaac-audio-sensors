@@ -643,11 +643,14 @@ def test_peak_contrast_batch_isolation_and_replay(cuda):
             microphone_signals(),
             microphone_signals(3, 0.2),
             separated_band_voices(POSITIONS)[:, -3200:],
+            microphone_signals(1),
+            microphone_signals(reflection=0.2, second_gain=0.1, second_high=1600),
+            microphone_signals(second_gain=0.1, second_high=1600),
         ]
     )
     samples = torch.tensor(signals, device=cuda)
     vectors, mask = localizer.localize(samples)
-    assert mask.sum(-1).tolist() == [0, 1, 2, 3, 2]
+    assert mask.sum(-1).tolist() == [0, 1, 2, 3, 2, 1, 2, 2]
     for i, signal in enumerate(signals):
         events, _ = scalar.localize(signal, POSITIONS, 16000)
         valid = vectors[i, mask[i]]

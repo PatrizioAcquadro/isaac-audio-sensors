@@ -104,3 +104,47 @@ def test_peak_contrast_uses_the_mixture_and_preserves_the_primary():
         events, _ = estimator.localize(microphone_signals(count, 0.2), POSITIONS, 16000)
         bearings = sorted(event.estimated_bearing_deg % 360 for event in events)
         np.testing.assert_allclose(bearings, [15, 125, 235][:count], atol=10)
+
+
+@pytest.mark.parametrize("reflection", [0.2, 0.4])
+def test_peak_contrast_separates_sustained_overlap_from_a_reflected_solo(reflection):
+    from examples.core.overlapping_sources import POSITIONS, microphone_signals
+    from isaac_audio_sensors.core.plugins.multisource import MaintainedEventLocalizer
+
+    settings = dict(
+        context_duration_s=0.2,
+        dereverberation_enabled=False,
+        spatial_coherence_threshold=0.98,
+    )
+    # Nearly all of the quieter signal's band overlaps the first. At the
+    # higher reflection level the sparse fit loses even the main direction.
+    mixture = microphone_signals(
+        reflection=reflection, second_gain=0.1, second_high=1600
+    )
+    sparse, _ = MaintainedEventLocalizer(**settings).localize(mixture, POSITIONS, 16000)
+    assert len(sparse) == (1 if reflection == 0.2 else 0)
+    estimator = MaintainedEventLocalizer(**settings, peak_contrast=True)
+    for signal, expected in [
+        (microphone_signals(1, reflection), [15]),
+        (mixture, [15, 125]),
+    ]:
+        events, _ = estimator.localize(signal, POSITIONS, 16000)
+        bearings = sorted(event.estimated_bearing_deg % 360 for event in events)
+        np.testing.assert_allclose(bearings, expected, atol=12)
+
+
+def test_narrow_tone_cannot_supply_a_fallback_peak():
+    from examples.core.overlapping_sources import POSITIONS, microphone_signals
+
+    settings = dict(spatial_coherence_threshold=0.98, peak_contrast=True)
+    # A 375 Hz plane wave falls on one FFT bin with Hann leakage to neighbors.
+    time = np.arange(3200) / 16000 + POSITIONS[:, :1] / 343
+    tone = 0.01 * np.sin(2 * np.pi * 375 * time)
+    normal = GroupSparseCovariance(**settings)
+    assert len(normal.localize(tone, POSITIONS, 16000)[0]) == 1
+
+    # Suppress the sparse fit to isolate the alternate primary search.
+    fallback = GroupSparseCovariance(regularization=2.0, **settings)
+    assert not len(fallback.localize(tone, POSITIONS, 16000)[0])
+    broad = microphone_signals(1, reflection=0)
+    assert len(fallback.localize(broad, POSITIONS, 16000)[0]) == 1

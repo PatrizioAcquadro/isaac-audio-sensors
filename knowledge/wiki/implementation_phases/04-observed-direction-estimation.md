@@ -74,9 +74,10 @@ fast moving-source DOA. Reopen perception research only for a concrete authorize
 
 On December 14, 2026, the SDK added optional
 [[topics/isaac-lab-integration#Peak contrast for overlapping speech|peak contrast]]
-to Core and Lab. This changes how secondary peaks are discovered on a
-causal window. The original 04.4 qualification and default behavior stay
-separate. Fast-turn tracking and physical transfer remain open.
+to Core and Lab. A later revision uses recent coherent arrivals to
+recover missing primaries and support sustained secondary directions
+in the same causal window. The original 04.4 qualification and default
+behavior stay separate. Fast-turn tracking and physical transfer remain open.
 
 ## Artifacts
 

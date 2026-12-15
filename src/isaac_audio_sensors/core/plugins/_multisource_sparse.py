@@ -85,16 +85,33 @@ def _smooth(histogram, near):
     return np.array([histogram[n].sum() - len(n) * mean for n in near])
 
 
-def _contrast_votes(
-    scores, threshold, cutoff, x, steering, total, coherence, winner, eligible, low
-):
-    """Find rising waves that the strongest sparse direction cannot explain."""
-    anchor = steering[:, :, scores.argmax()]
+def _recent_votes(evidence, near, cutoff):
+    """A coherent arrival in the latest half can survive a weak sparse fit."""
+    _, _, total, coherence, winner, eligible, low = evidence
+    amplitude = np.sqrt(total) * eligible
+    recent = slice(total.shape[-1] // 2, None)
+    votes = amplitude[:, recent] * (coherence[:, recent] >= cutoff) * low[:, None]
+    index = winner[:, recent]
+    histogram = np.bincount(
+        index.ravel(), weights=votes.ravel(), minlength=len(near)
+    ) / max(amplitude.sum(), 1e-20)
+    scores = _smooth(histogram, near)
+    neighborhood = np.isin(index, near[scores.argmax()])
+    bands = np.flatnonzero(np.any(neighborhood & (votes > 0), axis=1))
+    # A single tone can span the four bins of the Hann main lobe.
+    broad = len(bands) > 1 and bands[-1] - bands[0] > 4
+    return histogram, scores, broad
+
+
+def _contrast_votes(vectors, peak, backed, current, cutoff, evidence):
+    """Contrast wave projections with the primary, preserving coherent rises."""
+    x, steering, total, coherence, winner, eligible, low = evidence
+    anchor = steering[:, :, peak]
     response = np.einsum("fm,mft->ft", anchor.conj(), x)
     primary = np.abs(response) ** 2 / np.maximum(len(x) * total, 1e-20)
     clear = coherence >= cutoff
     # Above the array sampling limit require corroboration by the sparse fit.
-    usable = low[:, None] | (clear & (scores[winner] >= threshold))
+    usable = low[:, None] | (clear & backed[winner])
     contrast = np.maximum(coherence - primary, 0) * usable
     amplitude = np.sqrt(total)
     weight = (
@@ -110,11 +127,24 @@ def _contrast_votes(
     )
 
     def pool(values):
-        return np.bincount(winner.ravel(), values.ravel(), minlength=len(scores))
+        return np.bincount(winner.ravel(), values.ravel(), minlength=len(vectors))
 
     attack = weight * rise
+    votes = pool(attack * contrast) / max(attack.sum(), 1e-20)
+    if current.any():
+        # Sustained evidence on a distinct axis helps separate overlapping voices.
+        # Leave the rise votes intact near the primary and its opposite reflection.
+        cosine = vectors @ vectors[peak]
+        transverse = np.maximum(1 - (cosine / np.cos(np.radians(30))) ** 2, 0)
+        sustained = weight * (1 - rise)
+        votes += (
+            current
+            * transverse
+            * pool(sustained * contrast * low[:, None])
+            / max(sustained.sum(), 1e-20)
+        )
     return (
-        pool(attack * contrast) / max(attack.sum(), 1e-20),
+        votes,
         pool(weight * contrast),
         pool(eligible & clear & (rise > 0)),
     )
@@ -268,11 +298,24 @@ class GroupSparseCovariance:
         # Float32 reduction order can break ties across the same peak plateau.
         histogram = np.asarray(histogram, dtype=np.float64)
         smooth = _smooth(histogram, near)
+        if evidence is not None:
+            backed = smooth >= self.threshold
+            recent, scores, broad = _recent_votes(
+                evidence, near, self.spatial_coherence_threshold
+            )
+            current = (recent > 0) & (scores.max() >= self.threshold)
+            if not backed.any() and broad:
+                histogram, smooth = recent, scores
         found, strengths = select_peaks(vectors, smooth, self.threshold)
         refinement = histogram
         if evidence is not None and len(found):
             votes, refinement, support = _contrast_votes(
-                smooth, self.threshold, self.spatial_coherence_threshold, *evidence
+                vectors,
+                smooth.argmax(),
+                backed,
+                current,
+                self.spatial_coherence_threshold,
+                evidence,
             )
             extra, scores = select_peaks(
                 vectors,
@@ -295,7 +338,7 @@ class GroupSparseCovariance:
         )
         # Refinement can bring formerly distinct grid peaks into the same lobe.
         selected = []
-        # select_peaks already sorts by strength. Keep the sparse anchor first.
+        # select_peaks already sorts by strength. Keep the primary first.
         for index in range(len(found)):
             if all(found[index] @ found[j] < np.cos(np.radians(30)) for j in selected):
                 selected.append(index)

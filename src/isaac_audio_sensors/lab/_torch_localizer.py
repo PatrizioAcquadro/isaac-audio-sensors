@@ -356,15 +356,33 @@ class TorchEventLocalizer:
                     break
         return z
 
-    def _contrast_votes(self, scores, spectrum, total, coherence, winner, eligible):
-        """Batched counterpart of Core's rising plane-wave contrast."""
-        anchor = self.steering.permute(2, 0, 1)[scores.argmax(-1)]
+    def _recent_votes(self, histogram, evidence):
+        """Match the coherent low-band fallback and Hann bandwidth check in Core."""
+        _, total, coherence, winner, eligible = evidence
+        late = slice(total.shape[-1] // 2, None)
+        amplitude = total.sqrt() * eligible
+        clear = coherence[:, :, late] >= self.spatial_coherence_threshold
+        votes = amplitude[:, :, late] * clear * self.low_bands[:, None]
+        index = winner[:, :, late].flatten(1)
+        recent = torch.zeros_like(histogram).scatter_add_(1, index, votes.flatten(1))
+        recent /= amplitude.sum((1, 2)).clamp_min(1e-20)[:, None]
+        scores = self._smooth(recent)
+        near = self.smoothing[scores.argmax(-1)].gather(1, index).bool()
+        bands = (near.view_as(votes) & (votes > 0)).any(dim=-1)
+        highest = torch.where(bands, self.bins, 0).amax(-1)
+        lowest = torch.where(bands, self.bins, self.bins[-1]).amin(-1)
+        return recent, scores, highest - lowest > 4
+
+    def _contrast_votes(self, peak, backed, current, evidence):
+        """Batched counterpart of Core's rising and sustained wave contrast."""
+        spectrum, total, coherence, winner, eligible = evidence
+        anchor = self.steering.permute(2, 0, 1)[peak]
         response = (anchor.conj().unsqueeze(2) @ spectrum.transpose(1, 2)).squeeze(2)
         primary = response.abs().square() / (spectrum.shape[1] * total).clamp_min(1e-20)
         cutoff = self.spatial_coherence_threshold
         clear = coherence >= cutoff
         index = winner.flatten(1)
-        backed = (scores >= 0.025).gather(1, index).reshape_as(winner)
+        backed = backed.gather(1, index).reshape_as(winner)
         usable = self.low_bands[:, None] | (clear & backed)
         contrast = (coherence - primary).clamp_min(0) * usable
         amplitude = total.sqrt()
@@ -380,11 +398,23 @@ class TorchEventLocalizer:
         ).clamp_min(0)
 
         def pool(values):
-            return torch.zeros_like(scores).scatter_add_(1, index, values.flatten(1))
+            return total.new_zeros(current.shape).scatter_add_(
+                1, index, values.flatten(1)
+            )
 
         attack = weight * rise
+        votes = pool(attack * contrast) / attack.sum((1, 2)).clamp_min(1e-20)[:, None]
+        cosine = self.vectors[peak] @ self.vectors.T
+        transverse = (1 - (cosine / math.cos(math.radians(30))).square()).clamp_min(0)
+        sustained = weight * (1 - rise)
+        votes += (
+            current
+            * transverse
+            * pool(sustained * contrast * self.low_bands[:, None])
+            / sustained.sum((1, 2)).clamp_min(1e-20)[:, None]
+        )
         return (
-            pool(attack * contrast) / attack.sum((1, 2)).clamp_min(1e-20)[:, None],
+            votes,
             pool(weight * contrast),
             pool((eligible & clear & (rise > 0)).double()),
         )
@@ -404,12 +434,20 @@ class TorchEventLocalizer:
         occupied = torch.zeros_like(histogram, dtype=torch.bool)
         slot = 0
         if evidence is not None:
+            backed = smooth >= 0.025
+            recent, scores, broad = self._recent_votes(histogram, evidence)
+            current = (recent > 0) & (scores.amax(-1, keepdim=True) >= 0.025)
+            fallback = (~backed.any(-1) & broad)[:, None]
+            histogram = torch.where(fallback, recent, histogram)
+            smooth = torch.where(fallback, scores, smooth)
             strength, index = smooth.max(-1)
             centers = (histogram * self.centroid[index]) @ self.vectors
             directions[:, 0] = torch.nn.functional.normalize(centers, eps=1e-20)
             occupied[:, 0] = strength >= 0.025
             slot = 1
-            votes, histogram, support = self._contrast_votes(smooth, *evidence)
+            votes, histogram, support = self._contrast_votes(
+                index, backed, current, evidence
+            )
             smooth = self._smooth(votes)
         maxima = smooth[:, None, :].masked_fill(~self.near, -torch.inf).amax(dim=-1)
         eligible = (smooth >= 0.025) & (smooth >= maxima)

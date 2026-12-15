@@ -66,14 +66,26 @@ uses `MaintainedEventLocalizer(peak_contrast=True, ...)`. The tested setting
 is 0.98, 200 ms, WPE off, a 16 kHz square and 100 ms updates. The option
 defaults to false. Stereo retains its existing role.
 
-The strongest sparse peak anchors the search. No sparse peak means no
-directions. Other waves get votes for the part of their normalized
-projection that exceeds the anchor's at each time and frequency. A soft
+The strongest sparse peak anchors the search. If no peak qualifies,
+coherent waves below the array sampling limit can supply the primary.
+The estimator sums their magnitudes over the latest half of the STFT
+frames and normalizes by eligible magnitude over the full context.
+The peak must clear the same threshold. Its neighborhood must also
+span more than four FFT bins to reduce confusion with a single Hann
+main lobe. If neither map qualifies, the estimator returns no directions.
+
+Other waves get votes for the part of their normalized projection
+that exceeds the primary's at each time and frequency. A soft
 coherence weight and compressed magnitude limit the influence of loud
 components. Rising magnitude over 16 ms emphasizes new arrivals. Every
-additional mode needs a coherent rise nearby. Above the approximate
-half-wavelength limit, votes also require hard coherence and sparse
-support. The limit uses the longest edge of a minimum spanning tree
+additional mode needs a coherent rise nearby. When the recent map
+has a peak, grid directions with their own recent coherent evidence
+can also use the sustained part of low-frequency energy. The extra
+weight is strongest perpendicular to the primary and zero within 30°
+of that axis in either direction. Rising votes remain available there.
+Above the approximate half-wavelength limit, votes still require hard
+coherence and support from the original sparse fit. The limit uses the
+longest edge of a minimum spanning tree
 of the microphones. It estimates the spacing needed to connect the
 array and cannot rule out all spatial aliases.
 
