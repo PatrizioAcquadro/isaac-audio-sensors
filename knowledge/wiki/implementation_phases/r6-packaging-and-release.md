@@ -141,3 +141,11 @@ Historical v2.0.0 Python provenance/install and 37-step extracted Kit workflow p
 ## Files
 
 `tools/release/`, `.github/workflows/`, `pyproject.toml`, `Makefile`, `exts/isaac_audio_sensors.omni/`.
+
+## Version Notes
+
+- December 15, 2026. The checkout resolves the packaged SDK during manager
+  startup without a prepared Python path. A fresh registration check verifies
+  the exact path, live window action, audio and shutdown. The separate UX smoke
+  preloads the extension to drive its controller. The manifest target, wheel
+  lock and published archives are unchanged.

@@ -47,9 +47,26 @@ def _load_bundled_cffi() -> None:
 
 
 if _PACKAGE_ROOT.is_dir():
-    if _BUNDLED_ROOT.is_dir():
+    # Kit discovers only the declared extension module. Its sibling SDK must
+    # resolve from this archive even without a user-supplied PYTHONPATH.
+    if not _BUNDLED_ROOT.is_dir():
+        raise RuntimeError("Missing packaged audio dependencies. Extract the full ZIP.")
+    loaded = sys.modules.get("isaac_audio_sensors")
+    if loaded is not None and not Path(loaded.__file__).resolve().is_relative_to(
+        _PACKAGE_ROOT
+    ):
+        raise RuntimeError(
+            f"Another SDK is loaded from {loaded.__file__}. "
+            "Restart Kit without the separate SDK on its Python path."
+        )
+    sys.path.insert(0, str(_EXTENSION_ROOT))
+    try:
+        import isaac_audio_sensors  # noqa: F401
+    finally:
+        sys.path.pop(0)
+    if str(_BUNDLED_ROOT) not in sys.path:
         sys.path.insert(0, str(_BUNDLED_ROOT))
-        _load_bundled_cffi()
+    _load_bundled_cffi()
 else:
     repo_src = _EXTENSION_ROOT.parent.parent / "src"
     if not (repo_src / "isaac_audio_sensors").is_dir():

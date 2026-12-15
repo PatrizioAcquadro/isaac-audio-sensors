@@ -48,7 +48,13 @@ The latest frame registry supports Kit instruments, Script Nodes, and the option
 
 ## Extension Lifecycle
 
-Add the repository `exts/` directory to Isaac Sim Extension Manager search paths or use the supported installer, then enable `Isaac Audio Sensors` and open it from `Window -> Isaac Audio Sensors`.
+Extract the complete ZIP into a directory named `isaac_audio_sensors.omni`.
+Add its **parent** to Extension Manager search paths. Enable **Isaac Audio
+Sensors** and open **Window → Isaac Audio Sensors**. Start a fresh process
+without a separately loaded SDK. For source development use the checkout's
+`exts/` directory with the [Isaac audio dependencies](getting-started.md).
+Keep just one copy discoverable. [Validate local loading](validation-and-release.md#live-runtime-gates)
+separately from registry availability.
 
 The action ID is `isaac_audio_sensors.omni::toggle_window`; the default shortcut is `Ctrl+Alt+A` when the optional Kit hotkey service is available.
 

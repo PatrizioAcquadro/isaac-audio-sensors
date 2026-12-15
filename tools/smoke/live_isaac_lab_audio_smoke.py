@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import os
 import statistics
 import time
 import traceback
@@ -58,7 +59,10 @@ def main() -> int:
 
     from isaaclab.app import AppLauncher
 
-    launcher = AppLauncher(headless=True)
+    root = os.getenv("ISAAC_SHARED_KIT_ROOT")
+    launcher = AppLauncher(
+        headless=True, kit_args=f"--portable-root {root}" if root else ""
+    )
     simulation_app = launcher.app
     simulation_context = None
     acoustic_sessions = []

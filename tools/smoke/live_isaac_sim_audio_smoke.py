@@ -869,7 +869,10 @@ def _ensure_isaac_runtime(
             "headless": headless,
             "width": 1280,
             "height": 720,
-            "extra_args": ["--portable-root", kit_root] if kit_root else [],
+            "extra_args": [
+                "--/app/extensions/registryEnabled=false",
+                *(["--portable-root", kit_root] if kit_root else []),
+            ],
         }
     )
     evidence["simulation_app_bootstrap"] = "created"

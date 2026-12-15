@@ -23,6 +23,8 @@ EXTENSION_ID = "isaac_audio_sensors.omni"
 
 BUNDLED_DEPENDENCIES = (
     "auditok",
+    "nara_wpe.wpe",
+    "click",
     "pyroomacoustics",
     "scipy",
     "soundfile",
@@ -308,6 +310,7 @@ def _try_enable_extension_manager(
         result["manager_type"] = type(manager).__name__
         manager.add_path(str(extension_path.parent))
         result["search_path_method"] = "add_path"
+        result["discovery"] = _pump_kit_app(app, updates=1)
         result["enable_result"] = str(
             manager.set_extension_enabled_immediate(extension_id, True)
         )
@@ -315,8 +318,13 @@ def _try_enable_extension_manager(
         result["kit_update_after_enable"] = _pump_kit_app(app)
         enabled_id = manager.get_enabled_extension_id(extension_id)
         enabled = bool(manager.is_extension_enabled(extension_id) and enabled_id)
+        resolved = manager.get_extension_path(enabled_id) if enabled_id else None
+        enabled = bool(
+            enabled and resolved and Path(resolved).resolve() == extension_path
+        )
         result["verification"] = {
             "enabled": enabled,
+            "resolved_path": resolved,
             "enabled_extension_id": str(enabled_id) if enabled_id else None,
         }
         result["status"] = "enabled" if enabled else "enable_called_unverified"
