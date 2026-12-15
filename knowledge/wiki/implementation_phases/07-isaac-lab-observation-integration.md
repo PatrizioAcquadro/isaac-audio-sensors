@@ -83,6 +83,9 @@ limits on weak arrivals, reflection rejection and sustained delivery.
 Paper step 4F added [owned reads](../topics/isaac-lab-integration.md#received-audio-on-cuda)
 from both entity producers. The same contiguous history supplies observations
 and independent waveform readers. Scalar acquisition remains lazy.
+Steps 4C, 4A and 4B corrected fractional window alignment, checked isolated
+sessions, exposed per-row acquisition faults and added [synchronized recording](../topics/public-contracts-and-recording.md#recording-from-isaac-lab).
+See [the development controls](../experiments/sdk-paper-runtime.md#december-15-follow-up-with-public-readers).
 
 ## Artifacts
 

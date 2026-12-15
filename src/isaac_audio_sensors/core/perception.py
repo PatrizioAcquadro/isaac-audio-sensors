@@ -388,25 +388,7 @@ class AudioPerceptionPipeline:
             waveform_paths=(),
             diagnostics={
                 **block.diagnostics,
-                "signal": {
-                    "microphone_positions_m": dict(
-                        zip(
-                            block.microphone_ids,
-                            block.microphone_positions_m,
-                            strict=True,
-                        )
-                    ),
-                    "clock_domain": block.clock_domain,
-                    "discontinuity": block.discontinuity,
-                    "channel_clipping": dict(
-                        zip(
-                            block.microphone_ids,
-                            block.channel_clipping,
-                            strict=True,
-                        )
-                    ),
-                    "amplitude_reference": 1.0,
-                },
+                "signal": block.signal_diagnostics(),
                 "perception": perception_diagnostics,
             },
         )

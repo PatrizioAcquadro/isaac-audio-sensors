@@ -1,5 +1,6 @@
 """Run with isaaclab -p examples/isaac_lab/live_waveform.py from a checkout."""
 
+import argparse
 import os
 import traceback
 from pathlib import Path
@@ -9,7 +10,7 @@ from types import SimpleNamespace
 from isaaclab.app import AppLauncher
 
 
-def run(asset):
+def run(asset, record=None):
     import isaaclab.sim as sim
     import torch
 
@@ -52,6 +53,18 @@ def run(asset):
     )
     world.reset()
     reader = sensor.audio_reader()
+    if record:
+        from recording_session import open_session
+
+        session = open_session(record, sensor)
+        session.begin_episode(
+            "example",
+            "robot",
+            "example",
+            trajectory_id="stationary",
+            source_asset_ids=("probe",),
+        )
+
     for step in range(1, 241):
         world.step(render=False)
         sensor.update(1 / 60)
@@ -71,6 +84,17 @@ def run(asset):
                 "bearings",
                 data.bearing_deg[data.bearing_deg_mask].tolist(),
             )
+            if record:
+                index = step // 6 - 1
+                frame, signal = sensor.recording_frame(
+                    0, frame_index=index, expected_start_sample=index * 1600
+                )
+                result = session.append_frame(frame, signal, is_reset=index == 0)
+                if not result.accepted:
+                    raise RuntimeError(result.reason)
+    if record:
+        session.end_episode()
+        session.finalize()
     print("Recent PCM", sensor.read_audio(1600).samples.shape)
     world.stop()
     world.clear_instance()
@@ -79,6 +103,9 @@ def run(asset):
 if __name__ == "__main__":
     from indoor_probe import write_probe
 
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--record", type=Path, help="New session directory")
+    args = parser.parse_args()
     root = os.getenv("ISAAC_SHARED_KIT_ROOT")
     app = AppLauncher(
         headless=True, kit_args=f"--portable-root {root}" if root else ""
@@ -87,7 +114,7 @@ if __name__ == "__main__":
         with TemporaryDirectory(dir=".") as directory:
             path = Path(directory) / "probe.wav"
             write_probe(path)
-            run(path.resolve().relative_to(Path.cwd()))
+            run(path.resolve().relative_to(Path.cwd()), args.record)
     except Exception:
         traceback.print_exc()
         app.close(exit_code=1)

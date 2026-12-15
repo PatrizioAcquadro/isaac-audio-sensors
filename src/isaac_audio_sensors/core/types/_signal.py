@@ -136,5 +136,19 @@ class MicrophoneSignalBlock:
         diagnostics.setdefault("acquisition", None)
         object.__setattr__(self, "diagnostics", diagnostics)
 
+    def signal_diagnostics(self) -> dict[str, Any]:
+        """Shared frame metadata for microphone order, timing and saturation."""
+        return {
+            "microphone_positions_m": dict(
+                zip(self.microphone_ids, self.microphone_positions_m, strict=True)
+            ),
+            "clock_domain": self.clock_domain,
+            "discontinuity": self.discontinuity,
+            "channel_clipping": dict(
+                zip(self.microphone_ids, self.channel_clipping, strict=True)
+            ),
+            "amplitude_reference": 1.0,
+        }
+
 
 __all__ = ["MicrophoneSignalBlock"]

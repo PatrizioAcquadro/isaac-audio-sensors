@@ -106,6 +106,17 @@ From this checkout, run `PYTHONPATH=src isaaclab -p examples/isaac_lab/live_wave
 to compute 20 Hz microphone RMS and 10 Hz bearings from the same generated
 signal. [Configure the history and read valid ranges](knowledge/wiki/topics/isaac-lab-integration.md#received-audio-on-cuda).
 
+To save both observations and audio, choose a **new** session directory.
+Run the second command with the core Python environment outside Isaac.
+
+```bash
+PYTHONPATH=src isaaclab -p examples/isaac_lab/live_waveform.py --record build/my-session
+PYTHONPATH=src .venv/bin/python examples/isaac_lab/recording_session.py build/my-session
+```
+
+The [recording guide](knowledge/wiki/topics/public-contracts-and-recording.md#recording-from-isaac-lab)
+explains fixed-size intervals, reset and recovery.
+
 Set `ISAAC_LAB_ROOT` or `ISAAC_LAB_PYTHON` if your launcher is outside the default `~/IsaacLab`. The Lab smoke requires a working CUDA GPU. See [runtime validation](knowledge/wiki/topics/validation-and-release.md) for prerequisites and optional native providers.
 
 ## Documentation

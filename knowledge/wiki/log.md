@@ -92,3 +92,8 @@ a second moving signal, selective reset and perturbed scoring references.
 
 Documented native saturation, invalid channel handling, sample loss,
 per-row pose faults, cache invalidation and context recovery.
+
+## 2026-12-15 — update: Record the current Lab observation and mixture
+
+Added the fixed-window recording recipe, standalone reader and guidance on
+reset, interruption and replay. The session and frame schema versions stand.

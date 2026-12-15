@@ -11,6 +11,7 @@ from isaac_audio_sensors.core.acoustics import free_field_environment
 from isaac_audio_sensors.core.effects import EffectsConfig, ElectronicsConfig
 from isaac_audio_sensors.lab import (
     AcquisitionFault,
+    AudioArraySensor,
     AudioArraySensorCfg,
     EntityBindingCfg,
     SourceEntityCfg,
@@ -207,3 +208,52 @@ def test_large_jump_is_a_gap_and_not_a_large_padded_block(audio, monkeypatch):
     assert recovered.start_sample.tolist() == [160000, 800]
     assert recovered.valid_samples.tolist() == [800, 800]
     assert not recovered.lost_samples.any()
+
+
+@pytest.mark.parametrize("audio", ["analytic"], indirect=True)
+def test_recording_requires_current_contiguous_retained_window(audio):
+    backend, _ = audio
+
+    class RecordingSensor(AudioArraySensor):
+        def __init__(self):
+            self._is_initialized = True
+            self._entity_backend = backend
+            self._history = _AudioHistory(backend, 1600)
+            self._audio_time = backend.time
+            self._audio_last_update = backend.time.clone()
+            self.cfg = SimpleNamespace(
+                backend="analytic_acoustics", effects=EffectsConfig()
+            )
+
+        def __del__(self):
+            pass
+
+        def process(self):
+            self._data = backend.observations(backend.ids)
+            self._audio_last_update.copy_(backend.time)
+
+        def _update_outdated_buffers(self):
+            pass
+
+    sensor = RecordingSensor()
+    advance(backend, 0.1)
+    sensor.process()
+    frame, block = sensor.recording_frame(0, frame_index=0, expected_start_sample=0)
+    np.testing.assert_array_equal(block.samples, sensor.read_audio().samples[0].cpu())
+    assert frame.diagnostics["lab"]["end_sample"] == 1600
+    assert not frame.observations  # The 200 ms localizer is still warming up.
+    with pytest.raises(ValueError, match="Expected sample"):
+        sensor.recording_frame(0, frame_index=1, expected_start_sample=1600)
+    advance(backend, 0.15)
+    with pytest.raises(ValueError, match="No current"):
+        sensor.recording_frame(0, frame_index=1, expected_start_sample=1600)
+    advance(backend, 0.2)
+    sensor.process()
+    frame, _ = sensor.recording_frame(0, frame_index=1, expected_start_sample=1600)
+    assert frame.observations[0].doa.estimated_bearing_deg == float(
+        sensor.data.bearing_deg[0, 0]
+    )
+    assert frame.observations[0].detection_score is None
+    sensor._history = _AudioHistory(backend, 800)
+    with pytest.raises(ValueError, match="audio_history_samples"):
+        sensor.recording_frame(0, frame_index=1, expected_start_sample=1600)

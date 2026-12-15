@@ -18,6 +18,7 @@ from isaac_audio_sensors.lab.reference_backend import ReferenceBackend
 from isaac_audio_sensors.lab.waveform import AudioBatch, AudioReader, _AudioHistory
 
 if TYPE_CHECKING:
+    from isaac_audio_sensors.core.types import AudioSensorFrame, MicrophoneSignalBlock
     from isaac_audio_sensors.lab.audio_array_sensor_cfg import AudioArraySensorCfg
 
 
@@ -57,6 +58,18 @@ class AudioArraySensor(SensorBase):
     def audio_reader(self) -> AudioReader:
         """Subscribe to new audio starting at the current acquisition endpoint."""
         return AudioReader(self._require_history())
+
+    def recording_frame(
+        self, env_id: int, *, frame_index: int, expected_start_sample: int
+    ) -> tuple[AudioSensorFrame, MicrophoneSignalBlock]:
+        """Copy a current observation window to the host for SessionRecorder.
+
+        Supply the next expected episode sample (zero at reset). Cached,
+        missing, skipped and overwritten windows raise instead of padding.
+        """
+        from isaac_audio_sensors.lab._recording import recording_frame
+
+        return recording_frame(self, env_id, frame_index, expected_start_sample)
 
     def update(self, dt: float, force_recompute: bool = False) -> None:
         """Advance a double-precision episode clock; reads consume only past audio."""

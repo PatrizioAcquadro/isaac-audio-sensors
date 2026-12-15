@@ -198,6 +198,50 @@ Validation checks manifest/schema consistency, shard tiling and lifecycle, frame
 
 Deterministic split planning keeps one split group together, statistics stream verified records, FLAC export is optional, and replay is ordered and read-only.
 
+### Recording from Isaac Lab
+
+Enable the [entity waveform history](isaac-lab-integration.md#received-audio-on-cuda)
+and retain at least one complete detector interval. The
+[live example](../../../examples/isaac_lab/live_waveform.py) uses 1,600 samples
+per 10 Hz interval. Its [session helper](../../../examples/isaac_lab/recording_session.py)
+configures aligned non-overlapping frames and opens them outside Isaac.
+
+```python
+# After begin_episode, start index and next_sample at zero for this row.
+frame, signal = sensor.recording_frame(
+    0, frame_index=index, expected_start_sample=next_sample
+)
+result = session.append_frame(frame, signal, is_reset=index == 0)
+if not result.accepted:
+    raise RuntimeError(result.reason)
+next_sample = frame.diagnostics["lab"]["end_sample"]
+index += 1
+```
+
+Call once per due observation, before the next physics update. This reads
+the current observation and synchronously copies its received mixture and
+masked fields to the host. It never consumes a waveform reader. The frame
+stores sample-derived time, microphone order, validity, geometry and RMS.
+The `lab` diagnostics retain the sensor episode, half-open sample range and
+truncation counts. Unavailable scores stay absent. Lab exposes ambiguity as
+a Boolean, so the frame records only generic ambiguity. With electronics
+enabled, clipping over the whole interval is unknown. The latest acquisition
+flag alone cannot describe a multi-tick interval. Pass labels separately to
+`append_frame`.
+
+Advance the expected position only after acceptance. A stale, skipped or
+overwritten interval raises. End the episode on selective reset and start a
+new one for that row. Keep the configured window and hop fixed. At 16 kHz,
+10 or 20 Hz gives fixed widths. For fractional 30 or 60 Hz capture, use a
+reader with its explicit lengths and sample indices. Rounding individual
+blocks would change time.
+
+After interruption, `SessionRecorder.resume` exposes
+`next_dataset_frame_index` at the published boundary. Supply the exact
+missing input again if available. Otherwise preserve an incomplete session
+and begin a separate capture. `SessionDataset.open` requires explicit
+`allow_incomplete=True` to inspect a canceled session.
+
 ## Learning Samples
 
 Open complete artifact roots with `LearningDataset.open([root_a, root_b])`. Input paths and artifact `dataset_id` values must be unique; transformed artifacts may share acquisition `session_id`. Iteration preserves supplied artifact order and frame order. `iter_samples(with_audio=True, with_supervision=False, split=None)` yields `LearningSample(policy_inputs, frame, truth, annotations, context)`. Supervision is opt-in and never changes policy inputs. Frame metadata, IDs, poses, provenance, and free-form diagnostics stay outside the policy projection.

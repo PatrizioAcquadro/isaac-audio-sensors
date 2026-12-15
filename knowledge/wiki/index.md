@@ -20,7 +20,7 @@ to generate a sensor frame without a simulator.
 - [Acoustic Modeling](topics/acoustic-modeling.md) — microphone geometry, analytic propagation, effects and fidelity limits.
 - [Direction Estimation](topics/direction-estimation.md) — Core and Lab profiles, supported geometries, motion, ambiguity and waveform filtering.
 - [Geometry Acoustics](topics/geometry-acoustics.md) — USD preparation, materials, native providers, and configuration.
-- [Public Contracts and Recording](topics/public-contracts-and-recording.md) — signals, frames, truth, datasets, and splits.
+- [Public Contracts and Recording](topics/public-contracts-and-recording.md) — signals, Lab recording, recovery, truth, datasets and splits.
 - [Isaac Sim and Kit](topics/isaac-sim-and-kit.md) — live sensors, authoring, instruments, and lifecycle.
 - [Isaac Lab Integration](topics/isaac-lab-integration.md) — CUDA waveform readers, tensors, masks, clocks and localization.
 - [Validation and Release](topics/validation-and-release.md) — host and GPU checks, reference parity, directional accuracy, and release audits.

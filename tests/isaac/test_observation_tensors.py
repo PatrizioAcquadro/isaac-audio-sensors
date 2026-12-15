@@ -62,6 +62,8 @@ def test_presence_missing_scores_and_optional_doa():
 
 
 def test_ambiguous_candidates_are_not_events_or_selected_directions():
+    from isaac_audio_sensors.lab._recording import _observation as recorded
+
     ambiguous = _observation(
         doa=DoaEstimate(
             estimated_bearing_deg=None,
@@ -91,6 +93,13 @@ def test_ambiguous_candidates_are_not_events_or_selected_directions():
     assert data.detection_score[0, 1].item() == 3.0
     assert not data.bearing_confidence_mask[0, 0]
     assert data.bearing_confidence[0, 0] == 0.0
+    row = {k: getattr(data, k)[0].numpy() for k in data.__dataclass_fields__}
+    event = recorded(row, 0)
+    assert event.doa.ambiguity_class and event.doa.estimated_bearing_deg is None
+    assert event.doa.bearing_confidence is None
+    assert event.doa.candidate_bearing_deg == (25.0, 155.0)
+    assert event.doa.candidate_elevation_deg == (10.0,)
+    assert recorded(row, 1).detection_score == 3.0
 
 
 @pytest.mark.parametrize(
