@@ -350,3 +350,11 @@ Explained the noncoplanar support margin and valid zero in the public
 contract. Verified unchanged rays on the original and two additional
 development groups. The strongest half improved in all three groups,
 with losses at wider coverage on the last two seeds.
+
+## 2026-12-15 — experiment: Review adaptive localization and delivery
+
+Linked the 2E–2G follow-up from status, roadmap, assessment and index.
+Recorded paired gains and losses, the stationary WPE advantage, score
+tradeoffs, new development groups and loaded 10 and 20 Hz results.
+Checked the evidence against the local tables and kept the historical
+assessment separate.

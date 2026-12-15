@@ -127,7 +127,13 @@ recordings and retries before scaling up.
 | 2D · Transients | [Late arrivals](../experiments/sdk-paper-motion.md#speech-turns-and-late-arrivals). Dynamic localization kept all 63 original bursts, cleared their quiet gap directions and recovered the combined-motion cue. Its bearing arrived after offset. Keep reporting delivery, held activity and matched omissions separately. |
 | 2E · Sound variety | [Matched levels](../experiments/sdk-paper-transfer.md#2e--sound-variety) gave 161/163 complete speech sets and 57/135 alarm sets. Each live sequence delivered 5/11 events by binned offset. Review reflected tones and brief events. |
 | 2F · Layouts | [Array and room transfer](../experiments/sdk-paper-transfer.md#2f--layout-mount-and-room) showed similar azimuth coverage on square and raised. Evaluate elevation separately and verify the mount and room. |
-| 2G · Reliability | [Mask and score audit](../experiments/sdk-paper-transfer.md#2g--confidence-and-ambiguity) found no dynamic bearing confidence. Retain stereo alternatives and estimator-specific scores. No calibration or algorithm changes. |
+| 2G · Reliability | [Mask and score audit](../experiments/sdk-paper-transfer.md#2g--confidence-and-ambiguity) found no dynamic bearing confidence. Retain stereo alternatives and estimator-specific scores. These are the original assessment results. |
+
+The later [adaptive study](../experiments/sdk-adaptive-localization.md)
+improved reflected tones and moving arrays, preserved stereo ambiguity
+and added spatial support scores. Keep this profile opt-in. Check weak
+overlap, elevation errors and actual delivery separately. The original
+10 Hz delivery result remained 5/11 despite passing whole-run quality.
 
 Evaluate weaker-source recall alongside misses, extras, silent false alarms,
 single-source accuracy and latency. Preserve the original profiles and report

@@ -127,12 +127,14 @@ full replay screen. Held activity, noise triggers and weak arrivals remain
 open. Keep the setting experimental. See the
 [Core example](../../examples/core/dynamic_localization.py).
 
-The [2E–2G assessment](experiments/sdk-paper-transfer.md) found strong
-isolated speech coverage but frequent gaps on reflected tones. All three
-loaded runs of one sequence met timing and missed the quality criterion.
-Check the observation masks before using a direction. The experimental
-square supplies no bearing confidence, and stereo can return useful
-alternatives with numeric zero confidence. No settings changed.
+After the [2E–2G assessment](experiments/sdk-paper-transfer.md), the
+[adaptive profile](experiments/sdk-adaptive-localization.md) improved
+nominal alarm coverage to 121/135 complete sets. All three loaded 10 Hz
+runs passed quality and timing on one sequence. Each still delivered
+5/11 events by offset. The experimental mode supports raised motion,
+ambiguous horizontal stereo on CUDA and per-bearing spatial support.
+Weak overlapping speech, reflected elevation and short-event delivery
+remain open. Historical profiles and defaults remain available.
 
 The [SDK paper runtime study](experiments/sdk-paper-runtime.md) established
 a short 3A baseline at both camera rates. All 12 perception launches met the

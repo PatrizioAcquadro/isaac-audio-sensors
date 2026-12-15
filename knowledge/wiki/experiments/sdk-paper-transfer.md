@@ -5,6 +5,9 @@ December 15, 2026. This development assessment covers 2E–2G of the
 `edb1660` in checkout `441b578`. No algorithm, threshold, calibration,
 backend or default changed. No reserved data or new physical captures.
 
+For the later SDK changes and matched reruns see the
+[adaptive localization study](sdk-adaptive-localization.md).
+
 ## What the counts measure
 
 The [motion controls](sdk-paper-motion.md#speech-turns-and-late-arrivals)
