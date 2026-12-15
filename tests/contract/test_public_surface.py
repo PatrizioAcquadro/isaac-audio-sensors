@@ -62,6 +62,7 @@ PUBLIC_API_V3 = {
     "isaac_audio_sensors.recording": (
         "AnnotationRecord",
         "AppendFrameResult",
+        "AsyncSessionRecorder",
         "AudioDatasetManifest",
         "CreationProvenance",
         "DatasetLayoutError",
@@ -72,6 +73,7 @@ PUBLIC_API_V3 = {
         "LearningDataset",
         "LearningSample",
         "LoadedFrame",
+        "RecordingStats",
         "ReplayEvent",
         "SessionDataset",
         "SessionRecorder",
