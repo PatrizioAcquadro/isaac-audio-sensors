@@ -1087,3 +1087,30 @@ def test_rotating_tone_uses_only_relative_yaw_and_continuous_pcm(cuda):
     q[1] = torch.tensor([1.0, 0.0, 0.0, 0.0], device=cuda)
     p.ingest(ids, tone, counts, array_quats_xyzw=q)
     assert not estimate()[1].any()
+
+
+def test_captured_planar_peak_order_matches_eager(cuda):
+    localizer = TorchEventLocalizer(
+        LAYOUTS[1],
+        device=cuda,
+        context_duration_s=0.2,
+        dereverberation_enabled=False,
+        spatial_coherence_threshold=0.98,
+        peak_contrast=True,
+        dynamic=True,
+    )
+    localizer.prepare_adaptive_capture()
+    if localizer._planar_solve is None:
+        pytest.skip("CUDA fusion unavailable on this device")
+    # Empty, ties around the seam, repeated neighbors and perturbed fits.
+    histogram = torch.rand(32, 72, generator=torch.Generator().manual_seed(5)).to(cuda)
+    histogram[:3] = 0
+    histogram[1, [0, 1, 4, 7, 65, 71]] = 10
+    histogram[2, ::4] = 10
+    expected, mask = localizer._events(histogram)
+    graph = torch.cuda.CUDAGraph()
+    with torch.cuda.graph(graph):
+        actual, found = localizer._events(histogram)
+    graph.replay()
+    assert torch.equal(found, mask)
+    torch.testing.assert_close(actual[mask], expected[mask], rtol=1e-12, atol=1e-12)

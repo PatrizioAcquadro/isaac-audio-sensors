@@ -97,3 +97,47 @@ def solve(dictionary, correction, observed, valid, used):
             enable_fp_fusion=False,
         )
     return z
+
+
+@triton.jit
+def _select(scores, eligible, exclude, allowed, separated, indices, accepted):
+    # Greedy nonmaximum suppression and centroid rejection are distinct.
+    # Even a rejected peak suppresses its grid neighbors. Only an accepted
+    # centroid can reject a subsequent direction within 30 degrees.
+    row = tl.program_id(0)
+    col = tl.arange(0, 128)
+    mask = col < 72
+    offset = row * 72 + col
+    level = tl.load(scores + offset, mask, -float("inf"))
+    remaining = tl.load(eligible + offset, mask, 0)
+    valid = tl.load(allowed + offset, mask, 0)
+    for i in range(18):
+        maximum = tl.max(tl.where(remaining, level, -float("inf")), 0)
+        index = tl.min(tl.where(remaining & (level == maximum), col, 72), 0)
+        present = index < 72
+        take = tl.max(tl.where((col == index) & valid, 1, 0), 0) != 0
+        tl.store(indices + row * 18 + i, index)
+        tl.store(accepted + row * 18 + i, take)
+        removed = tl.load(exclude + index * 72 + col, mask & present, 0)
+        far = tl.load(separated + (row * 72 + index) * 72 + col, mask & take, 1)
+        remaining = remaining & ~removed
+        valid = valid & far
+
+
+def select_peaks(scores, eligible, exclusion, centers, allowed, separated):
+    """Return up to 18 planar peaks in greedy order, including rejected slots."""
+    batch = len(scores)
+    chosen = torch.empty((batch, 18), device=scores.device, dtype=torch.long)
+    accepted = torch.empty_like(chosen, dtype=torch.bool)
+    _select[(batch,)](
+        scores.contiguous(),
+        eligible.contiguous(),
+        exclusion.contiguous(),
+        allowed.contiguous(),
+        separated.contiguous(),
+        chosen,
+        accepted,
+        num_warps=1,
+    )
+    values = centers.gather(1, chosen.clamp_max(71)[..., None].expand(-1, -1, 3))
+    return torch.where((chosen < 72)[..., None], values, 0.0), accepted

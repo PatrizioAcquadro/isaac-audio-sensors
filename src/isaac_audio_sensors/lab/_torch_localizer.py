@@ -639,6 +639,27 @@ class TorchEventLocalizer:
             grid == 72 and eligible.is_cuda and torch.cuda.is_current_stream_capturing()
         )
         first = slot
+        if capture and self._planar_solve is not None:
+            from isaac_audio_sensors.lab._planar_solver import select_peaks
+
+            # Compute centroids once in parallel, then retain the original
+            # sequential tie breaking and angular tests in a single kernel.
+            weights = histogram[:, None] * self.centroid
+            centers = weights @ self.vectors
+            centers /= torch.linalg.vector_norm(
+                centers, dim=-1, keepdim=True
+            ).clamp_min(1e-20)
+            cutoff = math.cos(math.radians(30))
+            allowed = ((directions[:, :1] * centers).sum(-1) < cutoff) | ~occupied[
+                :, :1
+            ]
+            separated = (centers[:, :, None] * centers[:, None]).sum(-1) < cutoff
+            peaks, accepted = select_peaks(
+                smooth, eligible, self.exclusion, centers, allowed, separated
+            )
+            directions[:, slot : slot + 18] = peaks
+            occupied[:, slot : slot + 18] = accepted
+            slot += 18
         while slot - first < 18 if capture else eligible.any():
             present = eligible.any(dim=-1)
             index = smooth.masked_fill(~eligible, -torch.inf).argmax(dim=-1)

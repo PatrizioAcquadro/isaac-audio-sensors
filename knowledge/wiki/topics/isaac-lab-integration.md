@@ -251,7 +251,10 @@ Use `--yaw-compensation --trace-poses` in the loaded benchmark.
   into independent solver rows. Only those rows reach the public outputs.
   The cap bounds persistent workspace and unused work during partial reads.
   Larger batches retain eager localization. With Triton and compute capability 8.0 or newer, two kernels
-  per iteration handle group shrinkage and convergence. PyTorch performs
+  per iteration handle group shrinkage and convergence. A separate kernel
+  selects planar peaks in score order after computing candidate centroids
+  in parallel. It retains the grid exclusion, angular separation and tie
+  rules of the eager solver. PyTorch performs
   the matrix operations and provides the CUDA path without Triton. Reduction
   order can differ. Compare masks and directions as well as fit tolerances.
 - History, activity, reset and public observation buffers remain outside the
