@@ -56,6 +56,19 @@ def test_replay_checks_clocks_masks_and_reset_against_live(tmp_path):
     for name in ("received-pcm", "reset-pcm"):
         np.savez(tmp_path / f"{name}.npz", samples=samples)
     load_capture(tmp_path, report, data)
+    report["args"]["adaptive_localization"] = True
+    fields["bearing_confidence_mask"] = mask.copy()
+    fields["bearing_confidence"] = np.zeros_like(mask, dtype=np.float32)
+    for name in ("observations", "reset-observations"):
+        np.savez(tmp_path / f"{name}.npz", **fields)
+    load_capture(tmp_path, report, data)
+    fields["bearing_confidence_mask"][0, 0, 0] = True
+    np.savez(tmp_path / "observations.npz", **fields)
+    with pytest.raises(ValueError, match="masks"):
+        load_capture(tmp_path, report, data)
+    fields["bearing_confidence_mask"][0, 0, 0] = False
+    np.savez(tmp_path / "observations.npz", **fields)
+    report["args"]["adaptive_localization"] = False
     rows[2]["audio_s"] = 0.1
     with pytest.raises(ValueError, match="timestamp"):
         load_capture(tmp_path, report, data)

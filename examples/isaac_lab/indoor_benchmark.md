@@ -88,6 +88,9 @@ run_indoor() (
   if [ "$1" = checkout ] && [ "${7:-}" = dynamic ]; then
     profile=(--peak-contrast --dynamic-localization)
   fi
+  if [ "$1" = checkout ] && [ "${7:-}" = adaptive ]; then
+    profile=(--peak-contrast --dynamic-localization --adaptive-localization)
+  fi
   run="$B/$2"
   export PYTHONPATH="$sdk:$PWD/$B/deps:$PWD"
   export CUDA_VISIBLE_DEVICES=0
@@ -364,6 +367,51 @@ Check `bearing_deg_mask` before following a bearing. Activity can outlast
 a bearing or span a restart. A short cue can already be over by delivery.
 Both options default to off. See the [motion study](../../knowledge/wiki/experiments/sdk-paper-motion.md)
 for speech, noise and timing limits.
+
+### Adaptive listening at 16 kHz
+
+Run the same 10 Hz cue trial with `adaptive` as the final argument.
+The standard indoor scorer checks confidence masks and replays the
+selected processing mode. Keep the checkout, asset, scene and schedule
+fixed for a paired comparison.
+
+```bash
+run_indoor checkout cues-turn-adaptive 15 "$B/cues.wav" turn 300 adaptive
+```
+
+For a Lab array, start with the following sensor options. Supply the prim
+path, binding and backend for your scene. Keep microphone offsets in meters,
+in the order of the PCM channels, in the array frame.
+
+```python
+options = dict(
+    doa_enabled=True, energy_threshold_dbfs=-60, update_period=0.1,
+    localization_context_s=0.2, localization_dereverberation=False,
+    localization_spatial_coherence=0.98, localization_peak_contrast=True,
+    localization_dynamic=True, localization_adaptive=True,
+    max_observations=4, max_doa_candidates=2,
+)
+```
+
+For short sounds, try `update_period=0.05` and read every third physics
+tick at 60 Hz. Continue calling `update` each tick. This doubles the
+number of inference calls. The benchmark command above uses the original
+100 ms grid. Measure wall-clock readiness before assuming the robot can
+respond during the event.
+
+Use `observation_mask` to find slots. A selected azimuth requires
+`bearing_deg_mask`. Check the separate elevation and confidence masks.
+Treat the score as recent spatial support. It can be high on a reflection
+or low on an accurate weak source. A single good ray says little about
+other simultaneous sounds. On horizontal stereo, read a single ambiguous
+observation with two mirror candidates, check the truncation counters
+and keep both alternatives. A planar array cannot establish elevation sign.
+
+The [integration guide](../../knowledge/wiki/topics/isaac-lab-integration.md)
+describes supported geometry, status and warm-up. Recheck levels and
+error versus coverage on your microphone placement before choosing a
+rejection rule. Historical profiles and activity-only defaults remain
+available.
 
 For a separate speech comparison repeat with a licensed eight-second
 mono WAV, fresh output names and omit `--transients` from scoring.

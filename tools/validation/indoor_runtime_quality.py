@@ -266,7 +266,7 @@ def score_live(data, report, outputs):
     return rows
 
 
-def check_capture(measurement, samples, outputs, seconds):
+def check_capture(measurement, samples, outputs, seconds, *, adaptive=False):
     """Check the single-array planar profile against the recorded acquisition."""
     count = round(seconds * 10)
     rows = measurement["rows"]
@@ -284,11 +284,22 @@ def check_capture(measurement, samples, outputs, seconds):
         or mask.shape != (count, 1, 32)
         or not np.array_equal(mask, outputs["observation_mask"])
         or not np.array_equal(mask, outputs["doa_mask"])
+        or (
+            adaptive
+            and (
+                not np.array_equal(mask, outputs["bearing_confidence_mask"])
+                or np.any(
+                    (outputs["bearing_confidence"] < 0)
+                    | (outputs["bearing_confidence"] > 1)
+                )
+            )
+        )
         or any(
             v.any()
             for k, v in outputs.items()
             if k.endswith("_mask")
             and k not in ("observation_mask", "doa_mask", "bearing_deg_mask")
+            and not (adaptive and k == "bearing_confidence_mask")
         )
         or any(
             v.shape[:2] != (count, 1) or not np.isfinite(v).all()
@@ -333,7 +344,11 @@ def load_capture(directory, report, data):
     with np.load(directory / "observations.npz") as archive:
         outputs = dict(archive)
     check_capture(
-        report["measurement"], data["samples"], outputs, report["args"]["seconds"]
+        report["measurement"],
+        data["samples"],
+        outputs,
+        report["args"]["seconds"],
+        adaptive=report["args"].get("adaptive_localization", False),
     )
     with (
         np.load(directory / "reset-pcm.npz") as pcm,
@@ -342,7 +357,11 @@ def load_capture(directory, report, data):
         samples = pcm["samples"]
         fields = dict(reset)
     check_capture(
-        report["after_reset"], samples, fields, report["args"]["reset_seconds"]
+        report["after_reset"],
+        samples,
+        fields,
+        report["args"]["reset_seconds"],
+        adaptive=report["args"].get("adaptive_localization", False),
     )
     check_live_trace(report, report["measurement"], outputs)
     check_live_trace(report, report["after_reset"], fields)
@@ -405,6 +424,7 @@ def main():
         localization_spatial_coherence=report["args"]["spatial_coherence"],
         localization_peak_contrast=report["args"].get("peak_contrast", False),
         localization_dynamic=report["args"].get("dynamic_localization", False),
+        localization_adaptive=report["args"].get("adaptive_localization", False),
     )
     live = score_live(data, report, outputs)
     comparisons = [
