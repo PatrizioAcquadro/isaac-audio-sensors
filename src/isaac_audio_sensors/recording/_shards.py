@@ -847,6 +847,8 @@ def _configured_max_overlap(session_root: Path) -> int | None:
 
 def _find_overlap(value: object) -> int | None:
     if isinstance(value, dict):
+        if value.get("variable_intervals") is True:
+            return 0
         for window_key, hop_key in (
             ("window_sample_count", "hop_sample_count"),
             ("audio_window_samples", "audio_hop_samples"),

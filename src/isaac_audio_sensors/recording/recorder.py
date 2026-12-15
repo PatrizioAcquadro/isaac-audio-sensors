@@ -22,6 +22,7 @@ from isaac_audio_sensors.recording._atomic import (
     publish_file,
     write_json_atomic,
 )
+from isaac_audio_sensors.recording._intervals import sample_range
 from isaac_audio_sensors.recording._manifest_builder import build_manifest
 from isaac_audio_sensors.recording._planning import (
     ShardBoundary,
@@ -171,6 +172,8 @@ class SessionRecorder:
         self.configuration: dict[str, Any] = json.loads(self._configuration_bytes)
         validate_configuration(self.configuration, self.creation)
 
+        self._variable = self.configuration.get("variable_intervals", False)
+        self._interval_end = 0
         self._staging_root = self.session_root / "_staging"
         self._shards_root = self.session_root / "shards"
         self._recovery_store = RecoveryStore(self._staging_root)
@@ -219,12 +222,25 @@ class SessionRecorder:
         return int(self.configuration["sample_rate_hz"])
 
     @property
-    def window_sample_count(self) -> int:
-        return int(self.configuration["window_sample_count"])
+    def window_sample_count(self) -> int | None:
+        """Fixed sample count, or None for measured intervals."""
+        return self.configuration.get("window_sample_count")
 
     @property
-    def hop_sample_count(self) -> int:
-        return int(self.configuration["hop_sample_count"])
+    def hop_sample_count(self) -> int | None:
+        """Fixed sample count, or None for measured intervals."""
+        return self.configuration.get("hop_sample_count")
+
+    @property
+    def _max_overlap(self) -> int:
+        return (
+            0
+            if self._variable
+            else (
+                self.configuration["window_sample_count"]
+                - self.configuration["hop_sample_count"]
+            )
+        )
 
     @property
     def next_dataset_frame_index(self) -> int:
@@ -319,6 +335,7 @@ class SessionRecorder:
         )
         self._episodes.append(episode)
         self._current_episode = episode
+        self._interval_end = 0
         if self.preserve_time_gaps:
             self._time_gap_cursor = TimeGapCursor()
         self._write_state()
@@ -376,6 +393,8 @@ class SessionRecorder:
         dataset_index = self._next_dataset_frame
         producer_step = frame.frame_index
         episode = self._current_episode
+        if self._variable:
+            self._interval_end = round(frame.end_time_s * self.sample_rate_hz)
         episode.timestamps_ms.append(timestamp_ms)
         if episode.frame_count == 0:
             episode.first_producer_step = producer_step
@@ -486,7 +505,15 @@ class SessionRecorder:
                     raise ValueError(
                         "signal_block.channel_validity disagrees with frame"
                     )
-                if signal_block.samples.shape != (
+                if self._variable:
+                    signal = _serialize(signal_block.signal_diagnostics())
+                    diagnostics = payload["diagnostics"]
+                    if diagnostics.setdefault("signal", signal) != signal:
+                        raise ValueError("signal diagnostics disagree with the block")
+                    sample_range(
+                        payload, self._interval_end, signal_block.samples.shape[1]
+                    )
+                elif signal_block.samples.shape != (
                     self.channels,
                     self.window_sample_count,
                 ):
@@ -495,8 +522,16 @@ class SessionRecorder:
                         f"({self.channels}, {self.window_sample_count})"
                     )
                 block = signal_block.samples
+            elif self._variable:
+                raise ValueError("variable_intervals requires a signal_block")
             return payload, block, None
-        except (DatasetLayoutError, KeyError, TypeError, ValueError) as exc:
+        except (
+            DatasetLayoutError,
+            KeyError,
+            TypeError,
+            ValueError,
+            OverflowError,
+        ) as exc:
             return None, None, str(exc)
 
     def _validated_gap_append_inputs(
@@ -722,6 +757,9 @@ class SessionRecorder:
         start = writer.sample_count
         if block is None or block.shape[1] == 0:
             return start, start
+        if self._variable:
+            writer.append_samples(block)
+            return start, writer.sample_count
         hop = self.hop_sample_count
         chunk = np.zeros((self.channels, hop), dtype=np.float32)
         head = block[:, :hop]
@@ -1085,7 +1123,7 @@ class SessionRecorder:
             )
             verified = verify_shard_completion(
                 final_dir,
-                max_overlap_samples=self.window_sample_count - self.hop_sample_count,
+                max_overlap_samples=self._max_overlap,
             )
         except BaseException as exc:
             self._open_shard = None
@@ -1219,7 +1257,7 @@ class SessionRecorder:
         verified = tuple(
             verify_shard_completion(
                 path,
-                max_overlap_samples=self.window_sample_count - self.hop_sample_count,
+                max_overlap_samples=self._max_overlap,
             )
             for path in sorted(
                 self._shards_root.iterdir() if self._shards_root.exists() else (),
@@ -1614,6 +1652,10 @@ class SessionRecorder:
                     episode = episodes_by_ordinal[ordinal]
                     frame = record["frame"]
                     dataset_index = int(record["dataset_frame_index"])
+                    if self._variable:
+                        self._interval_end = round(
+                            frame["end_time_s"] * self.sample_rate_hz
+                        )
                     timestamp = int(frame["timestamp_ms"])
                     producer_step = frame.get("frame_index")
                     if not isinstance(producer_step, int) or isinstance(
@@ -1685,8 +1727,7 @@ class SessionRecorder:
             verified.append(
                 verify_shard_completion(
                     path,
-                    max_overlap_samples=self.window_sample_count
-                    - self.hop_sample_count,
+                    max_overlap_samples=self._max_overlap,
                 ).marker
             )
         return tuple(verified)

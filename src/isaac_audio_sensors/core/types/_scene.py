@@ -270,6 +270,39 @@ class AudioTimeWindow:
     end_time_s: float
     frame_index: int
 
+    @classmethod
+    def from_samples(
+        cls, start: int, end: int, *, sample_rate_hz: int, frame_index: int
+    ) -> AudioTimeWindow:
+        """Construct a half-open window on an integer sample clock."""
+        if type(sample_rate_hz) is not int or sample_rate_hz <= 0:
+            raise ValueError("sample_rate_hz must be a positive integer.")
+        if type(start) is not int or type(end) is not int or start < 0 or end <= start:
+            raise ValueError("Require integer sample indices 0 <= start < end.")
+        return cls(
+            start_time_s=start / sample_rate_hz,
+            end_time_s=end / sample_rate_hz,
+            frame_index=frame_index,
+        )
+
+    @classmethod
+    def from_cadence(
+        cls, frame_index: int, *, sample_rate_hz: int, observation_rate_hz: int
+    ) -> AudioTimeWindow:
+        """Use floor boundaries for a zero-based frame at an integer cadence."""
+        if type(observation_rate_hz) is not int or observation_rate_hz <= 0:
+            raise ValueError("observation_rate_hz must be a positive integer.")
+        if type(frame_index) is not int or frame_index < 0:
+            raise ValueError("frame_index must be a non-negative integer.")
+        if type(sample_rate_hz) is not int or sample_rate_hz < observation_rate_hz:
+            raise ValueError("Require an integer sample rate >= observation rate.")
+        return cls.from_samples(
+            frame_index * sample_rate_hz // observation_rate_hz,
+            (frame_index + 1) * sample_rate_hz // observation_rate_hz,
+            sample_rate_hz=sample_rate_hz,
+            frame_index=frame_index,
+        )
+
     def __post_init__(self) -> None:
         require_finite(self.start_time_s, "AudioTimeWindow.start_time_s")
         require_finite(self.end_time_s, "AudioTimeWindow.end_time_s")

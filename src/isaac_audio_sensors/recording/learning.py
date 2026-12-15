@@ -164,6 +164,11 @@ class LearningDataset:
                             "session_id": manifest.session_id,
                             "episode_id": record.episode_id,
                             "dataset_frame_index": record.dataset_frame_index,
+                            **(
+                                {"episode_sample_range": record.episode_sample_range}
+                                if record.episode_sample_range is not None
+                                else {}
+                            ),
                             "audio_reference": (
                                 record.shard_id,
                                 record.audio_start_sample,

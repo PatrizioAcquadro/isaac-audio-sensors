@@ -82,7 +82,7 @@ The scalar reference renders lazily on observation reads and rejects the live
 option. For scalar PCM use the signal block returned by Core `simulate_frame`.
 
 For synchronized storage, use [recording_frame](public-contracts-and-recording.md#recording-from-isaac-lab)
-after each due 10 or 20 Hz observation. It copies a single row to the host.
+after each due observation. Choose [measured intervals](public-contracts-and-recording.md#measured-intervals) for fractional cadences. It copies a single row to the host.
 Keep `sensor.data` read-only and copy any observation tensors you want to
 retain. They share the sensor's live buffers, unlike returned audio batches.
 

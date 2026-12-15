@@ -48,6 +48,11 @@ One recorder/layout authority; maintain crash recovery, gap/reset semantics, sam
 
 Historical schema versions are not parallel runtime formats. See the current contract for exact supported fields.
 
+## Version Notes
+
+The December 15, 2026 follow-up adds [measured intervals](../topics/public-contracts-and-recording.md#measured-intervals)
+and exposes the episode sample range separately from the packed shard range.
+
 ## Artifacts
 
 Recording/replay, supervision alignment, split/leakage and loader tests passed. [[topics/public-contracts-and-recording|Public Contracts and Recording]] owns schemas, learning samples and validation semantics.

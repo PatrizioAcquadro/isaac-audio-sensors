@@ -59,9 +59,10 @@ def recording_frame(sensor, env_id, frame_index, expected_start_sample):
     ids = batch.microphone_ids
     valid = tuple(batch.channel_validity[env_id].tolist())
     episode = int(batch.episode_id[env_id])
-    window = AudioTimeWindow(
-        start_time_s=start / batch.sample_rate_hz,
-        end_time_s=end / batch.sample_rate_hz,
+    window = AudioTimeWindow.from_samples(
+        start,
+        end,
+        sample_rate_hz=batch.sample_rate_hz,
         frame_index=frame_index,
     )
     block = MicrophoneSignalBlock(

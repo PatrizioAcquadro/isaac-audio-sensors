@@ -23,6 +23,7 @@ from isaac_audio_sensors.core.exceptions import OptionalDependencyUnavailable
 from isaac_audio_sensors.core.io.traces import frame_from_trace_dict
 from isaac_audio_sensors.core.types import AudioSensorFrame
 from isaac_audio_sensors.recording import _shards
+from isaac_audio_sensors.recording._intervals import sample_range, variable_intervals
 from isaac_audio_sensors.recording._records import (
     DatasetLayoutError,
     canonical_configuration_bytes,
@@ -68,6 +69,7 @@ class LoadedFrame:
     line_number: int
     truth: FrameTruth | None = None
     annotations: tuple[AnnotationRecord, ...] = ()
+    episode_sample_range: tuple[int, int] | None = None
 
 
 class SessionDataset:
@@ -359,6 +361,8 @@ class SessionDataset:
                 reset_indices.add(reset.frame_index)
             expected_episode_start = episode.end_frame + 1
 
+        variable = self.configuration.get("variable_intervals", False)
+        episode_end = 0
         expected_index = 0
         episode_ordinal = 0
         previous_timestamp: int | None = None
@@ -387,6 +391,7 @@ class SessionDataset:
                 frames_path = (
                     self.session_root / "shards" / shard.shard_id / "frames.jsonl"
                 )
+                shard_end = 0
                 line_count = 0
                 try:
                     stream = frames_path.open("rb")
@@ -494,7 +499,29 @@ class SessionDataset:
                             raise DatasetLayoutError(
                                 f"{location}: frame channel IDs disagree with manifest."
                             )
+                        interval = None
+                        if variable:
+                            try:
+                                if record.audio_start_sample != shard_end:
+                                    raise ValueError("noncontiguous shard PCM")
+                                interval = sample_range(
+                                    record.frame,
+                                    episode_end if offset else 0,
+                                    record.audio_end_sample - shard_end,
+                                )
+                            except (
+                                KeyError,
+                                TypeError,
+                                ValueError,
+                                OverflowError,
+                            ) as exc:
+                                raise DatasetLayoutError(
+                                    f"{location}: invalid sample interval: {exc}"
+                                ) from exc
+                            episode_end = interval[1]
+                            shard_end = record.audio_end_sample
                         yield LoadedFrame(
+                            episode_sample_range=interval,
                             dataset_frame_index=expected_index,
                             episode_id=record.episode_id,
                             audio_start_sample=record.audio_start_sample,
@@ -506,6 +533,10 @@ class SessionDataset:
                             line_number=line_number,
                         )
                         expected_index += 1
+                if variable and shard_end != marker["audio"]["sample_count"]:
+                    raise DatasetLayoutError(
+                        f"shard {shard.shard_id}: unreferenced PCM"
+                    )
                 if line_count != marker["frame_count"]:
                     raise DatasetLayoutError(
                         f"shard {shard.shard_id} file frames.jsonl: line count "
@@ -619,6 +650,7 @@ def _read_configuration(root: Path, manifest: AudioDatasetManifest) -> dict[str,
     if not isinstance(payload, dict):
         raise DatasetLayoutError(f"{location}: must be an object.")
     try:
+        variable_intervals(payload)
         canonical = canonical_configuration_bytes(payload)
     except ValueError as exc:
         raise DatasetLayoutError(f"{location}: {exc}") from exc

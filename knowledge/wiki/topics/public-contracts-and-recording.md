@@ -236,10 +236,29 @@ flag alone cannot describe a multi-tick interval. Pass labels separately to
 
 Advance the expected position only after acceptance. A stale, skipped or
 overwritten interval raises. End the episode on selective reset and start a
-new one for that row. Keep the configured window and hop fixed. At 16 kHz,
-10 or 20 Hz gives fixed widths. For fractional 30 or 60 Hz capture, use a
-reader with its explicit lengths and sample indices. Rounding individual
-blocks would change time.
+new one for that row. Use one recorder per independently resetting stream.
+
+### Measured intervals
+
+Set `variable_intervals=True` in the configuration and omit
+`window_sample_count` and `hop_sample_count`. The recorder writes each
+nonoverlapping block once. Keep the fixed options for overlap-add,
+metadata-only frames or `preserve_time_gaps` silence insertion. The
+existing v4 manifest binds the configuration. Frame-record v2 already
+contains independent half-open shard offsets. No schema migration is needed.
+
+Use `AudioTimeWindow.from_cadence(i, sample_rate_hz=16000, observation_rate_hz=60)`
+for zero-based regular frames. The end is `(i + 1) * 16000 // 60`. Use
+`AudioTimeWindow.from_samples(start, end, sample_rate_hz=rate, frame_index=i)`
+for measured or short final intervals. Lab supplies the actual detector edges.
+The clock starts at zero per episode. A gap requires a discontinuity on the
+next block. Missing samples occupy no space in the shard. Repeats and
+overlaps are rejected. A reset marker within an episode keeps its time base.
+
+Read `LoadedFrame.episode_sample_range` or the learning context key of
+the same name for the original interval. Use `audio_start_sample` and
+`audio_end_sample` for the packed shard. Verify the entire iterator or run
+`validate_dataset` to check both timelines. Collation masks the padded suffix.
 
 After interruption, `SessionRecorder.resume` exposes
 `next_dataset_frame_index` at the published boundary. Supply the exact

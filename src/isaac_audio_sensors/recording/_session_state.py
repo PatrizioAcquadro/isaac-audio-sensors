@@ -6,6 +6,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
+from ._intervals import variable_intervals
 from .manifest import CreationProvenance, ResetMarker, _learning_identities, _require_id
 
 _REQUIRED_CONFIGURATION_KEYS = frozenset(
@@ -14,14 +15,12 @@ _REQUIRED_CONFIGURATION_KEYS = frozenset(
         "channel_order",
         "dataset_id",
         "dtype",
-        "hop_sample_count",
         "runtime_profile",
         "sample_rate_hz",
         "session_seed",
         "shard_episode_aligned",
         "shard_max_frames",
         "split_grouping_key",
-        "window_sample_count",
     }
 )
 
@@ -29,19 +28,16 @@ _REQUIRED_CONFIGURATION_KEYS = frozenset(
 def validate_configuration(
     configuration: Mapping[str, Any], creation: CreationProvenance
 ) -> None:
-    missing = sorted(_REQUIRED_CONFIGURATION_KEYS - configuration.keys())
+    variable = variable_intervals(configuration)
+    widths = () if variable else ("window_sample_count", "hop_sample_count")
+    missing = sorted(_REQUIRED_CONFIGURATION_KEYS.union(widths) - configuration.keys())
     if missing:
         raise ValueError(f"configuration is missing required keys: {missing}")
     if configuration["runtime_profile"] != "waveform_fidelity":
         raise ValueError("unsupported runtime profile for dataset layout v1")
     if configuration["dtype"] != "float32":
         raise ValueError("dataset recorder requires dtype 'float32'")
-    for key in (
-        "sample_rate_hz",
-        "shard_max_frames",
-        "window_sample_count",
-        "hop_sample_count",
-    ):
+    for key in ("sample_rate_hz", "shard_max_frames", *widths):
         value = configuration[key]
         if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
             raise ValueError(f"configuration.{key} must be a positive integer")
