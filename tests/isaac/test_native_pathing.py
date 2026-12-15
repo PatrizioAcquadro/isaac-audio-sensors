@@ -24,7 +24,16 @@ from isaac_audio_sensors.isaac.acoustic_scene.steam import (
     Material,
     MeshSettings,
     SceneSettings,
+    SteamScene,
 )
+
+
+def test_unqualified_binary_is_rejected_before_loading(tmp_path, monkeypatch):
+    path = tmp_path / "libphonon.so"
+    path.write_bytes(b"unqualified")
+    monkeypatch.setattr(C, "CDLL", lambda *_: pytest.fail("Loaded unqualified code"))
+    with pytest.raises(ValueError, match="requalification.*SHA-256"):
+        SteamScene(path)
 
 
 @pytest.fixture

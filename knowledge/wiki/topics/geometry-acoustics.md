@@ -130,23 +130,63 @@ uses an explicit six-face closed-interior representation whose tested PCM matche
 the original solids exactly; this is not automatic removal of arbitrary scene
 faces. Rendered geometry and consumer-owned acoustic preparation stay explicit.
 
-The qualified Steam source is tag `v4.8.1`, commit
-`0da18255cca520771f363ee01f100572b39a308e`, Linux Release/Embree. The production
-binding checks its qualified binary because compatible API versioning does not
-identify the exact runtime. Different builds require requalification. Historical
-SDK builds and installed PRA remain unchanged by extension experiments.
+### Build the qualified providers
 
-Build the specular bridge from pinned PRA 0.10.1 using existing `room` dependencies,
-Eigen and nanoflann headers:
+Use the **matching checkout** with a Python 3.12 environment and a new
+workspace on Ubuntu 24.04 x86-64. The release wheel alone does not include
+these tools or recognize the new binaries. Supply both paths and PRA 0.10.1 even for
+order zero. Steam handles direct sound. The specular bridge adds reflections
+and the transport interface for diffuse sound. For NLOS, replace the direct
+library with the pathing build.
+
+The tested toolchain used GCC/G++ 13.3.0-6ubuntu2~24.04.2, binutils
+2.42-4ubuntu2.11, glibc development files 2.39-0ubuntu8.13, CMake 3.28.3
+and Eigen 3.4.0. Provide Git, Bash, Make, curl, patch, tar and standard GNU
+tools. Allow several GiB of scratch space and access to GitHub and PyPI.
+Use a path without spaces. Start at the checkout root.
 
 ```bash
-.venv/bin/python tools/native/build_specular.py \
-  --source .venv/lib/python3.12/site-packages/pyroomacoustics/libroom_src \
-  --eigen /usr/include/eigen3 --nanoflann /path/to/nanoflann/include \
-  --output build/native/libias_specular.so
+set -e
+mkdir -p build
+work=$(mktemp -d "$PWD/build/native-XXXXXXXX")
+python3.12 -m venv "$work/host"
+. "$work/host/bin/activate"
+python -m pip install '.[room]' pyroomacoustics==0.10.1
+CMAKE_BUILD_PARALLEL_LEVEL=5 bash tools/native/build_steam.sh "$work/steam"
+export IAS_STEAM_LIBRARY="$work/steam/release/src/core/libphonon.so"
+export IAS_PATHING_LIBRARY="$work/steam/libias_pathing.so"
+
+curl -fsSL https://raw.githubusercontent.com/jlblancoc/nanoflann/v1.9.0/include/nanoflann.hpp \
+  -o "$work/nanoflann.hpp"
+echo "e91b910b6fcdeaefb0253d50438c519de675980cbf3374397da730dfc23bbfe7  $work/nanoflann.hpp" | sha256sum -c -
+export IAS_PRA_LIBRARY="$work/libias_specular.so"
+python tools/native/build_specular.py \
+  --source "$work/host/lib/python3.12/site-packages/pyroomacoustics/libroom_src" \
+  --eigen /usr/include/eigen3 --nanoflann "$work" --output "$IAS_PRA_LIBRARY"
+echo "850120cb90e72353a6caba2a7d8f37a9ea30e0641f453e9e661257f379e5172c  $IAS_PRA_LIBRARY" | sha256sum -c -
+deactivate
 ```
 
-The builder patches a temporary source copy and rejects unmatched anchors. Configure
+[The Steam builder](../../../tools/native/build_steam.sh) fetches Valve
+v4.8.1 at `0da18255cca520771f363ee01f100572b39a308e`, its dependency
+commits and the checked ISPC archive. It builds Release/Embree with static
+dependencies, then builds the pathing extension from the same object files.
+It normalizes compiler paths and the unused default SOFA lookup, and drops
+host-specific debug information at link time. The GCC 13 warning exception
+applies only to the pinned FlatBuffers generator. All upstream patching,
+compilation and integration copies stay inside the new tree.
+
+The builder checks each complete SHA-256 against [the binding](../../../src/isaac_audio_sensors/isaac/acoustic_scene/steam.py)
+and opens both native scenes. The original qualified libraries remain accepted.
+For a mismatch, retain the failed build, compare compiler and linker package
+revisions and repeat in a new directory with the tested toolchain. A matching
+tag, API version or successful compile cannot qualify a different binary.
+The bridge checksum above identifies the measured build. The runtime also
+checks its native interfaces. Run [the live checks](validation-and-release.md#geometry-operating-gate)
+with the exported paths. These variables select test fixtures only. In
+applications pass the paths to `GeometryAcousticsConfig`.
+
+The specular builder patches a temporary source copy and rejects unmatched anchors. Configure
 `library_path` and `specular_library_path`; defaults are reflection order 3,
 `max_delay_s=1`, `max_image_candidates=1_000_000`, frame size 128 and transition 32.
 The explicit delay bound includes microphone response. Excessive image expansion
@@ -252,26 +292,11 @@ results belong to [[experiments/geometry-acoustics-admission|the admission recor
 
 `GeometryAcousticsConfig.nlos=SteamNLOSConfig()` enables the native selected-route
 component; `None` preserves the intermediate. Use the checked extension binary
-as `library_path` alongside the separate specular binary. The builder needs
-the original Steam CMake build tree, including its object files and link
-instructions. Keep that tree and the installed dependencies intact. Write
-a candidate to a separate path so a rebuild cannot displace a working provider.
-
-```bash
-.venv/bin/python tools/native/build_pathing.py \
-  --source build/qualification/r9/steam-audio/core \
-  --build build/qualification/r9/steam-audio/core/build/r9-release \
-  --output build/native/libias_pathing.candidate.so
-sha256sum build/native/libias_pathing.candidate.so
-```
-
-Compare the full digest with `NLOS_LIBRARY_SHA256` in
-[the Steam binding](../../../src/isaac_audio_sensors/isaac/acoustic_scene/steam.py).
-A match permits use of the candidate. The live tests default to
-`build/native/libias_pathing.so`. If the digest differs, keep the qualified
-library and requalify the candidate separately. Even a compiler patch can
-change the binary identity. Repeating a build with the same toolchain only
-establishes repeatability.
+as `library_path` alongside the separate specular binary. Use `IAS_PATHING_LIBRARY` from the
+[clean build](#build-the-qualified-providers). The standalone
+[relink tool](../../../tools/native/build_pathing.py) requires the matching
+CMake build, object files and patched dependency tree. A direct-only binary
+does not expose these interfaces.
 
 The binding also checks the private route, probe and visibility interfaces.
 Selected routes require ABI 2, which retains the original endpoint probe IDs

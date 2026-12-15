@@ -1,5 +1,6 @@
 """Shared native geometry fixtures."""
 
+import os
 from dataclasses import replace
 from pathlib import Path
 
@@ -15,14 +16,21 @@ from isaac_audio_sensors.isaac.acoustic_scene.propagation import (
 from isaac_audio_sensors.isaac.acoustic_scene.session import DYNAMIC
 from tests.helpers import source
 
-LIBRARY = (
-    Path(__file__).resolve().parents[2]
-    / "build/qualification/r9/steam-audio/core/build/r9-release/src/core/libphonon.so"
+BUILD = Path(__file__).resolve().parents[2] / "build"
+LIBRARY = Path(
+    os.environ.get(
+        "IAS_STEAM_LIBRARY",
+        BUILD
+        / "qualification/r9/steam-audio/core"
+        / "build/r9-release/src/core/libphonon.so",
+    )
 )
-SPECULAR_LIBRARY = (
-    Path(__file__).resolve().parents[2] / "build/native/libias_specular.so"
+SPECULAR_LIBRARY = Path(
+    os.environ.get("IAS_PRA_LIBRARY", BUILD / "native/libias_specular.so")
 )
-PATHING_LIBRARY = Path(__file__).resolve().parents[2] / "build/native/libias_pathing.so"
+PATHING_LIBRARY = Path(
+    os.environ.get("IAS_PATHING_LIBRARY", BUILD / "native/libias_pathing.so")
+)
 
 
 def window(start=0, end=0.1, index=0):

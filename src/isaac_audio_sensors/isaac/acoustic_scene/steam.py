@@ -86,13 +86,17 @@ class SteamScene:
         # Exact version cannot be inferred from ABI success.
         import hashlib
 
-        if hashlib.sha256(path.read_bytes()).hexdigest() not in (
+        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        if digest not in (
             QUALIFIED_LIBRARY_SHA256,
             NLOS_LIBRARY_SHA256,
+            REPRODUCIBLE_LIBRARY_SHA256,
+            REPRODUCIBLE_NLOS_SHA256,
         ):
             raise ValueError(
                 "Steam binary is not the qualified 4.8.1 Release/Embree build; "
-                "requalification is required"
+                f"requalification is required for {path} (SHA-256 {digest}). "
+                "Use tools/native/build_steam.sh from the matching checkout."
             )
         self.library_path = str(path)
         self.lib = C.CDLL(str(path))
@@ -326,6 +330,15 @@ QUALIFIED_LIBRARY_SHA256 = (
 
 # Native probe/filter/visibility controls; domain admission is documented separately.
 NLOS_LIBRARY_SHA256 = "74f3d78b381afd84ff98e20b000705cf3128a831735c888ca60a13ebf77604ba"
+
+
+# Ubuntu 24.04 x86-64, tools/native/build_steam.sh. Keep the original pair above.
+REPRODUCIBLE_LIBRARY_SHA256 = (
+    "98ea248e168cf6ffbe7b526140f533ca4ee34dd59d46d174b444727ce6345b52"
+)
+REPRODUCIBLE_NLOS_SHA256 = (
+    "eac4b4228866f4fba5fa4c10eb47e7959b6ff7ed5afec688b45c06f81ef15faf"
+)
 
 
 class SceneSnapshot:
