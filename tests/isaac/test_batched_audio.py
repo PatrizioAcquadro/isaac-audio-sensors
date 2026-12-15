@@ -970,3 +970,38 @@ def test_adaptive_waveform_suppression_matches_numpy_across_environments(
     for i, (x, angle) in enumerate(zip(recordings, angles, strict=True)):
         ref = suppress_planar_direction(x, LAYOUTS[1], angle, postfilter=postfilter)
         np.testing.assert_allclose(result[i].cpu().numpy(), ref, atol=1e-8)
+
+
+@pytest.mark.parametrize(
+    ("window", "stride", "tick"), [(267, 1, 4), (533, 2, 8), (533, 2, 7)]
+)
+def test_deferred_fractional_window_excludes_previous_final_sample(
+    cuda, window, stride, tick
+):
+    from isaac_audio_sensors.lab._torch_perception import TorchPerception
+
+    p = TorchPerception(
+        num_envs=2,
+        positions=LAYOUTS[1],
+        threshold_dbfs=-60,
+        doa_enabled=True,
+        max_observations=2,
+        max_doa_candidates=2,
+        device=cuda,
+        window_samples=window,
+        localization_context_s=0.2,
+        localization_dereverberation=False,
+        localization_spatial_coherence=0.98,
+        localization_peak_contrast=True,
+        localization_dynamic=True,
+        localization_adaptive=True,
+    )
+    ids = torch.arange(2, device=cuda)
+    # Skip observations and land on a short window, including an odd tick.
+    start, end = (tick - stride) * 16000 // 60, tick * 16000 // 60
+    block = torch.zeros(2, 4, end, device=cuda)
+    block[0, :, start - 1] = 0.02
+    block[1, :, start] = 0.02
+    p.ingest(ids, block, torch.full_like(ids, end))
+    p.observations(ids)
+    assert p.active.tolist() == [False, True]

@@ -405,6 +405,8 @@ def main():
     if not args.replay and destination.exists():
         raise FileExistsError(destination)
     report = json.loads((directory / "report.json").read_text())
+    if report["args"].get("observation_hz", 10) != 10:
+        raise ValueError("The indoor quality scorer requires 10 Hz observations.")
     if (
         report["args"].get("audio_mode", "full") not in ("full", "record")
         or not report["args"]["geometry_library"]

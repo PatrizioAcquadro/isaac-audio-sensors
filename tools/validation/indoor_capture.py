@@ -6,7 +6,7 @@ import math
 import time
 
 
-def check_timeline(measurement, *, mode, camera_hz, depth):
+def check_timeline(measurement, *, mode, camera_hz, depth, observation_hz=10):
     """Reconcile independent live counters on the episode's 60 Hz grid."""
     origin = measurement["physics_start"]
     frame = measurement["frame_start"]
@@ -34,7 +34,7 @@ def check_timeline(measurement, *, mode, camera_hz, depth):
                 and (not depth or row["valid_depth_fraction"] >= 0.1)
             ):
                 raise ValueError(f"Invalid camera data at step {i}")
-        observed = mode in ("full", "record") and i % 6 == 0
+        observed = mode in ("full", "record") and i % (60 // observation_hz) == 0
         if observed != ("sdk_ready_ms" in row):
             raise ValueError(f"Observation cadence mismatch at step {i}")
         if mode == "off":

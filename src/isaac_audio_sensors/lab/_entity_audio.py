@@ -171,7 +171,7 @@ class EntityAudioBackend:
         self.distance, self.gain = distances, gains
 
     def observations(self, ids):
-        return self.perception.observations(ids)
+        return self.perception.observations(ids, episode_cursor=self.cursor)
 
 
 def initialize_perception(backend, binding, cfg):

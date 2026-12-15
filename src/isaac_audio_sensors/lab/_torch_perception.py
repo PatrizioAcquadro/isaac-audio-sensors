@@ -115,6 +115,7 @@ class TorchPerception:
             device=device,
         )
         self.samples = torch.zeros(num_envs, dtype=torch.int64, device=device)
+        self.window_start = torch.zeros_like(self.samples)
         self.last_processed = torch.zeros_like(self.samples)
         self.active = torch.zeros(num_envs, dtype=torch.bool, device=device)
         self.discontinuity = torch.zeros_like(self.active)
@@ -209,6 +210,7 @@ class TorchPerception:
     def reset(self, env_ids):
         self.history[env_ids] = 0
         self.samples[env_ids] = 0
+        self.window_start[env_ids] = 0
         self.last_processed[env_ids] = 0
         self.active[env_ids] = False
         self.discontinuity[env_ids] = True
@@ -229,7 +231,7 @@ class TorchPerception:
         )
         self.samples[env_ids] += counts
 
-    def observations(self, env_ids):
+    def observations(self, env_ids, *, episode_cursor=None):
         result = AudioArraySensorData.allocate(
             num_envs=len(env_ids),
             max_observations=self.max_observations,
@@ -242,9 +244,25 @@ class TorchPerception:
             sizes = {267: (266, 267), 533: (533, 534), 800: (800,), 1600: (1600,)}.get(
                 self.window_samples, ()
             )
-        block_limit = sizes[-1] if sizes else self.window_samples
-        current_start = self.last_processed[env_ids].maximum(
-            (counts - block_limit).clamp_min(0)
+        rate = {267: 60, 533: 30}.get(self.window_samples)
+        block_limit = self.window_samples
+        width = block_limit
+        if rate:
+            # On deferred reads a fixed 267/534 samples can borrow the
+            # previous tick's last sample. Anchor both edges to the episode.
+            block_limit = (16000 + rate - 1) // rate
+            end = counts if episode_cursor is None else episode_cursor[env_ids]
+            # A delayed 30 Hz poll can end on an odd 60 Hz physics tick.
+            tick = ((end + 1) * 60 - 1) // 16000
+            width = torch.where(
+                tick * 16000 // 60 == end,
+                end - (tick - 60 // rate) * 16000 // 60,
+                block_limit,
+            )
+        previous = self.last_processed[env_ids]
+        current_start = previous.maximum(counts - width)
+        self.window_start[env_ids] = torch.where(
+            counts > previous, current_start, self.window_start[env_ids]
         )
         with torch.profiler.record_function("audio.detector"):
             length = counts - current_start
@@ -292,9 +310,7 @@ class TorchPerception:
                             self.localizer.steering[::2],
                             self.localizer.dynamic_tables[0],
                         )
-        active = torch.where(
-            counts > self.last_processed[env_ids], active, self.active[env_ids]
-        )
+        active = torch.where(counts > previous, active, self.active[env_ids])
         self.active[env_ids] = active
         self.last_processed[env_ids] = counts
         if self.localizer is None:

@@ -143,7 +143,7 @@ class GeometryEntityAudio:
         self.time.copy_(end_times)
 
     def observations(self, ids):
-        return self.perception.observations(ids)
+        return self.perception.observations(ids, episode_cursor=self.cursor)
 
     def reset(self, ids):
         for i in ids.cpu().tolist():

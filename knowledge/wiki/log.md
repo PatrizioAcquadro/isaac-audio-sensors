@@ -76,3 +76,9 @@ release references and Markdown whitespace. Raw materials were unchanged.
 
 Documented the bounded entity history, consumer clocks, ownership and scalar
 boundary in the Lab guide, status, roadmap and Phase 7 follow-up.
+
+## 2026-12-15 — update: Fractional observation windows
+
+Documented episode-local detector ranges, deferred 30 and 60 Hz boundaries
+and timing controls. A pulse just before the previous exclusive end reproduced the
+off-by-one error before the fix.

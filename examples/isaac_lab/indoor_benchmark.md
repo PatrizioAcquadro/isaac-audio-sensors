@@ -201,6 +201,19 @@ at 15 and then 30 Hz. Reverse both orders in the second block.
 | `full` (default) | Add history, detection, localization, projection and copying all Lab fields to the host. |
 | `record` | Also copy each received block from CUDA, construct the signal block and append to a continuous float WAV using the SDK writer. The writer follows any observation read on the tick. |
 
+The checkout uses the [public waveform reader](../../knowledge/wiki/topics/isaac-lab-integration.md#received-audio-on-cuda)
+for full and recorded runs. The benchmark checks every returned range and
+channel mask. For cost comparisons, `--pcm-access disabled` and `enabled`
+keep the old scoring tap, with reader support respectively off and on.
+`--pcm-access public` consumes the stream. The acquisition-only control and
+older SDKs still require the tap. The native pre-effect scoring reference
+is always separate. The acquisition fence includes capture submission and
+the device checks. WAV writing happens after readiness and affects the next tick.
+
+Use `--observation-hz 10` (default), `20`, `30` or `60` for timing. The target
+is 98% of the requested rate with unchanged 50 ms processing and 100 ms
+scheduled delay limits. Passing does not imply a one-tick deadline at 60 Hz.
+The maintained indoor quality scorer requires 10 Hz.
 Use the quality and replay commands only for `full` and `record`. Check the
 actual latest-sample and observation timestamps, physics steps, render generations,
 camera frame numbers and valid pixels in `report.json`. Adjacent identical RGB

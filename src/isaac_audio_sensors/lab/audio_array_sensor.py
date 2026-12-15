@@ -249,7 +249,13 @@ class AudioArraySensor(SensorBase):
         }
         if self._entity_backend is not None:
             p = self._entity_backend.perception
+            cursor = self._entity_backend.cursor
+            segment = cursor - p.samples
             result.update(
+                acquired_samples=cursor.clone(),
+                observation_start_sample=segment + p.window_start,
+                observation_end_sample=segment + p.last_processed,
+                observation_valid=p.last_processed > p.window_start,
                 context_samples=p.samples.clamp(
                     max=p.localizer.context_samples if p.localizer else 12000
                 ).clone(),

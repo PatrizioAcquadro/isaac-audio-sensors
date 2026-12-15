@@ -40,7 +40,7 @@ def distribution(values):
     )
 
 
-def summarize(rows, envs, elapsed_s, *, paced=True):
+def summarize(rows, envs, elapsed_s, *, paced=True, observation_hz=10):
     updates = [r for r in rows if "sdk_ready_ms" in r]
     steady = [r for r in updates if r["phase"] == "steady"]
     active = [r for r in steady if r["events"] > 0]
@@ -83,7 +83,7 @@ def summarize(rows, envs, elapsed_s, *, paced=True):
         )
         if steady
         else None,
-        "window_work_ms": window_work(rows),
+        "window_work_ms": window_work(rows, observation_hz),
     }
     result["interactive_timing_pass"] = bool(
         paced
@@ -93,19 +93,19 @@ def summarize(rows, envs, elapsed_s, *, paced=True):
         and not result["discontinuities"]
         and result["last_tick_backlog"] <= 5
         and result["deadline_drift_ms"] <= 100
-        and result["updates_per_wall_s"] >= 9.8
+        and result["updates_per_wall_s"] >= 0.98 * observation_hz
         and result["steady_delivery_over_100ms"] == 0
     )
     return result
 
 
-def window_work(rows):
-    """All six acquisitions plus inference; final-chunk latency is separate."""
+def window_work(rows, observation_hz=10):
+    """All acquisitions plus inference; final-chunk latency is separate."""
     sdk, pipeline = [], []
     for i, row in enumerate(rows):
         if "sdk_ready_ms" not in row or row["phase"] != "steady":
             continue
-        window = rows[max(0, i - 5) : i + 1]
+        window = rows[max(0, i + 1 - 60 // observation_hz) : i + 1]
         work = sum(r["acquire_wall_ms"] for r in window[:-1]) + row["sdk_ready_ms"]
         sdk.append(work)
         pipeline.append(
@@ -589,6 +589,7 @@ def _measure(sensor, sim, camera, args, monitor, move, reset, cleanup):
     torch.cuda.synchronize()
     origin = time.perf_counter()
     previous_sample = 0
+    stride = 60 // args.observation_hz
     for tick in range(round(seconds * 60)):
         deadline = origin + (tick + 1) / 60
         if args.paced:
@@ -621,7 +622,7 @@ def _measure(sensor, sim, camera, args, monitor, move, reset, cleanup):
         moved = time.perf_counter()
         torch.cuda.synchronize()
         window_end = time.perf_counter()
-        due = (tick + 1) % 6 == 0
+        due = (tick + 1) % stride == 0
         if sensor is not None:
             sensor.update(1 / 60)
             if reader is not None:
@@ -703,10 +704,15 @@ def _measure(sensor, sim, camera, args, monitor, move, reset, cleanup):
                 consumer_cpu_ms=(cpu_ready - cpu_start) * 1000,
                 deadline_to_sdk_ms=(ready - deadline) * 1000,
                 window_age_wall_ms=(
-                    ready - (rows[-6]["window_end_wall"] if len(rows) >= 6 else origin)
+                    ready
+                    - (
+                        rows[-stride]["window_end_wall"]
+                        if len(rows) >= stride
+                        else origin
+                    )
                 )
                 * 1000,
-                observation_audio_age_ms=100.0,
+                observation_audio_age_ms=1000 / args.observation_hz,
                 localization_history_ms=args.context_s * 1000,
                 events=int(fields["observation_mask"][0].sum()),
                 activity_detected=bool(backend.perception.active[0]),
@@ -714,7 +720,10 @@ def _measure(sensor, sim, camera, args, monitor, move, reset, cleanup):
                 angular_errors_deg=errors,
                 source_correct=bool(errors and min(errors) <= 20),
                 complete_set=bool(len(errors) == 1 and errors[0] <= 20),
-                skipped_windows=max(0, (sample - previous_sample) // 1600 - 1),
+                skipped_windows=max(
+                    0,
+                    round((sample - previous_sample) * args.observation_hz / 16000) - 1,
+                ),
                 discontinuities=int(backend.discontinuity_count.max()),
                 unprocessed_samples=int(
                     backend.perception.samples[0] - backend.perception.last_processed[0]
@@ -857,12 +866,21 @@ def _measure(sensor, sim, camera, args, monitor, move, reset, cleanup):
     check_timeline(
         result,
         mode=args.audio_mode,
+        observation_hz=args.observation_hz,
         camera_hz=args.camera_hz if camera is not None else None,
         depth=args.camera_depth,
     )
     if not perceive:
         return result
-    result.update(summarize(rows, args.envs, end - origin, paced=args.paced))
+    result.update(
+        summarize(
+            rows,
+            args.envs,
+            end - origin,
+            paced=args.paced,
+            observation_hz=args.observation_hz,
+        )
+    )
     active_rows = [r for r in rows if r.get("events", 0) > 0]
     result["returned_event_complete_set_rate"] = (
         sum(r["complete_set"] for r in active_rows) / len(active_rows)
@@ -891,7 +909,7 @@ def diagnostics(sensor, sim, camera, args, move):
     for tick in range(60):
         move((tick + 1) / 60)
         sensor.update(1 / 60)
-        if (tick + 1) % 6 == 0:
+        if (tick + 1) % (60 // args.observation_hz) == 0:
             _ = sensor.data
     stages = {}
     scope_times, exclusive_times, stack = {}, {}, []
@@ -976,7 +994,7 @@ def diagnostics(sensor, sim, camera, args, move):
             ]
         ) as profiler:
             active = 0
-            for tick in range(args.diagnostic_updates * 6):
+            for tick in range(args.diagnostic_updates * (60 // args.observation_hz)):
                 camera_due = (
                     camera is not None and (tick + 1) % (60 // args.camera_hz) == 0
                 )
@@ -986,7 +1004,7 @@ def diagnostics(sensor, sim, camera, args, move):
                     _ = camera.data.output["rgb"]
                 move(1 + (tick + 1) / 60)
                 sensor.update(1 / 60)
-                if (tick + 1) % 6 == 0:
+                if (tick + 1) % (60 // args.observation_hz) == 0:
                     active += int(sensor.data.observation_mask.any())
         if args.export_trace:
             profiler.export_chrome_trace(str(args.out / "trace.json"))
@@ -1049,6 +1067,9 @@ def main():
     parser.add_argument("--seconds", type=float, default=30)
     parser.add_argument("--reset-seconds", type=float, default=3)
     parser.add_argument("--paced", action="store_true")
+    parser.add_argument(
+        "--observation-hz", type=int, choices=(10, 20, 30, 60), default=10
+    )
     parser.add_argument("--camera-hz", type=int, choices=(10, 15, 30, 60), default=60)
     parser.add_argument(
         "--workload", choices=("audio", "physics", "render"), default="render"
@@ -1209,7 +1230,7 @@ def main():
                 hardware=subprocess.check_output(["nvidia-smi"], text=True),
                 workload=dict(
                     physics_hz=60,
-                    observation_hz=10,
+                    observation_hz=args.observation_hz,
                     rigid_bodies=64 * args.envs if args.workload != "audio" else 0,
                     camera=(
                         f"shared 640x480 RGB{'/depth' if args.camera_depth else ''} "
@@ -1279,7 +1300,7 @@ def main():
                 sensor = AudioArraySensor(
                     AudioArraySensorCfg(
                         prim_path="/World/Benchmark/env_[0-9]+/Audio",
-                        update_period=0.1,
+                        update_period=1 / args.observation_hz,
                         **(
                             {"audio_history_samples": 1600}
                             if args.pcm_access != "disabled"

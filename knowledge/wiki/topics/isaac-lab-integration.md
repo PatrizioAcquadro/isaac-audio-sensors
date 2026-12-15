@@ -96,6 +96,14 @@ starting with `i = 1`. Rounding each block independently introduces drift.
 | 30 | `1/30` | 2 steps | 533, 533, 534 repeating |
 | 60 | `1/60` | 1 step | 266, 267, 267 repeating |
 
+For entities, `processing_status` reports `acquired_samples` and the latest
+detector interval [`observation_start_sample`, `observation_end_sample`).
+`observation_valid` means that interval contains audio. It can be silent,
+still warming up or cached. Compare the episode and endpoint with your last
+read to identify a new observation. Inspect `context_samples` separately for
+localization. A deferred poll uses the latest interval only. The endpoints
+follow the fractional clock even after skipping shorter and longer ticks.
+
 A faster read still requires a complete causal context. Measure acquisition,
 camera, simulation and consumer work together. A 60 Hz loop has 16.7 ms
 per step. Track actual delivery, late reads and backlog separately from the

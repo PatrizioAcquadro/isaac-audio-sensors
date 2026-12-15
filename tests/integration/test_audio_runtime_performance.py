@@ -139,6 +139,18 @@ def test_clock_check_rejects_corruption_inside_a_complete_window():
     ticks[-1].update(sdk_ready_ms=10, processed_samples=1600, observation_s=0.1)
     trace = dict(rows=ticks, physics_start=180, frame_start=1, render_start=180)
     check_timeline(trace, mode="record", camera_hz=30, depth=True)
+    fast = deepcopy(trace)
+    for tick in fast["rows"]:
+        tick.update(
+            sdk_ready_ms=10,
+            processed_samples=tick["acquired_samples"],
+            observation_s=tick["sensor_s"],
+        )
+    check_timeline(fast, mode="record", camera_hz=30, depth=True, observation_hz=60)
+    del fast["rows"][2]["sdk_ready_ms"]
+    with pytest.raises(ValueError, match="cadence mismatch at step 3"):
+        check_timeline(fast, mode="record", camera_hz=30, depth=True, observation_hz=60)
+
     for index, key, value in (
         (0, "sample_count", 267),
         (2, "acquired_samples", 799),
