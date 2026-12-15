@@ -5,8 +5,6 @@ import wave
 import numpy as np
 import pytest
 
-pytest.importorskip("scipy")
-
 from examples.isaac_lab.indoor_probe import write_probe
 from tools.validation.indoor_runtime_quality import POSITIONS, load_capture, score_live
 
@@ -88,6 +86,7 @@ def test_replay_checks_clocks_masks_and_reset_against_live(tmp_path):
 
 
 def test_live_quality_includes_misses_extras_and_original_audio_time():
+    pytest.importorskip("scipy.optimize")
     data = dict(
         received_power=np.array([[1.0], [1.0], [0.0]]),
         direct_power=np.array([[1.0], [1.0], [0.0]]),

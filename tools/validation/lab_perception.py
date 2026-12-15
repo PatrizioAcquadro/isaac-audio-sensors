@@ -205,7 +205,7 @@ def run_stream(
         diag = frame.diagnostics["perception"]["localization"]
         activity = frame.diagnostics["perception"]["activity_detected"]
         elapsed = time.perf_counter() - start
-        backlog = max(0.0, backlog - 0.1) + elapsed
+        backlog = max(0.0, backlog - PERIOD) + elapsed
         found = np.array(
             [
                 direction(e.estimated_bearing_deg, e.estimated_elevation_deg or 0)
@@ -305,16 +305,15 @@ def summarize(rows):
             active_error = 0
     if active_error:
         active_error_runs.append(active_error * PERIOD)
+    long_runs = sum(d >= 0.5 for d in active_error_runs)
     return dict(
         updates=len(rows),
-        longest_joint_error_s=longest_error * 0.1,
+        longest_joint_error_s=longest_error * PERIOD,
         localization_interruptions=fragments,
         active_incorrect_run_durations_s=active_error_runs,
-        active_long_error_runs=sum(d >= 0.5 for d in active_error_runs),
+        active_long_error_runs=long_runs,
         active_long_error_runs_per_minute=(
-            sum(d >= 0.5 for d in active_error_runs)
-            * 60
-            / (len(active_resolved) * PERIOD)
+            long_runs * 60 / (len(active_resolved) * PERIOD)
         )
         if active_resolved
         else None,
@@ -454,6 +453,12 @@ def case_report(data, rows, *, context_samples=12000):
     }
 
 
+def check_endpoint(time_s, step):
+    """Allow roundoff between division by 10 and multiplication by 0.1."""
+    if not math.isclose(time_s, step * PERIOD, rel_tol=0, abs_tol=1e-9):
+        raise ValueError(f"Incorrect observation timestamp at step {step}.")
+
+
 def parity(cases):
     """Compare the lanes on the same updates, independently of acoustic truth."""
     agreements, activity, errors = [], [], []
@@ -462,11 +467,8 @@ def parity(cases):
         for step, (actual, reference) in enumerate(
             zip(rows["cuda"], rows["scalar"], strict=True), start=1
         ):
-            if any(
-                not math.isclose(row["time_s"], step * PERIOD, rel_tol=0, abs_tol=1e-6)
-                for row in (actual, reference)
-            ):
-                raise ValueError("Parity requires aligned 100 ms updates.")
+            check_endpoint(actual["time_s"], step)
+            check_endpoint(reference["time_s"], step)
             result = score(actual["directions"], reference["directions"])
             agreements.append(result["count"])
             activity.append(actual["activity"] == reference["activity"])

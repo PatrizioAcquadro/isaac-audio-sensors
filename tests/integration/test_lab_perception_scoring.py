@@ -271,5 +271,5 @@ def test_parity_requires_measured_directions_and_matching_activity():
     assert result["direction_difference_p95_deg"] == 0
     assert result["passed"]
     cuda["time_s"] = 0.2
-    with pytest.raises(ValueError, match="aligned"):
+    with pytest.raises(ValueError, match="timestamp"):
         parity(cases)

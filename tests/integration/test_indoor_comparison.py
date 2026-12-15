@@ -3,11 +3,11 @@ import pytest
 
 from tools.validation.indoor_comparison import (
     HOP,
-    channel_power,
     metrics,
     reflection_inputs,
     score_predictions,
 )
+from tools.validation.indoor_runtime_quality import channel_power
 
 
 def test_channel_shared_gain_preserves_residual_and_flags_missing_direct():
@@ -45,7 +45,7 @@ def test_duplicates_and_quiet_extras_exclude_unresolved_tails():
     )
     predictions = [
         dict(
-            time_s=i / 10,
+            time_s=i * 0.1,
             activity=True,
             diagnostic={"status": "events"},
             ambiguity_count=0,
@@ -59,6 +59,6 @@ def test_duplicates_and_quiet_extras_exclude_unresolved_tails():
     assert result["multiple_peak_windows"] == result["duplicate_peaks"] == 1
     assert result["active_extras"] == result["quiet_extras"] == 2
     assert result["misses"] == 1
-    predictions[1]["time_s"] = 0.1
+    predictions[1]["time_s"] += 1 / 16000
     with pytest.raises(ValueError, match="timestamp"):
         score_predictions(predictions, data)

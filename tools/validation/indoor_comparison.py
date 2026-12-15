@@ -12,13 +12,13 @@ from pathlib import Path
 import numpy as np
 
 from tools.validation import lab_perception as evaluation
-from tools.validation.indoor_runtime_quality import direct_pcm, load_capture
+from tools.validation.indoor_runtime_quality import (
+    channel_power,
+    direct_pcm,
+    load_capture,
+)
 
 HOP = evaluation.HOP
-
-
-def channel_power(x):
-    return np.square(x.astype(float)).reshape(len(x), -1, HOP).mean(-1)
 
 
 def reflection_inputs(data, room, direct, *, constant_region=slice(None)):
@@ -27,15 +27,16 @@ def reflection_inputs(data, room, direct, *, constant_region=slice(None)):
     if room.shape != direct.shape or room.shape != received.shape:
         raise ValueError("Room, direct and received samples must align")
     noise = received - room
-    for x, key in (
-        (room, "received_power"),
-        (direct, "direct_power"),
-        (noise, "noise_power"),
+    room_power = channel_power(room)
+    direct_power = channel_power(direct)
+    for power, key in (
+        (room_power, "received_power"),
+        (direct_power, "direct_power"),
+        (channel_power(noise), "noise_power"),
     ):
-        power = channel_power(x).max(0)
-        if not np.array_equal(power, data[key].reshape(-1)):
+        if not np.array_equal(power.max(0), data[key].reshape(-1)):
             raise ValueError(f"Saved {key} does not match the waveform")
-    d, r = [channel_power(x).mean(0) for x in (direct, room)]
+    d, r = direct_power.mean(0), room_power.mean(0)
     if not d[constant_region].sum():
         raise ValueError("Constant gain needs a nonempty direct signal")
     constant = np.sqrt(r[constant_region].sum() / d[constant_region].sum())
@@ -79,8 +80,7 @@ def score_predictions(predictions, data, threshold_db=0.0):
     """Rescore predictions at their original endpoints when masks change."""
     rows = []
     for i, (p, _) in enumerate(zip(predictions, data["directions"], strict=True)):
-        if p["time_s"] != (i + 1) / 10:
-            raise ValueError(f"Incorrect observation timestamp at step {i + 1}")
+        evaluation.check_endpoint(p["time_s"], i + 1)
         row = evaluation.assess(
             np.asarray(p["directions"]).reshape(-1, 3),
             p["diagnostic"],

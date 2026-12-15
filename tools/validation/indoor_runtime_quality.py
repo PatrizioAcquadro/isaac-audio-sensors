@@ -209,6 +209,11 @@ def direct_pcm(directory, report):
     return np.concatenate(chunks, axis=-1)
 
 
+def channel_power(pcm, size=evaluation.HOP):
+    """Mean square per channel in nonoverlapping scoring windows."""
+    return np.square(pcm.astype(float)).reshape(len(pcm), -1, size).mean(-1)
+
+
 def received_reference(directory, report):
     """Save power and truth for scoring, separate from the inference input."""
     args = SimpleNamespace(**report["args"])
@@ -218,21 +223,19 @@ def received_reference(directory, report):
     if direct.shape != samples.shape or emitted.shape != samples.shape:
         raise ValueError("Reference, source and live PCM shapes disagree")
 
-    def power(pcm, size=1600):
-        return np.square(pcm.astype(float)).reshape(4, -1, size).mean(-1).max(0)
-
-    times = np.arange(1, samples.shape[1] // 1600 + 1) / 10
+    noise = samples - emitted
+    times = np.arange(1, samples.shape[1] // evaluation.HOP + 1) / 10
     data = dict(
         samples=samples,
         positions=POSITIONS,
         sample_rate_hz=16000,
-        received_power=power(emitted)[:, None],
-        direct_power=power(direct)[:, None],
-        noise_power=power(samples - emitted),
+        received_power=channel_power(emitted).max(0)[:, None],
+        direct_power=channel_power(direct).max(0)[:, None],
+        noise_power=channel_power(noise).max(0),
         # Separate 10 ms boundaries for bursts and pauses inside scoring bins.
-        direct_power_10ms=power(direct, 160),
-        received_power_10ms=power(emitted, 160),
-        noise_power_10ms=power(samples - emitted, 160),
+        direct_power_10ms=channel_power(direct, 160).max(0),
+        received_power_10ms=channel_power(emitted, 160).max(0),
+        noise_power_10ms=channel_power(noise, 160).max(0),
         scheduled_count=np.ones(len(times)),
         directions=np.array([evaluation.direction(bearing_at(t, args)) for t in times])[
             :, None
