@@ -157,7 +157,7 @@ class AudioPerceptionPipeline:
                 "status": "unavailable"
                 if self._doa_component is not None
                 else "disabled",
-                "reason": "not_run",
+                "reason": "not_run" if valid_indices else "no_valid_channels",
             },
         }
         signal_observations: tuple[AudioObservation, ...] = ()
@@ -278,8 +278,24 @@ class AudioPerceptionPipeline:
                         doa_diagnostics["consumer"] = {
                             "temporal_stability": temporal_diagnostics,
                         }
+                    # Describe the public result after temporal abstention, not
+                    # the raw estimator peak or the presence of an activity slot.
+                    unavailable = doa.ambiguity_class in (
+                        "insufficient_context",
+                        "unsupported_geometry",
+                        "unsupported_sample_rate",
+                    )
+                    perception_diagnostics["localization"] = {
+                        "status": "unavailable" if unavailable else "events",
+                        "resolved": doa.estimated_bearing_deg is not None,
+                        "reason": doa.ambiguity_class,
+                    }
                     observation_diagnostics["doa_estimator"] = doa_diagnostics
                 elif self._doa_estimator is not None:
+                    perception_diagnostics["localization"] = {
+                        "status": "unavailable",
+                        "reason": "fewer_than_two_valid_channels",
+                    }
                     observation_diagnostics["doa_skipped"] = (
                         "fewer_than_two_valid_channels"
                     )

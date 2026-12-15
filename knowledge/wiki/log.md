@@ -325,3 +325,9 @@ Checked the allowed tree, page index, links, headings and whitespace.
 Verified the study counts against saved observations, including unavailable
 scores, ambiguity, startup, parity and failed quality screens. Confirmed
 that the implementation and earlier benchmark files are unchanged.
+
+## 2026-12-15 — update: Correct single-estimator frame status
+
+Documented the distinction between post-policy resolution and raw
+estimator output in the public contract. Reviewed the 400 ms impact
+reproduction and checked inactive, missing, warm-up and ambiguous states.

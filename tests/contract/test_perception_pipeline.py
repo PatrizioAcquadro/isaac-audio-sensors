@@ -141,6 +141,14 @@ def test_inactive_and_detector_free_frames_have_no_observations() -> None:
         _block(), _array(), frame_id="detector_free"
     )
 
+    with_doa = AudioPerceptionPipeline(
+        activity_detector=FakeDetector(False),
+        doa_estimator=FakeEstimator(DoaEstimate(estimated_bearing_deg=0.0)),
+    ).process(_block(), _array(), frame_id="inactive_with_doa")
+    assert with_doa.diagnostics["perception"]["localization"] == {
+        "status": "no_events",
+        "reason": "inactive_mixture",
+    }
     assert inactive.observations == ()
     assert detector_free.observations == ()
     assert len(detector.calls) == 1
@@ -250,6 +258,11 @@ def test_active_signal_creates_one_observation_and_preserves_unresolved_doa() ->
     assert observation.origin is ObservationOrigin.SIGNAL_DERIVED
     assert observation.detector_id == "fake"
     assert observation.detection_score == 0.8
+    assert frame.diagnostics["perception"]["localization"] == {
+        "status": "events",
+        "resolved": False,
+        "reason": "two_mic_front_back",
+    }
     assert observation.doa is unresolved
     assert len(estimator.calls) == 1
 
@@ -277,6 +290,10 @@ def test_one_valid_channel_reaches_detector_and_skips_estimator() -> None:
     assert not detector_samples.flags.writeable
     assert estimator.calls == []
     assert frame.observations[0].doa is None
+    assert frame.diagnostics["perception"]["localization"] == {
+        "status": "unavailable",
+        "reason": "fewer_than_two_valid_channels",
+    }
     assert frame.channel_validity == {"left": False, "right": True}
     assert frame.aggregate_per_mic_rms == pytest.approx(
         {"left": np.sqrt(7.5), "right": np.sqrt(43.5)}
@@ -344,6 +361,9 @@ def test_fully_invalid_block_skips_all_perception() -> None:
         frame_id="invalid",
     )
 
+    assert frame.diagnostics["perception"]["localization"]["reason"] == (
+        "no_valid_channels"
+    )
     assert detector.calls == []
     assert estimator.calls == []
     assert frame.observations == ()
@@ -403,6 +423,12 @@ def test_opposite_jump_requires_next_active_confirmation() -> None:
         for frame in frames[:4]
     )
     assert frames[4].observations[0].doa.estimated_bearing_deg == 0.0
+    states = [f.diagnostics["perception"]["localization"] for f in frames]
+    assert states[0]["status"] == "unavailable"
+    assert states[0]["reason"] == "insufficient_context"
+    assert states[4] == {"status": "events", "resolved": True, "reason": None}
+    assert states[5]["resolved"] is False
+    assert states[5]["reason"] == "temporal_instability"
     unstable = frames[5].observations[0]
     assert unstable.doa.estimated_bearing_deg is None
     assert unstable.doa.ambiguity_class == "temporal_instability"
