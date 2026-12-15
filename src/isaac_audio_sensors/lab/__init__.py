@@ -15,11 +15,15 @@ __all__ = [
     "AudioArraySensor",
     "AudioArraySensorCfg",
     "AudioArraySensorData",
+    "AudioBatch",
+    "AudioReader",
     "EntityBindingCfg",
     "SourceEntityCfg",
 ]
 
 _EXPORTS = {
+    "AudioBatch": ("waveform", "AudioBatch"),
+    "AudioReader": ("waveform", "AudioReader"),
     "AudioArraySensor": ("audio_array_sensor", "AudioArraySensor"),
     "AudioArraySensorCfg": ("audio_array_sensor_cfg", "AudioArraySensorCfg"),
     "AudioArraySensorData": ("audio_array_sensor_data", "AudioArraySensorData"),

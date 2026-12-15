@@ -549,7 +549,10 @@ def _measure(sensor, sim, camera, args, monitor, move, reset, cleanup):
     frame_trace = []
     poses = []
     previous_rgb = None
-    ingest = backend.perception.ingest if backend else None
+    # Only acquisition-only, older SDKs and matched baseline controls need
+    # the original independent tap. Normal capture reads the public stream.
+    reader = sensor.audio_reader() if perceive and args.pcm_access == "public" else None
+    public_checks = []
 
     def capture(ids, values, counts):
         # All environments share acquisition clocks; row zero has no padded samples.
@@ -560,7 +563,8 @@ def _measure(sensor, sim, camera, args, monitor, move, reset, cleanup):
         if perceive:
             return ingest(ids, values, counts)
 
-    if backend:
+    if backend and reader is None:
+        ingest = backend.perception.ingest
         cleanup.callback(setattr, backend.perception, "ingest", ingest)
         backend.perception.ingest = capture
     # One-voice native reference before noise/electronics, never inference input.
@@ -620,6 +624,19 @@ def _measure(sensor, sim, camera, args, monitor, move, reset, cleanup):
         due = (tick + 1) % 6 == 0
         if sensor is not None:
             sensor.update(1 / 60)
+            if reader is not None:
+                started = time.perf_counter()
+                block = reader.read(267)
+                size = (tick + 1) * 16000 // 60 - tick * 16000 // 60
+                chunks.append(block.samples[:1, :, :size])
+                valid_counts.append(block.valid_samples[0])
+                public_checks.append(
+                    (block.start_sample == tick * 16000 // 60)
+                    & (block.end_sample == (tick + 1) * 16000 // 60)
+                    & (block.lost_samples == 0)
+                    & block.channel_validity.all(1)
+                )
+                capture_times.append((time.perf_counter() - started) * 1000)
             acquired_event = torch.cuda.Event(enable_timing=True)
             acquired_event.record()
             submitted = time.perf_counter()
@@ -741,6 +758,10 @@ def _measure(sensor, sim, camera, args, monitor, move, reset, cleanup):
         start = time.perf_counter()
         recorder.writer.close()
         result["writer_close_ms"] = (time.perf_counter() - start) * 1000
+    if public_checks and not torch.stack(public_checks).all():
+        raise ValueError(
+            "Public audio delivery lost samples or changed channel validity"
+        )
     if backend:
         start = time.perf_counter()
         if chain is not None:
@@ -1013,6 +1034,13 @@ def main():
         help="Benchmark control. Record appends received PCM to a live WAV.",
     )
     parser.add_argument(
+        "--pcm-access",
+        choices=("auto", "disabled", "enabled", "public"),
+        default="auto",
+        help="Full/record capture. Auto uses public reads on supported SDKs. "
+        "Disabled and enabled retain the private scoring tap as matched controls.",
+    )
+    parser.add_argument(
         "--export-trace",
         action="store_true",
         help="Save the optional large diagnostic trace",
@@ -1107,6 +1135,8 @@ def main():
         parser.error("Measurement durations must end on a 100 ms observation boundary")
     if args.audio_mode != "full" and args.envs != 1:
         parser.error("Matched controls require one environment")
+    if args.audio_mode in ("off", "acquire") and args.pcm_access != "auto":
+        parser.error("--pcm-access requires full or record mode")
     args.asset = args.asset.resolve(strict=True)
     args.out.mkdir(parents=True, exist_ok=False)
     # Public source paths must stay inside this checkout. Preserve the input bytes.
@@ -1238,10 +1268,23 @@ def main():
             if args.audio_mode == "off":
                 evidence["workload"]["backend"] = "disabled"
             else:
+                supported = hasattr(AudioArraySensor, "audio_reader")
+                if args.pcm_access == "auto":
+                    args.pcm_access = (
+                        "public"
+                        if supported and args.audio_mode != "acquire"
+                        else "disabled"
+                    )
+                evidence["workload"]["pcm_access"] = args.pcm_access
                 sensor = AudioArraySensor(
                     AudioArraySensorCfg(
                         prim_path="/World/Benchmark/env_[0-9]+/Audio",
                         update_period=0.1,
+                        **(
+                            {"audio_history_samples": 1600}
+                            if args.pcm_access != "disabled"
+                            else {}
+                        ),
                         energy_threshold_dbfs=-60.0,
                         doa_enabled=True,
                         max_observations=32,

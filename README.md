@@ -88,7 +88,7 @@ Current source version: `3.0.0`. Use the [v3.0.0 tag](https://github.com/Patrizi
 | --- | --- | --- |
 | **Python / CLI** | Configuration, analytic simulation, perception, recording, and replay without a simulator | [Core examples](examples/core) · [Setup guide](knowledge/wiki/topics/getting-started.md) |
 | **Isaac Sim** | Live USD scenes, moving sources, and robot-mounted arrays | [Scene binding recipe](examples/isaac_sim/live_audio_lab.py) · [Sim guide](knowledge/wiki/topics/isaac-sim-and-kit.md) |
-| **Isaac Lab** | CUDA perception and fixed-shape, masked observations for learning | [Observation recipe](examples/isaac_lab/isaac_lab_audio_observation.py) · [Lab guide](knowledge/wiki/topics/isaac-lab-integration.md) |
+| **Isaac Lab** | CUDA waveforms and masked observations for learning | [Live PCM example](examples/isaac_lab/live_waveform.py) · [Observation recipe](examples/isaac_lab/isaac_lab_audio_observation.py) · [Lab guide](knowledge/wiki/topics/isaac-lab-integration.md) |
 | **Kit extension** | Interactive scene authoring, monitoring, recording, and export | [Extension setup](knowledge/wiki/topics/isaac-sim-and-kit.md) · [Release archive](https://github.com/PatrizioAcquadro/isaac-audio-sensors/releases/tag/v3.0.0) |
 
 Isaac Sim, Isaac Lab, Kit, CUDA, and Torch are user-managed runtime dependencies. The Python core imports without them. The packaged Kit extension targets **Linux x86_64, Kit 110.1, and Python 3.12** and includes its audio dependencies. Native Geometry providers require [separate setup](knowledge/wiki/topics/geometry-acoustics.md).
@@ -101,6 +101,10 @@ make smoke-isaac-sim
 make smoke-isaac-lab
 make smoke-kit
 ```
+
+From this checkout, run `PYTHONPATH=src isaaclab -p examples/isaac_lab/live_waveform.py`
+to compute 20 Hz microphone RMS and 10 Hz bearings from the same generated
+signal. [Configure the history and read valid ranges](knowledge/wiki/topics/isaac-lab-integration.md#received-audio-on-cuda).
 
 Set `ISAAC_LAB_ROOT` or `ISAAC_LAB_PYTHON` if your launcher is outside the default `~/IsaacLab`. The Lab smoke requires a working CUDA GPU. See [runtime validation](knowledge/wiki/topics/validation-and-release.md) for prerequisites and optional native providers.
 

@@ -24,11 +24,9 @@ acquisition, changing the room or writing an adapter to private SDK internals.
 | Train across environments | Demonstrate a minimal batched policy input for a learning loop. Change one environment and reset another while unaffected streams continue. Report sensor throughput separately from optimizer speed or task success. |
 
 **Current boundary.** [Core and recordings](../topics/public-contracts-and-recording.md)
-already expose microphone samples. The public [Isaac Lab sensor](../topics/isaac-lab-integration.md)
-exposes masked observations. **Direct, opt-in access to the live batched mixture
-in Lab is a product target.** Define its buffering, device, lifetime and overflow
-behavior before relying on it. Measure the cost when enabled and verify unchanged
-behavior when disabled. A Core plugin does not automatically run on CUDA.
+expose microphone samples. The [Lab entity sensor](../topics/isaac-lab-integration.md#received-audio-on-cuda)
+on main provides opt-in batched CUDA reads alongside masked observations.
+The scalar binding remains observation-driven. A Core plugin does not automatically run on CUDA.
 
 **Portability test.** Start with a four-channel moving mount. Repeat with a
 different robot mount and microphone layout using public configuration and

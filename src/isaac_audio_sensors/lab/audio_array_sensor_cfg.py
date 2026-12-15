@@ -38,6 +38,7 @@ class AudioArraySensorCfg(SensorBaseCfg):
     localization_peak_contrast: bool = False
     localization_dynamic: bool = False
     localization_adaptive: bool = False
+    audio_history_samples: int = 0
 
     def validate_config(self) -> None:
         if not str(self.prim_path).strip():
@@ -48,6 +49,9 @@ class AudioArraySensorCfg(SensorBaseCfg):
             raise ValueError(f"Unknown backend {self.backend!r}.")
         _validate_capacity(self.max_observations, "max_observations")
         _validate_capacity(self.max_doa_candidates, "max_doa_candidates")
+        _validate_capacity(self.audio_history_samples, "audio_history_samples")
+        if self.audio_history_samples > 16000:
+            raise ValueError("audio_history_samples cannot exceed 16000 (one second).")
         if self.energy_threshold_dbfs is not None:
             if isinstance(self.energy_threshold_dbfs, bool) or not isinstance(
                 self.energy_threshold_dbfs, Real

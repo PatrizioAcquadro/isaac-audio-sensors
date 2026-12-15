@@ -211,6 +211,21 @@ def test_cfg_and_data_contract_are_minimal_and_fixed_shape():
     cfg = AudioArraySensorCfg(prim_path="/World/Audio", max_observations=2)
     cfg.validate()
 
+    assert cfg.audio_history_samples == 0
+    for capacity in (True, -1, 16001):
+        with pytest.raises((TypeError, ValueError), match="audio_history_samples"):
+            AudioArraySensorCfg(
+                prim_path="/World/Audio", audio_history_samples=capacity
+            ).validate()
+    disabled = SimpleNamespace(is_initialized=True, _history=None)
+    with pytest.raises(RuntimeError, match="audio_history_samples"):
+        AudioArraySensor._require_history(disabled)
+    scalar = SimpleNamespace(
+        is_initialized=False,
+        cfg=SimpleNamespace(energy_threshold_dbfs=-60, audio_history_samples=1600),
+    )
+    with pytest.raises(ValueError, match="bind_entities"):
+        AudioArraySensor.bind_reference(scalar, [], [])
     assert cfg.doa_enabled is False
     assert cfg.localization_context_s == 0.75
     assert cfg.localization_dereverberation is True

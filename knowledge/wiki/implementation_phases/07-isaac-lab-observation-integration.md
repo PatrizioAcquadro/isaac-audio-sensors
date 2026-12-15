@@ -78,6 +78,12 @@ phases of the [30 and 60 Hz sample clock](../topics/isaac-lab-integration.md#obs
 See [adaptive evidence](../experiments/sdk-adaptive-localization.md) for
 limits on weak arrivals, reflection rejection and sustained delivery.
 
+#### Live PCM follow-up on December 15, 2026
+
+Paper step 4F added [owned reads](../topics/isaac-lab-integration.md#received-audio-on-cuda)
+from both entity producers. The same contiguous history supplies observations
+and independent waveform readers. Scalar acquisition remains lazy.
+
 ## Artifacts
 
 The [36-recording reference](../experiments/lab-perception-runtime.md)

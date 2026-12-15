@@ -8,9 +8,8 @@ You can import `isaac_audio_sensors.lab` before starting Isaac. Initialize
 
 Choose `bind_entities` for live poses and CUDA perception. Choose
 `bind_reference` for scalar processing of snapshots. Both return the
-same [observation fields](#observation-contract). For raw multichannel
-samples use [Core or recorded sessions](public-contracts-and-recording.md).
-Live waveform access remains on the [roadmap](../decisions/publication-roadmap.md).
+same [observation fields](#observation-contract). Entity bindings also expose opt-in
+[received audio](#received-audio-on-cuda).
 
 ## Configuration
 
@@ -35,6 +34,52 @@ before setting capacity. A two-microphone entity requires adaptive mode and
 a horizontal baseline. Allow two candidate slots to keep both mirror bearings.
 The default sparse path needs noncollinear microphones. Keep observation slots
 for every event you want to retain, and inspect truncation counts.
+
+## Received audio on CUDA
+
+For either entity backend, set `audio_history_samples` to 1–16,000 in
+`AudioArraySensorCfg`. Zero (default) disables reads and allocates no reader
+state. The [runnable example](../../../examples/isaac_lab/live_waveform.py)
+uses a scripted robot root, four microphones and the generated probe.
+
+```python
+# After binding and simulation initialization, before the first update
+reader = sensor.audio_reader()
+for tick in range(1, 61):
+    sim.step(render=False)
+    sensor.update(1 / 60)
+    if tick % 3 == 0:
+        block = reader.read(800)  # requires at least 800 history samples
+        rms = (block.samples.square().sum(-1) / block.valid_samples[:, None].clamp_min(1)).sqrt()
+    if tick % 6 == 0:
+        data = sensor.data
+        bearings = data.bearing_deg[data.bearing_deg_mask]
+```
+
+Each reader starts at the current acquisition endpoint. Read the oldest
+unread prefix up to the requested width. A smaller read leaves a backlog.
+Read again to drain it. `sensor.read_audio(width)` instead returns the latest
+history without moving any cursor. Omit the width for the configured capacity.
+The SDK gathers from perception's existing contiguous history. It neither
+renders again nor synchronizes to size a result. Use ordered calls on the
+simulation stream. Keep a returned batch as a snapshot. Its tensors can be
+modified without affecting the sensor, the reader or future updates. Readers
+survive selective reset and expire on simulator invalidation.
+
+| AudioBatch field | Meaning |
+| --- | --- |
+| `samples` | CUDA float32 [N, C, width] in `microphone_ids` order, after propagation and enabled effects. `microphone_positions_m` gives matching array-local positions. No source axis. |
+| `valid_samples`, `channel_validity` | Per-row valid prefix length and [N, C] Boolean mask. Ignore the zero-padded suffix. A present silent channel remains valid. |
+| `episode_id`, `start_sample`, `end_sample` | Per-row integer reset generation and half-open episode range. `start_time_s` and `end_time_s` divide by `sample_rate_hz` (16,000). |
+| `elapsed_s`, `acquired_samples` | Episode physics time and its sample endpoint. These can lead the block. Neither is wall readiness. |
+| `fresh`, `discontinuity` | A reader has fresh data only for nonempty rows. A boundary indicates reset, producer break or loss since the previous read. A snapshot has no freshness comparison (`None`) and flags a boundary at its left edge. |
+| `stream_start_sample`, `lost_samples`, `overflow_samples` | On a reader, lost positions are [stream_start_sample − lost_samples, stream_start_sample) across episodes, including skipped intervals and unread samples discarded at reset. Overflow counts the subset evicted from the current contiguous segment by capacity. History queries report zero reader loss. |
+
+An old episode or a pre-gap suffix never shares a block with new data.
+Inspect loss even on empty reads. Memory for a result scales with the selected
+width. Holding every result indefinitely retains those caller-owned copies.
+The scalar reference renders lazily on observation reads and rejects the live
+option. For scalar PCM use the signal block returned by Core `simulate_frame`.
 
 ## Observation cadence
 
@@ -188,6 +233,8 @@ measures delivery and direction quality under load. See [Phase 7](../implementat
 for the original validation scope.
 
 ## Version Notes
+
+- December 15, 2026. Added optional owned PCM history and independent readers.
 
 - December 2026. One pose gap counts once across recovery. CUDA grid exclusion
   agrees with Core at 20°. Peak contrast, dynamic and adaptive processing are

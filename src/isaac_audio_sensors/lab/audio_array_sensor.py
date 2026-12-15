@@ -15,6 +15,7 @@ from isaac_audio_sensors.core.types import AudioSceneSnapshot
 from isaac_audio_sensors.lab.audio_array_sensor_data import AudioArraySensorData
 from isaac_audio_sensors.lab.entity_binding import EntityBinding, EntityBindingCfg
 from isaac_audio_sensors.lab.reference_backend import ReferenceBackend
+from isaac_audio_sensors.lab.waveform import AudioBatch, AudioReader, _AudioHistory
 
 if TYPE_CHECKING:
     from isaac_audio_sensors.lab.audio_array_sensor_cfg import AudioArraySensorCfg
@@ -24,6 +25,7 @@ class AudioArraySensor(SensorBase):
     """Convert entity tensors or pure snapshots into batched RL observations."""
 
     def __init__(self, cfg: AudioArraySensorCfg) -> None:
+        self._history: _AudioHistory | None = None
         self._data: AudioArraySensorData | None = None
         self._entity_binding: EntityBinding | None = None
         self._entity_backend = None
@@ -40,6 +42,21 @@ class AudioArraySensor(SensorBase):
             raise RuntimeError("AudioArraySensor is not initialized.")
         self._update_outdated_buffers()
         return self._data
+
+    def _require_history(self) -> _AudioHistory:
+        if not self.is_initialized:
+            raise RuntimeError("AudioArraySensor is not initialized.")
+        if self._history is None:
+            raise RuntimeError("Set audio_history_samples > 0 before binding entities.")
+        return self._history
+
+    def read_audio(self, max_samples: int | None = None) -> AudioBatch:
+        """Snapshot recent received samples without polling observations."""
+        return self._require_history().read(max_samples)
+
+    def audio_reader(self) -> AudioReader:
+        """Subscribe to new audio starting at the current acquisition endpoint."""
+        return AudioReader(self._require_history())
 
     def update(self, dt: float, force_recompute: bool = False) -> None:
         """Advance a double-precision episode clock; reads consume only past audio."""
@@ -96,6 +113,11 @@ class AudioArraySensor(SensorBase):
             raise ValueError(
                 "energy_threshold_dbfs is required by the reference binding."
             )
+        if self.cfg.audio_history_samples:
+            raise ValueError(
+                "Live audio requires bind_entities(). The scalar reference renders "
+                "on observation reads. Use Core simulate_frame() for scalar PCM."
+            )
         self._reference_backend = ReferenceBackend(
             backend_id=self.cfg.backend,
             speed_of_sound_mps=float(self.cfg.speed_of_sound_mps),
@@ -136,7 +158,10 @@ class AudioArraySensor(SensorBase):
             self._audio_last_update[mask_torch] = 0
             self._audio_compensation[mask_torch] = 0
         if self._entity_backend is not None:
-            self._entity_backend.reset(torch.nonzero(mask_torch).flatten())
+            ids = torch.nonzero(mask_torch).flatten()
+            if self._history is not None:
+                self._history.reset(ids)
+            self._entity_backend.reset(ids)
         if self._reference_backend is not None:
             env_ids_torch = torch.nonzero(
                 mask_torch,
@@ -148,6 +173,7 @@ class AudioArraySensor(SensorBase):
         if hasattr(self._entity_backend, "close"):
             self._entity_backend.close()
         self._entity_backend = None
+        self._history = None
         super()._invalidate_initialize_callback(event)
 
     def _initialize_impl(self) -> None:
@@ -176,6 +202,11 @@ class AudioArraySensor(SensorBase):
             else:
                 self._entity_backend = EntityAudioBackend(
                     self._entity_binding, self.cfg
+                )
+
+            if self.cfg.audio_history_samples:
+                self._history = _AudioHistory(
+                    self._entity_backend, self.cfg.audio_history_samples
                 )
 
     def _update_buffers_impl(self, env_mask: wp.array) -> None:

@@ -16,7 +16,7 @@ short cues and transfer to physical microphones remain open.
 | [Python and CLI](topics/getting-started.md) | Configure standalone or robot-mounted arrays. Simulate free-field or half-space propagation, detect activity, estimate directions and export multichannel audio. Closed rooms use the optional room solver. |
 | [Recording and replay](topics/public-contracts-and-recording.md) | Store aligned samples and frames, keep privileged supervision separate, recover interrupted sessions and prepare learning splits. |
 | [Isaac Sim and Kit](topics/isaac-sim-and-kit.md) | Attach sensors, discover emitters, inspect results and record. Optional [native Geometry](topics/geometry-acoustics.md) adds material transmission, specular reflections, selected-route diffraction and diffuse pressure. |
-| [Isaac Lab](topics/isaac-lab-integration.md) | Acquire from simulated entities and read fixed-shape, masked observations on CUDA. A scalar binding supplies a reference. Public access to live Lab waveforms is planned. |
+| [Isaac Lab](topics/isaac-lab-integration.md) | Acquire from simulated entities and read fixed-shape, masked observations on CUDA. A scalar binding supplies a reference. On main, opt into batched received PCM and independent readers. |
 
 ## What has been demonstrated?
 
@@ -64,8 +64,7 @@ guided development and use different inputs and denominators.
    [array and room transfer](experiments/sdk-paper-transfer.md). A uniform 100 ms
    response, source identity and general speech separation remain unsupported.
 3. **Delivery and scale.** Establish sustained throughput, camera exposure timing
-   and independent native installation. Extend the public Lab interface and test
-   portability. [Consumer trials](implementation_phases/squadbot-audio-runtime-readiness.md)
+   and independent native installation. Test portability on another workstation. [Consumer trials](implementation_phases/squadbot-audio-runtime-readiness.md)
    leave optimizer throughput, learned behavior and physical success open.
 4. **Evaluation.** Keep development inputs separate from reserved comparisons.
    The [publication roadmap](decisions/publication-roadmap.md) targets a first

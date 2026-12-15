@@ -478,7 +478,15 @@ def test_entity_received_pcm_matches_core_and_partial_reset(
         max_observations=1,
         max_doa_candidates=2,
     )
+    from isaac_audio_sensors.lab.waveform import AudioReader, _AudioHistory
+
     gpu = EntityAudioBackend(binding, cfg)
+    history = _AudioHistory(gpu, 800)
+    reader = AudioReader(history)
+    slow = AudioReader(history)
+    assert not reader.read().channel_validity.any()
+    with pytest.raises(ValueError, match="max_samples"):
+        reader.read(801)
     array = MicrophoneArraySpec(
         array_id="a",
         prim_path="/a",
@@ -522,6 +530,34 @@ def test_entity_received_pcm_matches_core_and_partial_reset(
         )
         actual = gpu.perception.history[0, :, -(end - previous) :].cpu().numpy()
         np.testing.assert_allclose(actual, block.samples, rtol=2e-4, atol=2e-7)
+        delivered = reader.read(267)
+        n = end - previous
+        assert delivered.microphone_ids == block.microphone_ids
+        assert delivered.samples.device == gpu.perception.history.device
+        assert delivered.valid_samples.tolist() == [n, n]
+        assert delivered.start_sample.tolist() == [previous, previous]
+        assert delivered.channel_validity.all() and delivered.fresh.all()
+        assert not delivered.lost_samples.any()
+        assert not delivered.samples[:, :, n:].any()
+        np.testing.assert_array_equal(delivered.samples[0, :, :n].cpu(), actual)
+        if tick == 5:
+            first = slow.read(200)
+            assert first.overflow_samples.tolist() == [800, 800]
+            assert first.lost_samples.tolist() == [800, 800]
+            assert first.discontinuity.all()
+            tail = slow.read()
+            assert tail.start_sample.tolist() == [1000, 1000]
+            assert not tail.discontinuity.any()
+            saved = history.read()
+            assert saved.fresh is None
+            assert torch.equal(
+                saved.samples, torch.cat([first.samples, tail.samples[:, :, :600]], -1)
+            )
+            first.samples.zero_()
+            tail.end_sample.zero_()
+            assert torch.equal(saved.samples, history.read().samples)
+            assert not slow.read().fresh.any()
+            original = saved.samples.clone()
         previous = end
         if dynamic and tick == 17:
             obs = gpu.perception.observations(gpu.ids)
@@ -534,10 +570,18 @@ def test_entity_received_pcm_matches_core_and_partial_reset(
                 )
             else:
                 assert obs.bearing_deg_mask.all()
+    assert torch.equal(saved.samples, original)
     retained = gpu.perception.history[0].clone()
+    history.reset(gpu.ids[1:])
     gpu.reset(torch.tensor([1], device=cuda))
     torch.testing.assert_close(gpu.perception.history[0], retained)
     assert gpu.cursor[1] == 0
+    reset = reader.read()
+    assert reset.episode_id.tolist() == [0, 1]
+    assert reset.discontinuity.tolist() == [False, True]
+    assert not reset.fresh.any()
+    assert not history.read().samples[1].any()
+    assert torch.equal(saved.samples, original)
     times[1] = 0
     times += 0.2
     gpu.acquire(times)
@@ -548,6 +592,11 @@ def test_entity_received_pcm_matches_core_and_partial_reset(
     gpu.acquire(times)
     assert not gpu.perception.discontinuity.any()
     assert gpu.discontinuity_count.tolist() == [1, 1]
+    recovered = reader.read()
+    assert recovered.discontinuity.all()
+    assert recovered.lost_samples.tolist() == [3200, 3200]
+    assert not recovered.overflow_samples.any()
+    assert not reader.read().discontinuity.any()
     gpu.reset(torch.tensor([1], device=cuda))
     assert gpu.discontinuity_count.tolist() == [1, 0]
 

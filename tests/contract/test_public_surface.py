@@ -125,6 +125,8 @@ PUBLIC_API_V3 = {
         "AudioArraySensor",
         "AudioArraySensorCfg",
         "AudioArraySensorData",
+        "AudioBatch",
+        "AudioReader",
         "EntityBindingCfg",
         "SourceEntityCfg",
     ),

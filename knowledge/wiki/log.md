@@ -71,3 +71,8 @@ now require measured direction pairs and recompute verdicts on replay.
 
 Checked all 54 indexed pages, internal links and headings, repository paths,
 release references and Markdown whitespace. Raw materials were unchanged.
+
+## 2026-12-15 — update: Public Lab waveform readers
+
+Documented the bounded entity history, consumer clocks, ownership and scalar
+boundary in the Lab guide, status, roadmap and Phase 7 follow-up.

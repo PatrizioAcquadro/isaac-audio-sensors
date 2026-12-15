@@ -22,7 +22,7 @@ to generate a sensor frame without a simulator.
 - [Geometry Acoustics](topics/geometry-acoustics.md) — USD preparation, materials, native providers, and configuration.
 - [Public Contracts and Recording](topics/public-contracts-and-recording.md) — signals, frames, truth, datasets, and splits.
 - [Isaac Sim and Kit](topics/isaac-sim-and-kit.md) — live sensors, authoring, instruments, and lifecycle.
-- [Isaac Lab Integration](topics/isaac-lab-integration.md) — bindings, tensors, masks, clocks and optional dynamic localization.
+- [Isaac Lab Integration](topics/isaac-lab-integration.md) — CUDA waveform readers, tensors, masks, clocks and localization.
 - [Validation and Release](topics/validation-and-release.md) — host and GPU checks, reference parity, directional accuracy, and release audits.
 - [ONR Video Production](topics/onr-video-production.md) — delivered demonstrations, evidence, and remaining reviews.
 
