@@ -218,3 +218,9 @@ status and the 2A and 2B decisions.
 
 Verified the index and internal links, checked whitespace and reconciled
 the results with matched CUDA and Core replay, loaded runs and resets.
+
+## 2026-12-14 — update: Check the recent frequency support of quiet speech
+
+Updated the [[topics/isaac-lab-integration#Peak contrast for overlapping speech|peak contrast topic]],
+Core and Lab phase follow-ups, the index and the runnable example for
+quieter overlapping speech with early reflections.

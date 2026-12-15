@@ -628,6 +628,7 @@ def test_peak_contrast_batch_isolation_and_replay(cuda):
     from examples.core.overlapping_sources import (
         POSITIONS,
         microphone_signals,
+        reflected_voices,
         shared_spectrum,
     )
     from isaac_audio_sensors.core.plugins.multisource import MaintainedEventLocalizer
@@ -652,11 +653,12 @@ def test_peak_contrast_batch_isolation_and_replay(cuda):
             microphone_signals(second_gain=0.1, second_high=1600),
             shared_spectrum(),
             shared_spectrum(echo=True),
+            *reflected_voices(),
         ]
     )
     samples = torch.tensor(signals, device=cuda)
     vectors, mask = localizer.localize(samples)
-    assert mask.sum(-1).tolist() == [0, 1, 2, 3, 2, 1, 2, 2, 2, 1]
+    assert mask.sum(-1).tolist() == [0, 1, 2, 3, 2, 1, 2, 2, 2, 1, 1, 2]
     for i, signal in enumerate(signals):
         events, _ = scalar.localize(signal, POSITIONS, 16000)
         valid = vectors[i, mask[i]]

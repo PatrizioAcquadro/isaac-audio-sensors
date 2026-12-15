@@ -414,15 +414,49 @@ class TorchEventLocalizer:
             * pool(sustained * contrast * self.low_bands[:, None])
             / sustained.sum((1, 2)).clamp_min(1e-20)[:, None]
         )
-        return (
-            votes,
-            pool(weight * contrast),
-            pool((eligible & clear & (rise > 0)).double()),
+        residual = weight * (1 - primary).clamp_min(0) * self.low_bands[:, None]
+        residual_votes = (
+            pool(residual * contrast) / residual.sum((1, 2)).clamp_min(1e-20)[:, None]
         )
+        scores = self._smooth(votes)
+        agreement = (
+            scores.clamp_min(0) * transverse * self._smooth(residual_votes).clamp_min(0)
+        ).sqrt()
+        rising = eligible & clear & (rise > 0)
+        return scores, pool(weight * contrast), pool(rising.double()), agreement, rising
+
+    def _residual_peak(self, peak, evidence, agreement, rising):
+        """Match Core's recent support and full-band delayed-copy checks."""
+        spectrum, _, coherence, winner, eligible, active = evidence
+        strength, index = agreement.max(-1)
+        near = self.smoothing[index].gather(1, winner.flatten(1)).view_as(winner)
+        support = (
+            eligible & (coherence >= self.spatial_coherence_threshold) & near.bool()
+        )
+        half = support.shape[-1] // 2
+        recent = support[..., half:]
+        valid = (
+            (strength >= 0.025)
+            & (support & self.low_bands[:, None]).any((1, 2))
+            & (recent & rising[..., half:]).any((1, 2))
+            & (recent.sum((1, 2)) > support[..., :half].sum((1, 2)))
+            & (recent.any(-1).sum(-1) > 4)
+        )
+        x = spectrum.transpose(1, 2) * active[..., None, None]
+        steering = self.steering.permute(2, 0, 1)
+        scale = math.sqrt(x.shape[2])
+        anchor = steering[peak] / scale
+        candidate = steering[index] / scale
+        primary = (anchor.conj().unsqueeze(2) @ x).squeeze(2)
+        copy = self._delayed_copy(x, anchor, primary, candidate)
+        return self.vectors[index], valid & ~copy
 
     @staticmethod
-    def _delayed_copy(first, second):
+    def _delayed_copy(x, anchor, primary, candidate):
         """Linear lag correlation, normalized over the overlapping frames."""
+        other = (candidate.conj().unsqueeze(2) @ x).squeeze(2)
+        dot = (anchor.conj() * candidate).sum(-1, keepdim=True)
+        first, second = primary - dot * other, other - dot.conj() * primary
         frames = first.shape[-1]
         lags = frames // 2 + 1
         size = 1 << (2 * frames - 2).bit_length()
@@ -464,9 +498,7 @@ class TorchEventLocalizer:
             scores.append(fit.clamp_min(0).minimum(energy[..., None]).sum(1))
         strength, index = torch.cat(scores, dim=-1).max(-1)
         candidate = unit.permute(2, 0, 1)[index]
-        other = (candidate.conj().unsqueeze(2) @ x).squeeze(2)
-        dot = (anchor.conj() * candidate).sum(-1, keepdim=True)
-        copy = self._delayed_copy(primary - dot * other, other - dot.conj() * primary)
+        copy = self._delayed_copy(x, anchor, primary, candidate)
         return self.vectors[index], significant & broad & (
             strength > 0.5 * outside
         ) & ~copy
@@ -498,10 +530,9 @@ class TorchEventLocalizer:
             directions[:, 0] = torch.nn.functional.normalize(centers, eps=1e-20)
             occupied[:, 0] = strength >= 0.025
             slot = 1
-            votes, histogram, support = self._contrast_votes(
+            smooth, histogram, support, agreement, rising = self._contrast_votes(
                 index, backed, current, evidence
             )
-            smooth = self._smooth(votes)
         maxima = smooth[:, None, :].masked_fill(~self.near, -torch.inf).amax(dim=-1)
         eligible = (smooth >= 0.025) & (smooth >= maxima)
         if evidence is not None:
@@ -523,17 +554,19 @@ class TorchEventLocalizer:
             eligible &= ~self.exclusion[index] & present[:, None]
             slot += 1
         if evidence is not None and self.low_count:
-            candidate, independent = self._independent_peak(anchor, evidence)
-            separate = (directions * candidate[:, None]).sum(-1) < math.cos(
-                math.radians(30)
-            )
-            directions[:, slot] = candidate
-            occupied[:, slot] = (
-                occupied[:, 0]
-                & current.any(-1)
-                & independent
-                & (separate | ~occupied).all(-1)
-            )
+            wave, independent = self._independent_peak(anchor, evidence)
+            for candidate, valid in (
+                (wave, independent & current.any(-1)),
+                self._residual_peak(anchor, evidence, agreement, rising),
+            ):
+                separate = (directions * candidate[:, None]).sum(-1) < math.cos(
+                    math.radians(30)
+                )
+                directions[:, slot] = candidate
+                occupied[:, slot] = (
+                    occupied[:, 0] & valid & (separate | ~occupied).all(-1)
+                )
+                slot += 1
         # Match Core event order; policy capacity is applied only after discovery.
         bearing = torch.atan2(directions[..., 1], directions[..., 0]).remainder(
             2 * math.pi

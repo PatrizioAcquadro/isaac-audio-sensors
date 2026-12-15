@@ -87,7 +87,7 @@ def _smooth(histogram, near):
 
 def _recent_votes(evidence, near, cutoff):
     """A coherent arrival in the latest half can survive a weak sparse fit."""
-    _, _, total, coherence, winner, eligible, low = evidence
+    _, _, total, coherence, winner, eligible, low, _ = evidence
     amplitude = np.sqrt(total) * eligible
     recent = slice(total.shape[-1] // 2, None)
     votes = amplitude[:, recent] * (coherence[:, recent] >= cutoff) * low[:, None]
@@ -103,9 +103,9 @@ def _recent_votes(evidence, near, cutoff):
     return histogram, scores, broad
 
 
-def _contrast_votes(vectors, peak, backed, current, cutoff, evidence):
+def _contrast_votes(vectors, peak, backed, current, cutoff, evidence, near):
     """Contrast wave projections with the primary, preserving coherent rises."""
-    x, steering, total, coherence, winner, eligible, low = evidence
+    x, steering, total, coherence, winner, eligible, low, _ = evidence
     anchor = steering[:, :, peak]
     response = np.einsum("fm,mft->ft", anchor.conj(), x)
     primary = np.abs(response) ** 2 / np.maximum(len(x) * total, 1e-20)
@@ -131,11 +131,11 @@ def _contrast_votes(vectors, peak, backed, current, cutoff, evidence):
 
     attack = weight * rise
     votes = pool(attack * contrast) / max(attack.sum(), 1e-20)
+    cosine = vectors @ vectors[peak]
+    transverse = np.maximum(1 - (cosine / np.cos(np.radians(30))) ** 2, 0)
     if current.any():
         # Sustained evidence on a distinct axis helps separate overlapping voices.
         # Leave the rise votes intact near the primary and its opposite reflection.
-        cosine = vectors @ vectors[peak]
-        transverse = np.maximum(1 - (cosine / np.cos(np.radians(30))) ** 2, 0)
         sustained = weight * (1 - rise)
         votes += (
             current
@@ -143,16 +143,51 @@ def _contrast_votes(vectors, peak, backed, current, cutoff, evidence):
             * pool(sustained * contrast * low[:, None])
             / max(sustained.sum(), 1e-20)
         )
-    return (
-        votes,
-        pool(weight * contrast),
-        pool(eligible & clear & (rise > 0)),
+    # Normalize a second map by the energy fraction outside the primary.
+    # The geometric mean requires both maps to support the same bearing.
+    residual = weight * np.maximum(1 - primary, 0) * low[:, None]
+    residual_votes = pool(residual * contrast) / max(residual.sum(), 1e-20)
+    scores = _smooth(votes, near)
+    agreement = np.sqrt(
+        np.maximum(scores, 0)
+        * transverse
+        * np.maximum(_smooth(residual_votes, near), 0)
     )
+    rising = eligible & clear & (rise > 0)
+    return scores, pool(weight * contrast), pool(rising), agreement, rising
+
+
+def _residual_peak(peak, evidence, near, agreement, rising, cutoff, threshold):
+    """Confirm a weak peak on recent, coherent arrivals across frequencies."""
+    index = agreement.argmax()
+    if agreement[index] < threshold:
+        return None
+    spectrum, steering, _, coherence, winner, eligible, low, active = evidence
+    support = eligible & (coherence >= cutoff) & np.isin(winner, near[index])
+    half = support.shape[-1] // 2
+    recent = support[:, half:]
+    # Count occupied bins. A few isolated reflections can span a wide band.
+    if (
+        not support[low].any()
+        or not (recent & rising[:, half:]).any()
+        or recent.sum() <= support[:, :half].sum()
+        or recent.any(-1).sum() <= 4
+    ):
+        return None
+    # Check for a copy across all active bands, including high-band witnesses.
+    x = spectrum[:, active].transpose(1, 0, 2)
+    scale = np.sqrt(len(spectrum))
+    anchor = steering[active, :, peak] / scale
+    other = steering[active, :, index] / scale
+    primary = (anchor.conj()[:, None] @ x)[:, 0]
+    if _delayed_copy(x, anchor, primary, other):
+        return None
+    return index, float(agreement[index])
 
 
 def _independent_peak(peak, evidence, energy_floor):
     """Look for changing channel ratios even when both waves share every band."""
-    spectrum, steering, total, _, _, _, low = evidence
+    spectrum, steering, total, _, _, _, low, _ = evidence
     if not low.any():
         return None
     x = spectrum[:, low].transpose(1, 0, 2)
@@ -184,10 +219,16 @@ def _independent_peak(peak, evidence, energy_floor):
     if scores[index] <= 0.5 * outside:
         return None
 
+    if _delayed_copy(x, anchor, primary, unit[:, :, index]):
+        return None
+    return index, float(scores[index] / outside)
+
+
+def _delayed_copy(x, anchor, primary, candidate):
     # Two-wave least squares without dividing by the near-singular Gram
     # determinant. Reject copies at delays retaining at least half the frames.
-    other = (unit[:, :, index].conj()[:, None] @ x)[:, 0]
-    dot = overlap[:, index, None]
+    other = (candidate.conj()[:, None] @ x)[:, 0]
+    dot = (anchor.conj() * candidate).sum(-1, keepdims=True)
     first, second = primary - dot * other, other - dot.conj() * primary
     frames = first.shape[-1]
     for lag in range(frames // 2 + 1):
@@ -195,8 +236,8 @@ def _independent_peak(peak, evidence, energy_floor):
         cross = np.abs((a.conj() * b).sum(-1)).sum()
         scale = np.vdot(a, a).real * np.vdot(b, b).real
         if cross**2 >= 0.5 * max(scale, 1e-20):
-            return None
-    return index, float(scores[index] / outside)
+            return True
+    return False
 
 
 class GroupSparseCovariance:
@@ -298,8 +339,9 @@ class GroupSparseCovariance:
                     winner,
                     energetic & active[:, None],
                     active & (frequencies < spatial_sampling_limit(positions)),
+                    active,
                 )
-            active &= keep.any(axis=-1)
+            active = active & keep.any(axis=-1)
             x = x * keep[None]
             diagnostic["coherent_tf_fraction"] = float(keep.mean())
             # Keep original power and snapshot normalization. Conditional
@@ -358,17 +400,19 @@ class GroupSparseCovariance:
         found, strengths = select_peaks(vectors, smooth, self.threshold)
         refinement = histogram
         if evidence is not None and len(found):
-            votes, refinement, support = _contrast_votes(
+            peak = smooth.argmax()
+            scores, refinement, support, agreement, rising = _contrast_votes(
                 vectors,
-                smooth.argmax(),
+                peak,
                 backed,
                 current,
                 self.spatial_coherence_threshold,
                 evidence,
+                near,
             )
             extra, scores = select_peaks(
                 vectors,
-                _smooth(votes, near),
+                scores,
                 self.threshold,
                 supported=np.array([support[n].any() for n in near]),
             )
@@ -393,9 +437,24 @@ class GroupSparseCovariance:
                 selected.append(index)
         diagnostic["scores"] = [diagnostic["scores"][i] for i in selected]
         found = found[selected]
-        if evidence is not None and len(found) and current.any():
-            candidate = _independent_peak(smooth.argmax(), evidence, self.energy_floor)
-            if candidate is not None:
+        if evidence is not None and len(found):
+            candidates = []
+            if current.any():
+                candidates.append(_independent_peak(peak, evidence, self.energy_floor))
+            candidates.append(
+                _residual_peak(
+                    peak,
+                    evidence,
+                    near,
+                    agreement,
+                    rising,
+                    self.spatial_coherence_threshold,
+                    self.threshold,
+                )
+            )
+            for candidate in candidates:
+                if candidate is None:
+                    continue
                 index, score = candidate
                 if np.all(found @ vectors[index] < np.cos(np.radians(30))):
                     found = np.vstack((found, vectors[index]))

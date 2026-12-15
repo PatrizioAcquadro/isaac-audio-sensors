@@ -153,6 +153,24 @@ def test_shared_spectrum_distinguishes_independent_phases_from_a_delayed_copy():
         )
 
 
+def test_quieter_arrival_among_early_echoes_preserves_the_primary():
+    from examples.core.overlapping_sources import POSITIONS, reflected_voices
+    from isaac_audio_sensors.core.plugins.multisource import MaintainedEventLocalizer
+
+    estimator = MaintainedEventLocalizer(
+        context_duration_s=0.2,
+        dereverberation_enabled=False,
+        spatial_coherence_threshold=0.98,
+        peak_contrast=True,
+    )
+    solo, pair = reflected_voices()
+    for signal, expected in [(solo, [15]), (pair, [15, 105])]:
+        events, _ = estimator.localize(signal, POSITIONS, 16000)
+        np.testing.assert_allclose(
+            [event.estimated_bearing_deg for event in events], expected, atol=10
+        )
+
+
 def test_narrow_tone_cannot_supply_a_fallback_peak():
     from examples.core.overlapping_sources import POSITIONS, microphone_signals
 

@@ -78,6 +78,9 @@ to Core and Lab. A later revision uses recent coherent arrivals to
 recover missing primaries and support sustained secondary directions
 in the same causal window. A further update uses changes in microphone
 ratios and delayed-copy rejection when sources share frequency bands.
+For quiet speech, an additional check requires agreement with a map
+weighted by power outside the primary beam, growing support across
+frequencies and a delayed-copy check across active bands.
 The original 04.4 qualification and default
 behavior stay separate. Fast-turn tracking and physical transfer remain open.
 

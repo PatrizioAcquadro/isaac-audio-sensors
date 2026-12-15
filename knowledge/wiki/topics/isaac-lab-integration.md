@@ -107,7 +107,23 @@ or more. It rejects the candidate if squared normalized correlation
 reaches 0.5, summing correlation magnitudes across bands. A surviving
 direction must be more than 30° from every refined bearing. This check
 can append one grid direction and leaves all previous peaks intact.
-The scores are internal diagnostics with different normalizations.
+
+For quieter speech in a reflective room the estimator also builds a
+second contrast map below the array sampling limit. It weights each
+time-frequency cell by the fraction of power outside the primary beam
+and normalizes the votes again. The geometric mean of this map and the
+original contrast map favors bearings supported by both. The same
+angular weighting suppresses directions along the primary axis.
+
+Only the strongest candidate is considered. Its neighborhood needs
+coherent evidence below the sampling limit, more coherent cells in
+the later half of the window than in the earlier half, and a recent
+rise. Recent support must occupy more than four distinct FFT bins.
+This rejects sparse reflections even when their frequencies are far
+apart. The delayed-copy check uses all active bands for this candidate. The same peak
+threshold and 30° separation apply. A passing direction is appended
+after the earlier checks. The scores are internal diagnostics with
+different normalizations.
 
 There is no extra history, waiting period, scene input or source-count
 cap. Strong reflections, incorrect anchors, correlated sources and
@@ -262,6 +278,10 @@ Subphase 07.3 keeps the scalar reference and CUDA paths behind the existing sens
 The live smoke defaults to 16 active environments on a supported CUDA GPU; larger `--perf-envs` values remain explicit exploratory measurements. Paired received-PCM validation is consolidated in `tools/validation/lab_perception.py`, with 36 maintained stationary inputs under `local/lab/received_stationary/`. The retired temporal campaign loaders and streaming-candidate interface are not compatibility paths.
 
 ## Version Notes
+
+2026-12-14. Peak contrast can recover a quieter arrival using
+agreement between two direction estimates, recent frequency support
+and a check for delayed copies. The option remains off by default.
 
 2026-12-14: Aligned CUDA grid exclusion with Core at exact 20° boundaries.
 A secondary peak can change when two candidates lie at that separation.

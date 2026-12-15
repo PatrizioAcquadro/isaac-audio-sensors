@@ -48,7 +48,10 @@ backends. The CUDA path reuses the existing plane-wave projections
 for secondary directions and, in a follow-up, checks recent support per
 environment for sustained speech and missing primary peaks. A later
 update adds a batched residual covariance fit and zero-padded FFT
-correlation for directions sharing the same spectrum. Observation
+correlation for directions sharing the same spectrum. For quieter
+speech in a reflective room, CUDA also compares the contrast map with
+votes weighted by power outside the primary and checks recent evidence
+and delayed copies separately in each environment. Observation
 shapes and clocks are unchanged.
 The [development results](../experiments/sdk-paper-overlap.md#engineering-follow-up--peak-contrast)
 cover controlled replay and short loaded runs only.
