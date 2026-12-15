@@ -121,3 +121,7 @@ Actual RTX Sim/Lab/Kit, package audits and 36-input/1,440-update same-PCM preser
 ## Files
 
 `src/isaac_audio_sensors/lab/`, `kit/`, `tools/validation/lab_perception.py`, `tools/smoke/live_isaac_lab_audio_smoke.py`.
+
+The subsequent single-environment CUDA graph covers adaptive planar
+localization. The CUDA tests compare successive inputs and reset against
+the batched implementation and check that published tensors stay stable.

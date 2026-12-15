@@ -759,8 +759,7 @@ def test_adaptive_localization_cuda_masks_and_partial_reset(cuda, positions):
     from isaac_audio_sensors.lab._torch_perception import TorchPerception
     from tests.integration.test_sparse_localization import adaptive_estimator
 
-    p = TorchPerception(
-        num_envs=2,
+    settings = dict(
         positions=positions,
         threshold_dbfs=-60,
         doa_enabled=True,
@@ -775,6 +774,7 @@ def test_adaptive_localization_cuda_masks_and_partial_reset(cuda, positions):
         localization_dynamic=True,
         localization_adaptive=True,
     )
+    p = TorchPerception(num_envs=2, **settings)
     rng = np.random.default_rng(14)
     times = np.arange(4000)
     signal = rng.normal(size=4020)
@@ -820,3 +820,25 @@ def test_adaptive_localization_cuda_masks_and_partial_reset(cuda, positions):
     assert p.samples.tolist() == [4000, 0]
     for field in fields.__dataclass_fields__:
         assert torch.equal(getattr(fields, field), getattr(repeated, field))
+
+    if len(positions) == 4:
+        # One live environment uses a captured graph. Reuse its input
+        # and verify it does not retain history or mutate earlier outputs.
+        live = TorchPerception(num_envs=1, **settings)
+        assert live._adaptive_graph is not None
+        for values in (tensor, tensor.flip(1)):
+            live.reset(ids[:1])
+            p.reset(ids)
+            for block in values.split(800, dim=-1):
+                p.ingest(ids, block, count)
+                live.ingest(ids[:1], block[:1], count[:1])
+                expected = p.observations(ids)
+                observed = live.observations(ids[:1])
+                for field in observed.__dataclass_fields__:
+                    torch.testing.assert_close(
+                        getattr(observed, field), getattr(expected, field)[:1]
+                    )
+            if values is tensor:
+                first = observed
+        assert abs((first.bearing_deg[0, 0].item() + 180) % 360 - 180) < 1
+        assert observed.bearing_deg[0, 0].item() != first.bearing_deg[0, 0].item()

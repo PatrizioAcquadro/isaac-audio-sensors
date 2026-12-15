@@ -146,6 +146,50 @@ class TorchPerception:
             else None
         )
 
+        self._adaptive_graph = None
+        if (
+            num_envs == 1
+            and self.adaptive
+            and self.history.is_cuda
+            and self.localizer is not None
+            and self.localizer.dynamic
+        ):
+            with torch.cuda.device(self.history.device):
+                self._capture_adaptive()
+
+    def _adaptive_directions(self, samples):
+        vectors, mask = self.localizer.localize(samples)
+        vectors, mask, confidence = recent.refine(
+            torch,
+            samples.double(),
+            self.localizer.steering[::2],
+            self.localizer.vectors,
+            self.short_window,
+            vectors.double(),
+            mask,
+            three_d=self.localizer.three_d,
+            vote_window=self.vote_window,
+        )
+        return vectors.float(), mask, confidence
+
+    @torch.no_grad()
+    def _capture_adaptive(self):
+        # Capture only the fixed-shape, stateless part. History, readiness,
+        # reset and public output storage remain outside the graph.
+        self._adaptive_input = self.history.new_zeros(
+            (1, self.history.shape[1], self.localizer.context_samples)
+        )
+        stream = torch.cuda.Stream(device=self.history.device)
+        stream.wait_stream(torch.cuda.current_stream())
+        with torch.cuda.stream(stream):
+            for _ in range(3):
+                self._adaptive_directions(self._adaptive_input)
+        torch.cuda.current_stream().wait_stream(stream)
+        graph = torch.cuda.CUDAGraph()
+        with torch.cuda.graph(graph, stream=stream):
+            self._adaptive_output = self._adaptive_directions(self._adaptive_input)
+        self._adaptive_graph = graph
+
     def reset(self, env_ids):
         self.history[env_ids] = 0
         self.samples[env_ids] = 0
@@ -237,20 +281,14 @@ class TorchPerception:
             if isinstance(self.localizer, _Stereo):
                 self.localizer.project(result, chunk, samples)
                 continue
-            vectors, mask = self.localizer.localize(samples)
-            if self.adaptive:
-                vectors, mask, confidence = recent.refine(
-                    torch,
-                    samples.double(),
-                    self.localizer.steering[::2],
-                    self.localizer.vectors,
-                    self.short_window,
-                    vectors.double(),
-                    mask,
-                    three_d=self.localizer.three_d,
-                    vote_window=self.vote_window,
-                )
-                vectors = vectors.float()
+            if not self.adaptive:
+                vectors, mask = self.localizer.localize(samples)
+            elif self._adaptive_graph is None or len(chunk) != 1:
+                vectors, mask, confidence = self._adaptive_directions(samples)
+            else:
+                self._adaptive_input.copy_(samples)
+                self._adaptive_graph.replay()
+                vectors, mask, confidence = self._adaptive_output
             with torch.profiler.record_function("audio.projection"):
                 found = mask.sum(dim=-1)
                 result.observations_truncated[chunk] = (

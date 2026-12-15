@@ -392,3 +392,8 @@ the final two matched native turns.
 Checked 55 wiki pages and 477 links, the changed configuration guidance,
 the seven loaded summaries and the corrected per-layout tables. No
 unresolved links or whitespace errors. Raw sources were unchanged.
+
+## 2026-12-15 — update: Capture single-array adaptive localization
+
+Updated Lab guidance and Phase 7 after comparing eager CUDA and graph
+outputs on a saved turn and checking reset and output ownership.

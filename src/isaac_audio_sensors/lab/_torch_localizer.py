@@ -309,7 +309,9 @@ class TorchEventLocalizer:
         ranks = (slots * (count[:, None] - 1) / (used[:, None] - 1).clamp_min(1)).long()
         ordered = (
             torch.where(
-                active, self.bins.new_tensor(range(len(self.bins))), len(self.bins)
+                active,
+                torch.arange(len(self.bins), device=active.device),
+                len(self.bins),
             )
             .sort(dim=-1)
             .values
@@ -340,7 +342,9 @@ class TorchEventLocalizer:
         covariance = covariance.reshape(b, 48, m * m) / m
         observed = torch.cat([covariance.real, covariance.imag], dim=-1).float()
         dictionary, correction = self.dictionary[indices], self.correction[indices]
-        if b == 1 and self._solver_graph is not None:
+        if b == 1 and active.is_cuda and torch.cuda.is_current_stream_capturing():
+            z = self._solve(dictionary, correction, observed, valid, used, capture=True)
+        elif b == 1 and self._solver_graph is not None:
             for target, value in zip(
                 self._solver_inputs,
                 (dictionary, correction, observed, valid, used),
@@ -609,7 +613,14 @@ class TorchEventLocalizer:
         eligible = (smooth >= 0.025) & (smooth >= maxima)
         if evidence is not None:
             eligible &= occupied[:, :1] & ((support @ self.smoothing.T) > 0)
-        while eligible.any():
+        # During planar graph capture avoid host synchronization. Selected
+        # nodes are at least four 5° cells apart, even at a rounded 20°
+        # boundary, so at most 18 peaks can survive on the circle.
+        capture = (
+            grid == 72 and eligible.is_cuda and torch.cuda.is_current_stream_capturing()
+        )
+        first = slot
+        while slot - first < 18 if capture else eligible.any():
             present = eligible.any(dim=-1)
             index = smooth.masked_fill(~eligible, -torch.inf).argmax(dim=-1)
             weights = histogram * self.centroid[index]
@@ -621,7 +632,9 @@ class TorchEventLocalizer:
                 (directions * centers[:, None]).sum(dim=-1) < math.cos(math.radians(30))
             ) | ~occupied
             accepted = present & separate.all(dim=-1)
-            directions[:, slot] = centers
+            directions[:, slot] = (
+                torch.where(present[:, None], centers, 0.0) if capture else centers
+            )
             occupied[:, slot] = accepted
             eligible &= ~self.exclusion[index] & present[:, None]
             slot += 1

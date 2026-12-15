@@ -228,6 +228,13 @@ to acquire PCM on each physics step. A faster read still requires a
 complete causal context. The short activity check uses current energy
 with the existing threshold. See [[topics/public-contracts-and-recording|event support and activity semantics]].
 
+A single CUDA environment with a four-channel planar array captures
+the fixed-size localization work in a CUDA graph during setup. Budget
+for startup and device memory. Activity, history, reset and public
+observation buffers stay outside the graph. Batches and other geometries
+retain their existing dispatch. This optimization cannot bound camera,
+physics or scheduling delays.
+
 - With three or more noncollinear microphones, the sparse solver retains
   its 200 ms context. A 100 ms steered-power check can fill a missing
   primary and suppress a flat diffuse floor. Two highly coherent recent
