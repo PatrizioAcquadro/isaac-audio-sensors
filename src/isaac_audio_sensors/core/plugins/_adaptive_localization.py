@@ -246,7 +246,10 @@ def _sustained(xp, samples, grid, *, motion=None):
     # On a raised array the additional spatial constraints let us use
     # a 4 ms onset and one settled slice if the onset spans two
     # cycles. Low frequencies and stereo need longer confirmation.
-    required = 3 if motion is None else xp.where(band + 10 >= 16, 1, 3)
+    # Require the settled slice itself to be concentrated. A short
+    # broadband impulse can otherwise finish on a single ringing bin.
+    early = (band + 10 >= 16) & (line > 0.4)
+    required = 3 if motion is None else xp.where(early, 1, 3)
     supported = (
         trigger.any(1)
         & (recent > 0.35)
@@ -746,7 +749,7 @@ def _independent_partner(xp, samples, grid, vectors, window, reference):
     prior = xp.abs(a[:, :, -20:]) ** 2
     nodes = np.arange(72) if xp is np else xp.arange(72, device=z.device)
     sep = _planar_separation(xp, index, focus[:, None, None])
-    persistent, present = _persistent_partner(
+    persistent, present, corroborate = _persistent_partner(
         xp, vectors, nodes, focus, index, peak, prior, sep, e, residual
     )
     prior, e = prior[:, :, -6:], e[:, :, -6:]
@@ -792,6 +795,10 @@ def _independent_partner(xp, samples, grid, vectors, window, reference):
         & (span > 3)
         & (agreement < 0.6 * level)
     )
+    # A short peak can be too faint to stand alone. Let it corroborate
+    # the longer fit only when both independently choose the same lobe.
+    same = (ray * persistent).sum(1) > np.cos(np.deg2rad(10))
+    present |= corroborate & distinct & same & (quality > 0.9)
     present &= (quality > 0.5) & (flat < 0.25)
     return xp.where(ok[:, None], ray, persistent), ok | present
 
@@ -820,7 +827,6 @@ def _persistent_partner(
         & (votes > 2)
         & (xp.amax(slices[:, -6:], 1) < 0.75 * votes)
         & (slices[:, -1] > 0.15)
-        & (xp.minimum(slices, support).sum(1) < 0.45 * level)
     )
     # A room tail can retain its direction as it decays. Require the
     # unexplained power in the lobe to persist, not just the vote count.
@@ -833,4 +839,20 @@ def _persistent_partner(
     ok &= (fraction > 0.15 * votes) & (
         power[:, -6:].mean(1) > 0.25 * power[:, :-6].mean(1)
     )
-    return ray, ok
+    overlap = xp.minimum(slices, support).sum(1)
+    # With independent short-window confirmation, require a majority
+    # of unshared support and continued dominance of the primary.
+    # A delayed copy can outlive the primary in a band. Require most
+    # recent votes to rival the preceding 48 ms of primary power in
+    # their own bins, even when the primary dominates overall.
+    previous = xp.maximum(prior[:, :, -9:-3], prior[:, :, -8:-2])
+    previous = xp.maximum(previous, prior[:, :, -7:-1])
+    independent = local[:, :, -6:] * (2 * e[:, :, -6:] > previous)
+    corroborate = (
+        ok
+        & (2 * overlap < level)
+        & (2 * independent.sum((1, 2)) > votes)
+        & (votes < support[:, -6:].sum(1))
+        & (xp.amin(slices[:, -3:], 1) > 0.15)
+    )
+    return ray, ok & (overlap < 0.45 * level), corroborate

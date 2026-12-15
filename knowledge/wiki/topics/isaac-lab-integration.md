@@ -275,8 +275,14 @@ physics or scheduling delays.
   The second needs a distinct temporal pattern, evidence in the
   final frame and sustained residual power. At least four frequency
   bins must contribute, and one frame cannot supply three quarters
-  of recent support. These checks can only
-  extend a singleton. They leave the original direction intact.
+  of recent support. When the stricter short-window vote also has a
+  distinct peak within 10° of the longer fit, a majority of unshared
+  votes can suffice. This requires a strong primary fit, primary dominance
+  over the recent six frames and continuing secondary support in each
+  of the final three. A delayed copy can outlast the original signal.
+  For most recent votes the bin power must exceed half the largest
+  primary power in that bin over the preceding 48 ms.
+  These checks can only extend a singleton. They leave the original direction intact.
   These empirical checks do not determine the number of sources.
   Reflections can still create false partners. A weak second voice can
   remain undetected, especially when both voices change rapidly.
@@ -323,9 +329,10 @@ A separate 1.6 s causal history can recover the first arrival of
 a sustained line after it leaves the fit window. This requires a
 sharp rise above observed background. Raised arrays fit the first
 4 ms for sustained tones to reduce contamination by early reflections.
-If at least two cycles fit in those 4 ms, one settled 25 ms slice
-can confirm the line. At lower frequencies and on stereo, three
-settled slices are required. The line and its energy must persist. Stereo also requires
+If at least two cycles fit in those 4 ms and the line holds over 40%
+of the analyzed power in the settled 25 ms slice, a single full slice
+can confirm it. Otherwise three settled slices are required, as on
+stereo. The line and its energy must persist. Stereo also requires
 stable channel ratios. A noncoplanar array can follow gradual yaw by
 fitting the horizontal rotation between the settled and current
 complex pressure gradients around the array centroid. This rotates

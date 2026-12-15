@@ -521,3 +521,9 @@ to the Lab integration topic.
 Added postfilter guidance to the Lab topic and indoor example. Both
 settings preserve the original event path. Stronger filtering can
 attenuate wanted speech.
+
+## 2026-12-15 — update: Check delayed copies before reporting masked arrivals
+
+Updated the direction phase and Lab guidance for temporal and frequency
+checks on new secondary bearings. Earlier confirmation of a raised
+onset also requires a concentrated line on the settled slice.

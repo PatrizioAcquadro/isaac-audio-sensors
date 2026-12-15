@@ -135,10 +135,12 @@ the raised direction and preservation of the stereo pair.
 Sustained tonal recovery additionally checks up to 1.6 seconds of
 causal evidence. Raised arrays can also estimate a horizontal
 rotation from changing pressure gradients. A later refinement shortens
-the raised onset fit and checks the number of cycles before accepting
-early confirmation. Stereo checks the diffuse correction against leading
-edges and corroborates near-axis delays without selecting a mirror. For a
+the raised onset fit and checks both cycle count and settled spectral
+concentration before accepting early confirmation. Stereo checks the
+diffuse correction against leading edges and corroborates near-axis delays without selecting a mirror. For a
 masked secondary planar source the optional transfer check estimates
 channel ratios over 800 ms and requires continuing support on shorter
-intervals. A recent impulse can correct a conflicting singleton. See the
+intervals. A later refinement allows a weaker peak when the short and
+long windows agree and both arrivals retain recent support. A recent
+impulse can correct a conflicting singleton. See the
 [adaptive study](../experiments/sdk-adaptive-localization.md).
