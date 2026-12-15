@@ -166,3 +166,16 @@ and whitespace. No raw source or implementation phase changed.
 
 Documented the Core and Lab estimator option, sampling heuristic, causal
 window, configuration and failure modes as a later Phase 04 follow-up.
+
+## 2026-12-14 — experiment: Confirm peak contrast on overlapping voices
+
+Updated the [[experiments/sdk-paper-overlap|overlap and reflection study]],
+status, roadmap and index. Recorded rejected candidates, paired gains and
+losses, new synthetic checks, motion replay and six loaded runs. Retained
+the defaults and the failed two-speaker quality results.
+
+## 2026-12-14 — lint: Check the peak contrast evidence and public usage
+
+Verified 53 pages and 410 local links, phase attribution, index coverage,
+reproduction syntax, paired counts, replay and live gates, paths and
+whitespace. The original controls and raw materials remain intact.

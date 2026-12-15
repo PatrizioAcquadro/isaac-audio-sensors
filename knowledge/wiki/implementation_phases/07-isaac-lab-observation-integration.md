@@ -42,6 +42,13 @@ products now match Core. The [grid regression](../../../tests/isaac/test_batched
 checks every planar pair. The frequency selection and weighting stages
 were separated for validation without changing the configured filters.
 
+The subsequent [[topics/isaac-lab-integration#Peak contrast for overlapping speech|peak contrast option]]
+uses the same configuration in the scalar reference and batched Lab
+backends. The CUDA path reuses the existing plane-wave projections for
+secondary directions. The observation shapes and clocks are unchanged.
+The [development results](../experiments/sdk-paper-overlap.md#engineering-follow-up--peak-contrast)
+cover controlled replay and short loaded runs only.
+
 #### Later clock maintenance (2026-12-14)
 
 The [[experiments/sdk-paper-runtime|SDK paper checks]] identified a second

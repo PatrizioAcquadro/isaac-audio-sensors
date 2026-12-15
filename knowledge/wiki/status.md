@@ -64,6 +64,16 @@ recurred on three more speech schedules. Level-matched direct audio removed
 them but added quiet events. A separate CUDA peak exclusion discrepancy
 at 20° prompted a correction to match Core.
 
+[Opt-in peak contrast](experiments/sdk-paper-overlap.md#engineering-follow-up--peak-contrast)
+raised weaker matches during overlap from 10 to 32 of 64 on the original
+mixtures and from 18 to 27 of 70 on fresh synthetic development mixtures.
+It removed all five duplicates across the four solo speech controls. In a live
+simulated room it improved overlapping weak matches from 10 to 14 of 28
+and cut active extras from eleven to one. Both two-voice backends passed
+timing but fell short of 90% complete sets. See the
+[checkout example](../../examples/core/overlapping_sources.py).
+Defaults are unchanged.
+
 The [2C and 2D motion study](experiments/sdk-paper-motion.md) separated
 source motion, receiver yaw, translation, combined paths and abrupt turns.
 Nine of fourteen runs passed both gates. All met delivery targets.

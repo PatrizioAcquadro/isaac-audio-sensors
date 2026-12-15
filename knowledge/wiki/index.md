@@ -31,7 +31,7 @@
 
 - [[experiments/sdk-paper-baseline|SDK paper baseline]] — Phase 0 audit, reproducible indoor workflow, comparison scope and failure diagnosis.
 - [[experiments/sdk-paper-acoustics|SDK paper acoustic validation]] — paired development measurements, replay and lab checks.
-- [[experiments/sdk-paper-overlap|SDK paper overlap and reflections]] — weak-voice energy, covariance, softer weights and matched direct-path controls.
+- [[experiments/sdk-paper-overlap|SDK paper overlap and reflections]] — weak-voice losses, reflection controls and opt-in peak contrast in replay and live use.
 - [[experiments/sdk-paper-motion|SDK paper motion and transients]] — moving source, receiver translation, turns, short bursts, recovery and delivery.
 - [[experiments/sdk-paper-runtime|SDK paper runtime checks]] — matched costs, independent streams and clock boundaries.
 - [[experiments/acoustic-provider-evaluation|Provider Evaluation]] — selection evidence and alternatives inspected.

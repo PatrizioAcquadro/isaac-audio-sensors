@@ -197,3 +197,126 @@ Local files include `PLAN.md`, `COMMANDS.md`, `REPORT.md`, `after-scores.csv`,
 `after-episodes.json`, `after-transitions.json`, `support-stats.json`,
 `independent-after.json` and `changes.json`. The first predictions are
 preserved in `cuda/` and the corrected replay in `after/`.
+
+## Engineering follow-up | Peak contrast
+
+The original studies above used the earlier profiles. The subsequent
+engineering trial added an opt-in estimator in Core and Lab. See
+[[topics/isaac-lab-integration#Peak contrast for overlapping speech|configuration and algorithm]],
+the [two-source example](../../../examples/core/overlapping_sources.py) and
+[loaded check](../../../examples/isaac_lab/indoor_benchmark.md#check-for-extra-bearings-with-peak-contrast).
+The controls and defaults remain available. This decision applies to
+development use on the tested square array.
+
+### What separated real and spurious directions
+
+In the second original mixture at 3.4 s, the recovered direction had 44
+nearby coherent cells from 17 frequencies. Of those, 43 were below
+2.6 kHz. A false direction 100 ms later had five cells, one below that
+frequency. However, a duplicate at 1.9 s in the first added solo recording
+had 45, all low. Counting coherent cells alone was insufficient.
+
+[Coherent subtraction](https://arxiv.org/pdf/1906.02965) motivated removing
+the covariance predictable from the strongest beam. The residual scan
+produced 422 active extras on the original mixtures, including three
+diagonal lobes at 1.2 s in the first episode. Independent cell votes
+without reference to the main direction found 31 weak matches and
+reported 22 extra directions. Comparing projections with the strongest
+arrival reduced those totals to 27 matches and eight extras.
+
+[Direct-path dominance](https://www.bgu.ac.il/en/researcher/acousticslab/publications/350732825/),
+[single-wave consistency](https://www.eurasip.org/Proceedings/Eusipco/Eusipco2018/papers/1570431432.pdf)
+and [false detections with few microphones](https://www.isca-archive.org/interspeech_2020/beiton20_interspeech.pdf)
+informed the cell tests. The implementation uses the existing steering
+grid. Limiting frequencies and checking the sparse fit still retained
+12 of 14 extras on a further stationary solo placement. Emphasizing
+rising energy removed those duplicates. A centroid computed only on
+rises put a 225° voice at 204.7° in the first original mixture at 2.6 s.
+Using the whole current window for refinement recovered the direction.
+The selected estimator also requires local coherent evidence of a rise
+and corroboration above the array sampling limit. These rules cannot
+distinguish every echo from a speaker.
+
+### Matched replay
+
+Use the original study rules above. Compare to hard 0.98 with 200 ms,
+no WPE. Each row shows hard → peak contrast. The reference group uses the
+original three eight-second episodes. Three added placements reuse the
+same clips. The confirmation uses new synthetic development utterances
+with parameters fixed before scoring. Four Flite voices, new positions,
+different noise and absorption, 60°, 100° and 150° separations and −6,
+−9 and −12 dB input gains exercise overlap. A fourth schedule alternates
+talkers. Each has a matching solo control. The input levels do not
+determine the instantaneous received levels.
+
+| Input | Complete | Weaker matches | During overlap | Misses | Active extras | Quiet events |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Original mixtures | 121→144 / 190 | 15→37 / 72 | 10→32 / 64 | 73→50 | 4→3 | 2→2 / 23 |
+| Added placements | 125→149 / 189 | 31→45 / 71 | 24→38 / 64 | 59→41 | 17→2 | 2→1 / 23 |
+| Fresh mixtures | 39→53 / 110 | 19→28 / 71 | 18→27 / 70 | 79→65 | 0→0 | 0→0 / 98 |
+| Original solo | 34→36 / 36 | — | — | 0→0 | 2→0 | 1→1 / 35 |
+| Added solo speech | 172→175 / 181 | — | — | 6→6 | 5→2 | 4→4 / 32 |
+| Fresh solo | 112→112 / 130 | — | — | 18→18 | 1→1 | 1→1 / 156 |
+| Alternating | 29→29 / 32 | 15→15 / 17 | — | 3→3 | 0→0 | 1→1 / 38 |
+
+All 22 new weaker matches on the originals occurred during overlap.
+These included 17 of the original 33 losses. One additional primary
+match and no losses gave 23 new complete sets. Weaker matches by episode
+were 9→18, 4→13 and 2→6. Coverage stayed at 180/190. Assigned angular
+p95 fell from 16.60° to 16.04°. Two weak onsets improved from 300 and
+800 ms to 200 ms. One short segment remained unanswered. The probe
+remained 46/46. All five solo speech duplicates disappeared. Removing
+the closer of two valid directions increased original solo angular p95
+from 12.33° to 13.65°. Single-source response was unchanged.
+
+The additional placements gained 15 weak matches and lost one. Fresh
+mixtures gained nine weak matches and six primary matches, losing one
+primary at 4.3 s. One episode gained only primary matches. Coverage stayed
+95/110. At +3 dB one new peak counted as an extra. The earlier fixed-band
+soft control found 32/71 weak matches on these inputs, but produced six
+active extras in the mixtures and six in the solo controls. Keep it in
+validation. The pilot meets the original replacement criteria at 0 dB.
+The new examples do not establish generalization to real speech or rooms.
+
+### Regression and live checks
+
+On the two [[experiments/sdk-paper-motion|motion stimuli]] repeated over
+seven trajectories, replay complete sets rose from 705 to 753 of 791.
+All 48 active duplicates disappeared, including 26 static and five yaw
+extras. The 38 misses, fitted lags and all 63 individual burst response
+times were unchanged. Each abrupt-turn input still had five stale misses.
+The cue turn failed at 39/47. Quiet directions fell from 67 to 58 in
+217 windows, with one new extra at 4.4 s during translation. Thirteen
+of fourteen replays met the quality screen. Timing for the original
+14 runs belongs to the earlier profile.
+
+The live tests used one RTX 4090, a 15 Hz RGB-D camera and 64 moving
+rigid bodies under the [[experiments/sdk-paper-runtime|runtime protocol]].
+Each pair used two emitters separated by 90° with −9 dB input imbalance.
+Within each backend, both runs received identical microphone samples.
+These are short repeats of a development placement.
+
+| Live backend | Complete | Weak during overlap | Active extras | Final block p95 ms | Scheduled p95 ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Qualified native Geometry | 36→47 / 64 | 10→14 / 28 | 11→1 | 10.21→10.53 | 20.37→20.71 |
+| Analytic | 50→53 / 71 | 23→26 / 35 | 0→0 | 14.15→12.79 | 22.23→21.48 |
+
+The native pair gained five weak matches and lost one. Both pairs still
+failed the 90% completeness requirement. Two native errors lasted at least
+500 ms. Static speech and yaw cues passed live with contrast at 65/66
+and 44/47. All six launches met timing with no lost updates. Live CUDA
+replay was exact on bearings, clocks and reset prefixes. Separate
+device-resident replay on the original mixtures took 6.18 ms p95 for
+each profile. Peak Torch allocation increased from 44.72 to 44.77 MiB.
+Across 2,880 contrast updates Core and CUDA agreed on counts, activity
+and source assignments, with maximum bearing difference below 0.00011°.
+
+Of 32 weak misses during original overlap, 28 had contrast below 0.025
+throughout the 20° neighborhood and four had no sparse anchor. Test
+whether sustained energy unexplained by a delayed copy of the primary
+can recover weak matches without restoring echoes. Compare matched
+independent and delayed signals before changing the estimator.
+
+Local evidence in `build/validation/sdk-overlap-repair-20261214/` includes
+`PLAN.md`, `SELECTION.md`, `REPORT.md`, `COMMANDS.md`, `scores/`, `live.csv`
+and `failures.csv`. Earlier controls and rejected prototypes are preserved.
