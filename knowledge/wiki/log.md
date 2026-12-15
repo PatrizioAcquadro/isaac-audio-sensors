@@ -408,3 +408,17 @@ broadband checks and public defaults remain unchanged.
 
 Updated Phase 4 and the public and Lab guidance. Direction selection can
 use an onset, while confidence still describes the recent spatial field.
+
+## 2026-12-15 — experiment: Recheck adaptive transfer and delivery
+
+Updated the adaptive experiment, current status, index and indoor
+guidance after 944 variants, ten supplemental in-room checks, earlier
+controls and seven loaded 64-second trials. Preserved the invalid
+placements and contaminated repeat. Reduced compute time did not
+improve the first correct endpoint on the repeated sequence.
+
+## 2026-12-15 — lint: Verify adaptive follow-up
+
+Checked 55 wiki pages, 480 links, 47 local evidence references, the
+changed phase and usage guidance, paired tables and working diff.
+No unresolved links or whitespace errors. Raw sources were unchanged.

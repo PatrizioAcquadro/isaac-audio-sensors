@@ -399,9 +399,11 @@ number of inference calls. The benchmark command above uses the original
 100 ms grid. Measure wall-clock readiness before assuming the robot can
 respond during the event. At 20 Hz, include all three acquisition steps,
 rendering and the consumer in the 50 ms budget. Count individual late
-deliveries and measure peak backlog. A 64-second native turn averaged
-20 Hz while 57 steady reads arrived more than 100 ms late. Its repeat
-had no such misses. See the [sustained comparison](../../knowledge/wiki/experiments/sdk-adaptive-localization.md#sustained-delivery).
+deliveries and measure peak backlog. During setup, allow time and device memory for
+CUDA graph capture on a single adaptive four-microphone planar array.
+Measure p95 and the worst delay in the actual deployment. An earlier
+64-second native turn averaged 20 Hz while 57 steady reads arrived
+more than 100 ms late. Its repeat had no such misses. See the [sustained comparison](../../knowledge/wiki/experiments/sdk-adaptive-localization.md#sustained-delivery).
 
 Use `observation_mask` to find slots. A selected azimuth requires
 `bearing_deg_mask`. Check the separate elevation and confidence masks.
@@ -417,12 +419,16 @@ The [integration guide](../../knowledge/wiki/topics/isaac-lab-integration.md)
 describes supported geometry, status and warm-up. Recheck levels and
 error versus coverage on your microphone placement before choosing a
 rejection rule. With a stable broadband interferer, a weak arrival can
-produce a second bearing with very low support. A second changing voice
-can remain hidden. Compare the entire set against isolated controls
+produce a second bearing with very low support. A pair of voices can
+also produce a second peak across several short slices. The array
+may still miss one voice, especially if the same phase differences
+fit both directions. Compare the entire set against isolated controls
 and measure the number of added wrong directions. For stereo, check
 turns separately near and away from the microphone axis. For a raised
 array, check both elevation and the number of empty reads on reflected
-tones. Historical profiles and activity-only defaults remain available.
+tones. A sharp onset can help before the first strong echo. Slowly
+rising tones or a turn since the onset can defeat that check.
+Historical profiles and activity-only defaults remain available.
 
 For a separate speech comparison repeat with a licensed eight-second
 mono WAV, fresh output names and omit `--transients` from scoring.

@@ -192,3 +192,91 @@ See the follow-up `build/validation/sdk-weak-geometry-20261215/REPORT.md`,
 `all-live.csv`. Keep the 20 Hz setting experimental and measure the
 whole workload on the target machine. Test low-frequency reflections,
 changing speech against speech and moving stereo separately.
+
+## Follow-up on changing sources, reflections and dispatch
+
+December 15, 2026. Compared the opt-in SDK at `80942a3` with
+`7d57afc`. See the [Lab profile](../topics/isaac-lab-integration.md#adaptive-localization)
+and the [support contract](../topics/public-contracts-and-recording.md#adaptive-event-support).
+The local study and commands are under `build/validation/sdk-open-20261215/`.
+
+### Scheduled delivery
+
+The loaded sequence ran for 64 seconds per trial with the same 64 bodies,
+60 Hz physics and 15 Hz RGB-D. Every row met the 90% quality, gap,
+onset and numerical timing gates. Delivery counts below include elapsed
+wall time to SDK readiness. Intervals and update endpoints were unchanged.
+
+| Run | Complete sets | Processing / scheduled p95 (ms) | Delivered by offset | Short delivered |
+| --- | --- | --- | --- | --- |
+| Before, 20 Hz native turn | 639/679 | 18.3 / 27.8 | 64/88 | 32/56 |
+| Revised, 20 Hz native turn | 639/679 | 13.9 / 23.6 | 64/88 | 32/56 |
+| Revised, clean repeat | 639/679 | 13.9 / 23.7 | 63/88 | 31/56 |
+| Revised, 10 Hz native turn | 367/375 | 14.3 / 24.9 | 40/88 | 8/56 |
+| Revised, 20 Hz native static | 655/679 | 12.4 / 22.8 | 64/88 | 32/56 |
+| Revised, 20 Hz analytic turn | 679/686 | 13.1 / 23.4 | 80/88 | 48/56 |
+
+A separate contaminated repeat had external GPU activity, 639/679
+complete sets and 63/88 delivered. Across all seven runs, all 8,320
+public reads matched CUDA replay and agreed with scalar Core within
+0.1° and 0.00001 support. No steady delivery exceeded 100 ms. The
+earlier 57 misses did not reproduce on the matched baseline either.
+The 20 Hz native turn needed more than 50 ms of total work on seven
+baseline cycles and one and two cycles on the revised clean runs.
+
+The shorter processing time left more margin. It did not change
+the first correct endpoint. At 20 Hz on the native path, eight of 88
+first matches still followed the offset and 16 fell exactly on it,
+leaving no time for delivery. A faster read alone cannot guarantee
+a response to a brief event. These are repetitions of one sequence
+on one machine, without action latency.
+
+### Paired transfer results
+
+Replayed the original 369 variants and four subsequent development
+groups of 118, 20, 195 and 35. The new 207 simulated variants use three
+groups of phrases, rooms, apertures and motions. These are repeated
+windows from related inputs. The 20° set scoring, masks, clocks,
+reference floors and warm-up are unchanged. The earlier baseline
+reproduced the counts and matches of all 35,356 active scoring rows,
+including separate azimuth and 3D rows.
+
+| Evidence | Before → revised | Interpretation |
+| --- | --- | --- |
+| Two voices, 195-variant group | 94 → 97 of 240 complete | Three extra sets. An earlier candidate also introduced opposing false rays, losing 27 stop sets. The spatial alias check restored those controls. |
+| Two voices, new | 153 → 163 of 412 | Six gains at nominal level and four at −9 dB. At −18 dB both found the target on 11/76 and the competitor on 74/76. |
+| Raised room turns, original | 294 → 294 of 361 in 3D | Azimuth 318 → 319. The original moving 3D gap remains. |
+| Raised, 195-variant group | 946 → 970 of 1,300 in 3D | 25 gains and one loss. Elevation errors ≥60° fell from 63 to 10. Of the former severe errors, 49 now have no direction and three became correct. |
+| Raised, new in-room check | 801 → 800 of 1,222 in 3D | Severe errors 49 → 40. Empty reads 16 → 46. Azimuth 947 → 943. This is a coverage tradeoff. |
+| Separated stereo, original | 3,821 → 3,877 of 4,326 | 101 gains and 45 losses. No single selections. |
+| Separated stereo, 195-variant group | 1,594 → 1,688 of 2,150 | Moving 764 → 806 of 1,059, including 462 → 487 of 650 with fore-aft spacing. |
+| Separated stereo, new | 1,814 → 1,878 of 2,337 | Moving 876 → 899 of 1,118. Near endfire, 32 → 34 of 102. |
+
+The initial −36° group put the source 0.123 m below the simulated floor.
+All ten affected variants had zero received source energy. The original
+207 remain in the evidence, with 587 → 586 complete sets in the 812
+resolvable raised reads. The separately reported in-room comparison
+uses the same two in-room groups plus ten additional versions with
+array and source both 0.30 m higher. The additional group contributed
+214/410 complete sets in both versions. No SDK changes followed the freeze.
+
+The score only describes local spatial support. In the new in-room
+raised comparison, retaining margin ≥0.1 left 429 matched and two
+unmatched rays among 431 retained for 1,222 expected. Without that
+filter, 810 matched and 381 did not. This example illustrates the
+coverage cost. A planar cutoff of 0.5 would discard every newly
+recovered planar partner. Validate rejection decisions separately
+for each geometry and acoustic setting. No cutoff was added.
+
+See `REPORT.md`, `NOTES.md` and `COMMANDS.md` under the local study
+directory. The `final/` tables keep active, quiet and unresolved
+reads, paired gains and losses, the in-room check, per-event elapsed
+time, presence and support counts, replay comparisons and failed trials.
+
+On 64 earlier controls, 784/791 motion sets, 63/63 original bursts,
+48/48 later bursts and 352/369 stop sets held. The 36 stationary
+recordings retained 404/760 sets compared with 670/760 on the earlier
+WPE profile. For a stationary array compare that profile first.
+The largest unresolved 3D weakness was pure tones, 58/308 complete on
+the in-room comparison. The severe tonal elevation error count stayed at 21.
+The nine fewer severe errors came from sweeps.

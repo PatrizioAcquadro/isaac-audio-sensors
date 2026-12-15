@@ -138,7 +138,12 @@ recovered more weak arrivals under steady noise and more raised 3D
 directions. Two changing voices, tonal elevation and moving stereo
 remain difficult. A 64-second native turn at 20 Hz missed 57 steady
 delivery deadlines even though all events eventually matched. Its
-repeat passed. Historical profiles and defaults remain available.
+repeat passed. The [subsequent SDK check](experiments/sdk-adaptive-localization.md#follow-up-on-changing-sources-reflections-and-dispatch)
+reduced processing p95 from 18.3 to 13.9 ms on a matched 20 Hz turn.
+It recovered ten additional two-voice sets and 64 more separated stereo
+pairs on fresh simulated variants. The raised array avoided some severe
+errors by returning fewer directions. No gain in fresh 3D completeness
+was established. Historical profiles and defaults remain available.
 
 The [SDK paper runtime study](experiments/sdk-paper-runtime.md) established
 a short 3A baseline at both camera rates. All 12 perception launches met the
