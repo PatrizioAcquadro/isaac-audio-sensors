@@ -127,6 +127,13 @@ full replay screen. Held activity, noise triggers and weak arrivals remain
 open. Keep the setting experimental. See the
 [Core example](../../examples/core/dynamic_localization.py).
 
+The [2E–2G assessment](experiments/sdk-paper-transfer.md) found strong
+isolated speech coverage but frequent gaps on reflected tones. All three
+loaded runs of one sequence met timing and missed the quality criterion.
+Check the observation masks before using a direction. The experimental
+square supplies no bearing confidence, and stereo can return useful
+alternatives with numeric zero confidence. No settings changed.
+
 The [SDK paper runtime study](experiments/sdk-paper-runtime.md) established
 a short 3A baseline at both camera rates. All 12 perception launches met the
 existing timing and quality gates on one repeated signal. Acquisition led

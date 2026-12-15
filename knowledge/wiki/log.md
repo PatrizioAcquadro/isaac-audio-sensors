@@ -312,3 +312,16 @@ Checked the wiki structure, index coverage, headings, links, phase
 attribution and whitespace. Recomputed matched screens, omissions and
 regression counts from the saved rows. Verified the Core example and
 the public combined-motion replay against the committed implementation.
+
+## 2026-12-15 — experiment: Assess sound, array and confidence transfer
+
+Recorded the 2E–2G development study, linked the publication roadmap and
+status, and distinguished masked confidence, stereo alternatives and
+actual live delivery. The SDK and prior controls remained unchanged.
+
+## 2026-12-15 — lint: Verify the 2E–2G assessment
+
+Checked the allowed tree, page index, links, headings and whitespace.
+Verified the study counts against saved observations, including unavailable
+scores, ambiguity, startup, parity and failed quality screens. Confirmed
+that the implementation and earlier benchmark files are unchanged.
