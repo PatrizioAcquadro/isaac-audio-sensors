@@ -490,3 +490,118 @@ The loaded 10 Hz native static and analytic turn controls retained
 stop and 36 stationary controls held their prior totals. The weak
 pair control rose 149 → 151/190. Stationary completeness remained
 404/760 compared with 670/760 on the earlier WPE profile.
+
+## Waveform separation and conservative secondary bearings
+
+December 15, 2026. Compare `64c3ae1` with `86b281b` at the same
+10 Hz endpoints on 2,151 development mixtures and variants. Keep the
+20° one-to-one score, direct floor, 0.75 s startup and separate unresolved
+intervals. Local evidence is in `build/validation/sdk-demix-20261215/`.
+Use `REPORT.md`, `COMMANDS.md`, `accepted/` and `live/` for this comparison.
+Earlier trials in `final/` and `revised/` include rejected detector rules.
+
+### Speech at −18 dB source gain
+
+The six groups of 12 phrase pairs reuse three synthetic voices.
+The final group was set aside for the last detector and stronger
+filter. Repeated windows and gains are dependent. No physical transfer
+or listening study has been established.
+
+| Overlapping reads | Both correct, no extras | Weaker voice | Competitor | Extras |
+| --- | ---: | ---: | ---: | ---: |
+| Previous 36 pairs | 92 → 94/438 | 110 → 112 | 404 → 404 | 27 → 27 |
+| Three further groups of 12 | 59 → 59/375 | 83 → 83 | 329 → 329 | 31 → 31 |
+
+The two additional bearings were correct during turns. The stricter
++3 dB reference floor makes one of those reads unresolved. The
+primary comparison lost no complete sets. A broader detector added
+a false partner after a speaker stopped and four more on copies of
+single voices delayed by 32 ms. A new frequency check compares
+current votes to preceding primary power. The accepted version added
+no directions on 288 delayed-copy variants. Both versions still gave
+multiple directions on 176 of 21,024 steady reads. A second arrival
+does not establish a second person.
+
+The [optional waveform filter](../topics/isaac-lab-integration.md#suppressing-an-interfering-direction-in-recorded-pcm)
+uses a measured interference direction. It does not feed back into
+localization. For this experiment, the bearing with the greatest
+public support was suppressed. A missing direction left the audio
+unchanged. All 813 overlaps count. We applied the resulting fixed
+weights separately to the original received components for scoring.
+These components were unavailable to the filter.
+
+| Compared with the first microphone | Standard | With postfilter |
+| --- | ---: | ---: |
+| Median target-to-competitor improvement | 7.94 dB | 11.26 dB |
+| Median improvement including ambient noise | 7.42 dB | 10.03 dB |
+| Median SI-SDR improvement | 5.29 dB | 6.40 dB |
+| Better target-to-competitor ratio | 718/813 | 739/813 |
+| Better waveform fidelity | 605/813 | 604/813 |
+| Target louder than competitor, originally 17 | 143/813 | 263/813 |
+
+With the postfilter, 117/130 overlaps improved in ratio on the newest
+12 pairs, with median gain 11.24 dB. Across all pairs the target itself
+was attenuated by a median 7.25 dB. Where received power was at least
+18 dB down, only 20/131 sets were complete, even though 128 improved
+in ratio. The highest support score selected the target for suppression
+70 times, causing a median 11.86 dB SI-SDR loss in that subset. Users
+need a reason to identify the interfering direction. The two modes
+took 1.49 and 1.53 ms p95 per warm 100 ms block on the RTX 4090 in
+isolation. The live sensor measurements exclude this separate call.
+
+### Geometry and trust
+
+On the prior raised array cases, complete reflected tone sets improved
+758 → 790/830 during turns and 767 → 792/830 when stationary. The
+two additional groups stayed at 303/307 and 302/307 respectively.
+The earlier mixed-sound reflected turn stayed at 318/361. There were
+63 additional complete 3D sets and nine additional complete azimuth
+sets across all raised examples with no paired losses. A concentrated
+settled line helps distinguish sustained tones from ringing impulses.
+
+Of 1,097 correct 3D bearings on reflected turning tones, 642 had zero
+recent support. Requiring 0.10 would keep only ten correct answers
+across 1,137 references. On planar arrays a score of at least 0.75
+retained 327 correct and one incorrect bearing across 70,877 reference
+directions. Neither threshold is a recommended operating point.
+
+Near-axis stereo coverage of both compatible candidates rose from
+1,333 to 1,339/2,275 on prior cases. The additional cases stayed at
+388/759. Separated mirrors retained 14,419/16,843 matches overall
+with zero unjustified single selections.
+
+### Fused planar fitting under load
+
+The final six live runs repeated the 64-second 64-body workload with
+15 Hz RGB-D. The optional waveform call was outside these clocks.
+The same PCM produced unchanged quality decisions and delivery counts.
+All six passed both roadmap gates. Lab replay agreed exactly on 8,960
+outputs and Core agreed within 0.00005°.
+
+| Loaded mode | Complete | Delivered by offset | SDK p95 | Scheduled p95 |
+| --- | ---: | ---: | ---: | ---: |
+| Native static 10 Hz | 375/375 | 40/88 | 8.51 ms | 19.21 ms |
+| Native turn 10 Hz | 367/375 | 40/88 | 10.02 ms | 20.09 ms |
+| Analytic turn 10 Hz | 383/383 | 40/88 | 9.22 ms | 20.10 ms |
+| Native turn 20 Hz | 647/679 | 72/88 | 9.74 ms | 18.94 ms |
+| Native turn 30 Hz | 918/974 | 72/88 | 9.79 ms | 19.16 ms |
+| Native turn 60 Hz | 1,797/1,885 | 88/88 | 9.50 ms | 18.73 ms |
+
+At 60 Hz, SDK p95 declined from about 12 ms. The full workload still
+exceeded one step on 548/3,780 steady updates, all in the same phase
+of the four-step camera cycle. Scheduled deliveries taking over 16.7 ms
+fell from 882 and 895 to 589. No update was dropped. The same 11 cues
+repeat eight times, so simultaneous camera and audio timing remains a
+deployment-specific constraint.
+
+The 64 earlier controls retained their summaries. The 36 stationary
+cases remained at 404/760 complete sets versus 670/760 with the
+historical WPE profile. One auxiliary comparison omitted the readiness
+mask on three empty first reads. The maintained scorer confirmed
+unchanged availability and output on all 360 planar stationary reads.
+The extra 72 bursts matched by endpoint on 52 at 10 Hz and all 72 at
+20, 30 and 60 Hz in replay. No wall-time result follows from replay.
+The product test pass covered 218 scalar, integration and contract tests
+and 61 selected CUDA tests. On 42 mixed examples, 3,360 Core comparisons
+and 3,360 matching channel and geometry permutations had no disagreement
+outside the declared tolerances.

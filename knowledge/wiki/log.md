@@ -527,3 +527,15 @@ attenuate wanted speech.
 Updated the direction phase and Lab guidance for temporal and frequency
 checks on new secondary bearings. Earlier confirmation of a raised
 onset also requires a concentrated line on the settled slice.
+
+## 2026-12-15 — experiment: Compare masked speech and reflected arrivals
+
+Updated the adaptive study, status and index with 72 simulated phrase
+pairs, echo-only checks, negative results, 3D and stereo coverage,
+filter tradeoffs and final loaded delivery times.
+
+## 2026-12-15 — lint: Verify the separated audio and timing record
+
+Checked 55 pages and 503 links, the changed implementation references,
+the final evidence tables, measurement limitations and diff whitespace.
+No raw sources changed.

@@ -163,6 +163,17 @@ candidates. Two [loaded 60 Hz turns](experiments/sdk-adaptive-localization.md#de
 delivered all 88 repeated cues by offset. Each still exceeded its
 16.7 ms work budget on more than 500 of 3,780 steady steps.
 
+The [waveform and bearing comparison](experiments/sdk-adaptive-localization.md#waveform-separation-and-conservative-secondary-bearings)
+at `86b281b` added optional interference suppression for horizontal
+four-microphone recordings. With the stronger filter the
+target-to-competitor ratio improved on 739 of 813 overlapping reads at −18 dB
+source gain, but the target became louder than the competitor on only
+263. Selecting the wrong direction can attenuate the desired voice.
+Across 72 simulated phrase pairs complete bearing sets rose just
+151 → 153/813 with unchanged extras. Reflected turning tones on the
+prior raised arrays improved 758 → 790/830. Both stereo alternatives
+remain unselected. The current evidence is development-only.
+
 The [SDK paper runtime study](experiments/sdk-paper-runtime.md) established
 a short 3A baseline at both camera rates. All 12 perception launches met the
 existing timing and quality gates on one repeated signal. Acquisition led
