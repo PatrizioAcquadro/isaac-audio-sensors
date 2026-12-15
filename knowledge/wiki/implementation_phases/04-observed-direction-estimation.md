@@ -81,6 +81,8 @@ ratios and delayed-copy rejection when sources share frequency bands.
 For quiet speech, an additional check requires agreement with a map
 weighted by power outside the primary beam, growing support across
 frequencies and a delayed-copy check across active bands.
+Fading voices can also qualify through consistent direction across
+the window with a low-band rise in newly received audio.
 The original 04.4 qualification and default
 behavior stay separate. Fast-turn tracking and physical transfer remain open.
 

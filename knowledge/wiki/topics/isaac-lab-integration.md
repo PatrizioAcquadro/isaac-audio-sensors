@@ -115,15 +115,31 @@ and normalizes the votes again. The geometric mean of this map and the
 original contrast map favors bearings supported by both. The same
 angular weighting suppresses directions along the primary axis.
 
-Only the strongest candidate is considered. Its neighborhood needs
-coherent evidence below the sampling limit, more coherent cells in
-the later half of the window than in the earlier half, and a recent
-rise. Recent support must occupy more than four distinct FFT bins.
-This rejects sparse reflections even when their frequencies are far
-apart. The delayed-copy check uses all active bands for this candidate. The same peak
-threshold and 30° separation apply. A passing direction is appended
-after the earlier checks. The scores are internal diagnostics with
-different normalizations.
+Only the strongest positive candidate is considered. Its neighborhood
+needs coherent evidence below the sampling limit and a recent rise.
+For a growing arrival, the combined map must pass the peak threshold.
+More coherent cells must support it in the later half of the STFT
+frames than in the earlier half, occupying more than four recent bins.
+
+Fading speech can also qualify through consistent directional support.
+The earlier half must have more than four occupied bins. A low-band
+rise must occur in a frame starting in the second half of the analyzed
+audio. This excludes the four overlapping hops around the midpoint.
+The later half of the STFT frames must occupy more than four bins or
+the fresh low-band rises must span more than four bins.
+
+In each interval, compute the fraction of coherent cells near the
+candidate above the fraction expected from uniform grid votes. The
+second interval uses only frames starting in the newer audio. Take
+the geometric mean of the positive excesses and multiply by the
+squared angular weight to limit duplicates near the primary. This
+score must pass the same 0.025 peak threshold. No prior observation
+is required or held after an offset.
+
+Both paths check for delayed copies across all active bands. A passing
+direction must be more than 30° from every retained bearing and is
+appended after the earlier checks. The scores are internal diagnostics
+with different normalizations.
 
 There is no extra history, waiting period, scene input or source-count
 cap. Strong reflections, incorrect anchors, correlated sources and
@@ -278,6 +294,9 @@ Subphase 07.3 keeps the scalar reference and CUDA paths behind the existing sens
 The live smoke defaults to 16 active environments on a supported CUDA GPU; larger `--perf-envs` values remain explicit exploratory measurements. Paired received-PCM validation is consolidated in `tools/validation/lab_perception.py`, with 36 maintained stationary inputs under `local/lab/received_stationary/`. The retired temporal campaign loaders and streaming-candidate interface are not compatibility paths.
 
 ## Version Notes
+
+2026-12-14. The optional quiet-speech check can now confirm fading
+arrivals using recent microphone evidence within the same context.
 
 2026-12-14. Peak contrast can recover a quieter arrival using
 agreement between two direction estimates, recent frequency support

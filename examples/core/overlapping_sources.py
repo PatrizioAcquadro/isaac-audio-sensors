@@ -49,9 +49,9 @@ def microphone_signals(count=2, reflection=0.4, *, second_gain=0.35, second_high
     return samples.astype(np.float32)
 
 
-def reflected_voices():
-    """A solo and the same signal with a quieter voice rising at 105°."""
-    rng = np.random.default_rng(239)
+def reflected_voices(*, fading=False):
+    """A solo and the same signal with a quieter voice at 105°."""
+    rng = np.random.default_rng(612 if fading else 239)
     frequency = np.fft.rfftfreq(6400, 1 / 16000)
 
     def voice(bearing):
@@ -71,12 +71,22 @@ def reflected_voices():
         return samples[:, 1600:4800] * 4
 
     first = voice(15)
-    other = voice(105) * np.linspace(0, 1, 3200)
+    time = np.linspace(0, 1, 3200)
+    other = voice(105) * (1 - 0.75 * time if fading else time)
     return first.astype(np.float32), (first + 0.35 * other).astype(np.float32)
+
+
+def fading_or_stopped():
+    """Identical first 100 ms, then fading speech or the primary alone."""
+    solo, fading = reflected_voices(fading=True)
+    stopped = fading.copy()
+    stopped[:, 1600:] = solo[:, 1600:]
+    return fading, stopped
 
 
 if __name__ == "__main__":
     solo, pair = reflected_voices()
+    fading, stopped = fading_or_stopped()
     mixtures = {
         "Original": microphone_signals(),
         "Quieter, overlapping bands": microphone_signals(
@@ -87,6 +97,8 @@ if __name__ == "__main__":
         "Shared spectrum, echo": shared_spectrum(echo=True),
         "Four echoes, solo": solo,
         "Four echoes, rising quieter voice": pair,
+        "Quieter voice fading": fading,
+        "Quieter voice stopped": stopped,
     }
     for enabled in (False, True):
         estimator = MaintainedEventLocalizer(

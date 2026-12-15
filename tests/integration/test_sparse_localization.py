@@ -171,6 +171,25 @@ def test_quieter_arrival_among_early_echoes_preserves_the_primary():
         )
 
 
+def test_fading_voice_requires_fresh_support_after_the_midpoint():
+    from examples.core.overlapping_sources import POSITIONS, fading_or_stopped
+    from isaac_audio_sensors.core.plugins.multisource import MaintainedEventLocalizer
+
+    estimator = MaintainedEventLocalizer(
+        context_duration_s=0.2,
+        dereverberation_enabled=False,
+        spatial_coherence_threshold=0.98,
+        peak_contrast=True,
+    )
+    fading, stopped = fading_or_stopped()
+    np.testing.assert_array_equal(fading[:, :1600], stopped[:, :1600])
+    for signal, expected in [(fading, [15, 105]), (stopped, [15])]:
+        events, _ = estimator.localize(signal, POSITIONS, 16000)
+        np.testing.assert_allclose(
+            [event.estimated_bearing_deg for event in events], expected, atol=10
+        )
+
+
 def test_narrow_tone_cannot_supply_a_fallback_peak():
     from examples.core.overlapping_sources import POSITIONS, microphone_signals
 

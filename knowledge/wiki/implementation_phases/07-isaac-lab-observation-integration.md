@@ -51,7 +51,9 @@ update adds a batched residual covariance fit and zero-padded FFT
 correlation for directions sharing the same spectrum. For quieter
 speech in a reflective room, CUDA also compares the contrast map with
 votes weighted by power outside the primary and checks recent evidence
-and delayed copies separately in each environment. Observation
+and delayed copies separately in each environment. When the signal
+fades, the check for fresh evidence excludes STFT frames that
+straddle the window midpoint. Observation
 shapes and clocks are unchanged.
 The [development results](../experiments/sdk-paper-overlap.md#engineering-follow-up--peak-contrast)
 cover controlled replay and short loaded runs only.

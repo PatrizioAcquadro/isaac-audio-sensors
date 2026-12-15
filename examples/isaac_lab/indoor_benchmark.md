@@ -131,9 +131,13 @@ The [Core example](../core/overlapping_sources.py) compares two simultaneous
 signals with reflections, a quieter source with overlapping frequency bands
 and one reflected source alone. It also compares independent signals with
 the same spectrum against a 42 ms echo from the same second bearing.
-The last two examples simulate a voice at 15° with
-four early echoes. With peak contrast on, the solo should have one
+The four-echo examples simulate a voice at 15°. With peak contrast
+on, the solo should have one
 bearing. A quieter voice rising at 105° should add a second bearing.
+The last two mixtures have identical first halves. During the last
+100 ms the quieter voice either fades or stops. With peak contrast
+enabled, expect a second bearing near 105° only for the fading voice.
+
 In a Lab scene with multiple emitters, configure
 `AudioArraySensorCfg` with `doa_enabled=True`, `update_period=0.1`,
 `energy_threshold_dbfs=-60`, `localization_context_s=0.2`,

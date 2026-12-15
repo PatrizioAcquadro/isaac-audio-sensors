@@ -237,3 +237,10 @@ status and the 2A and 2B decisions.
 Verified page coverage, links, headings, whitespace and configuration
 names. Checked the results against per-source changes, stored live PCM,
 timing and reset reports, including the rejected revision.
+
+## 2026-12-14 — update: Distinguish a fading arrival from an earlier bearing
+
+Updated the Core and Lab follow-ups, index and
+[[topics/isaac-lab-integration#Peak contrast for overlapping speech|peak contrast topic]]
+for the within-window consistency check, fresh support and matched
+fade and stop example.

@@ -423,24 +423,54 @@ class TorchEventLocalizer:
             scores.clamp_min(0) * transverse * self._smooth(residual_votes).clamp_min(0)
         ).sqrt()
         rising = eligible & clear & (rise > 0)
-        return scores, pool(weight * contrast), pool(rising.double()), agreement, rising
+        return (
+            scores,
+            pool(weight * contrast),
+            pool(rising.double()),
+            agreement,
+            rising,
+            transverse,
+        )
 
-    def _residual_peak(self, peak, evidence, agreement, rising):
+    def _residual_peak(self, peak, evidence, agreement, rising, transverse):
         """Match Core's recent support and full-band delayed-copy checks."""
         spectrum, _, coherence, winner, eligible, active = evidence
         strength, index = agreement.max(-1)
-        near = self.smoothing[index].gather(1, winner.flatten(1)).view_as(winner)
-        support = (
-            eligible & (coherence >= self.spatial_coherence_threshold) & near.bool()
-        )
+        neighborhood = self.smoothing[index]
+        near = neighborhood.gather(1, winner.flatten(1)).view_as(winner)
+        clear = eligible & (coherence >= self.spatial_coherence_threshold)
+        support = clear & near.bool()
         half = support.shape[-1] // 2
-        recent = support[..., half:]
+        earlier, recent = support[..., :half], support[..., half:]
+        rise = recent & rising[..., half:]
+        past_count = earlier.sum((1, 2))
+        broad = recent.any(-1).sum(-1) > 4
+        growing = (strength >= 0.025) & (recent.sum((1, 2)) > past_count) & broad
+
+        # As in Core, exclude four overlapping hops from the continuation test.
+        fresh = half + 4
+        bands = rise[..., 4:].any(-1) & self.low_bands
+        highest = torch.where(bands, self.bins, 0).amax(-1)
+        lowest = torch.where(bands, self.bins, self.bins[-1]).amin(-1)
+        chance = neighborhood.mean(-1)
+        past = past_count / clear[..., :half].sum((1, 2)).clamp_min(1).double()
+        now = (
+            support[..., fresh:].sum((1, 2))
+            / clear[..., fresh:].sum((1, 2)).clamp_min(1).double()
+        )
+        consistent = ((past - chance).clamp_min(0) * (now - chance).clamp_min(0)).sqrt()
+        consistent *= transverse.gather(1, index[:, None]).squeeze(1).square()
+        continuing = (
+            (consistent >= 0.025)
+            & (earlier.any(-1).sum(-1) > 4)
+            & bands.any(-1)
+            & (broad | (highest - lowest > 4))
+        )
         valid = (
-            (strength >= 0.025)
+            (strength > 0)
+            & (growing | continuing)
             & (support & self.low_bands[:, None]).any((1, 2))
-            & (recent & rising[..., half:]).any((1, 2))
-            & (recent.sum((1, 2)) > support[..., :half].sum((1, 2)))
-            & (recent.any(-1).sum(-1) > 4)
+            & rise.any((1, 2))
         )
         x = spectrum.transpose(1, 2) * active[..., None, None]
         steering = self.steering.permute(2, 0, 1)
@@ -530,8 +560,8 @@ class TorchEventLocalizer:
             directions[:, 0] = torch.nn.functional.normalize(centers, eps=1e-20)
             occupied[:, 0] = strength >= 0.025
             slot = 1
-            smooth, histogram, support, agreement, rising = self._contrast_votes(
-                index, backed, current, evidence
+            smooth, histogram, support, agreement, rising, transverse = (
+                self._contrast_votes(index, backed, current, evidence)
             )
         maxima = smooth[:, None, :].masked_fill(~self.near, -torch.inf).amax(dim=-1)
         eligible = (smooth >= 0.025) & (smooth >= maxima)
@@ -557,7 +587,7 @@ class TorchEventLocalizer:
             wave, independent = self._independent_peak(anchor, evidence)
             for candidate, valid in (
                 (wave, independent & current.any(-1)),
-                self._residual_peak(anchor, evidence, agreement, rising),
+                self._residual_peak(anchor, evidence, agreement, rising, transverse),
             ):
                 separate = (directions * candidate[:, None]).sum(-1) < math.cos(
                     math.radians(30)

@@ -627,6 +627,7 @@ def test_peak_exclusion_matches_scalar_at_exact_grid_separation(cuda):
 def test_peak_contrast_batch_isolation_and_replay(cuda):
     from examples.core.overlapping_sources import (
         POSITIONS,
+        fading_or_stopped,
         microphone_signals,
         reflected_voices,
         shared_spectrum,
@@ -654,11 +655,12 @@ def test_peak_contrast_batch_isolation_and_replay(cuda):
             shared_spectrum(),
             shared_spectrum(echo=True),
             *reflected_voices(),
+            *fading_or_stopped(),
         ]
     )
     samples = torch.tensor(signals, device=cuda)
     vectors, mask = localizer.localize(samples)
-    assert mask.sum(-1).tolist() == [0, 1, 2, 3, 2, 1, 2, 2, 2, 1, 1, 2]
+    assert mask.sum(-1).tolist() == [0, 1, 2, 3, 2, 1, 2, 2, 2, 1, 1, 2, 2, 1]
     for i, signal in enumerate(signals):
         events, _ = scalar.localize(signal, POSITIONS, 16000)
         valid = vectors[i, mask[i]]

@@ -154,26 +154,43 @@ def _contrast_votes(vectors, peak, backed, current, cutoff, evidence, near):
         * np.maximum(_smooth(residual_votes, near), 0)
     )
     rising = eligible & clear & (rise > 0)
-    return scores, pool(weight * contrast), pool(rising), agreement, rising
+    return scores, pool(weight * contrast), pool(rising), agreement, rising, transverse
 
 
-def _residual_peak(peak, evidence, near, agreement, rising, cutoff, threshold):
+def _residual_peak(
+    peak, evidence, near, agreement, rising, transverse, cutoff, threshold
+):
     """Confirm a weak peak on recent, coherent arrivals across frequencies."""
     index = agreement.argmax()
-    if agreement[index] < threshold:
+    strength = agreement[index]
+    if strength <= 0:
         return None
     spectrum, steering, _, coherence, winner, eligible, low, active = evidence
-    support = eligible & (coherence >= cutoff) & np.isin(winner, near[index])
+    clear = eligible & (coherence >= cutoff)
+    support = clear & np.isin(winner, near[index])
     half = support.shape[-1] // 2
-    recent = support[:, half:]
-    # Count occupied bins. A few isolated reflections can span a wide band.
-    if (
-        not support[low].any()
-        or not (recent & rising[:, half:]).any()
-        or recent.sum() <= support[:, :half].sum()
-        or recent.any(-1).sum() <= 4
-    ):
+    earlier, recent = support[:, :half], support[:, half:]
+    rise = recent & rising[:, half:]
+    if not support[low].any() or not rise.any():
         return None
+    broad = recent.any(-1).sum() > 4
+    if strength < threshold or recent.sum() <= earlier.sum() or not broad:
+        # A fading voice can lose power while its bearing remains consistent.
+        # Skip frames straddling the midpoint. Half a 1024-sample window
+        # occupies four 128-sample hops.
+        fresh = half + 4
+        bins = np.flatnonzero(low & rise[:, 4:].any(-1))
+        if not len(bins) or earlier.any(-1).sum() <= 4:
+            return None
+        if not broad and bins[-1] - bins[0] <= 4:
+            return None
+        # Require above-chance directional support in both intervals.
+        chance = len(near[index]) / len(near)
+        past = max(earlier.sum() / clear[:, :half].sum() - chance, 0)
+        now = max(support[:, fresh:].sum() / clear[:, fresh:].sum() - chance, 0)
+        strength = np.sqrt(past * now) * transverse[index] ** 2
+        if strength < threshold:
+            return None
     # Check for a copy across all active bands, including high-band witnesses.
     x = spectrum[:, active].transpose(1, 0, 2)
     scale = np.sqrt(len(spectrum))
@@ -182,7 +199,7 @@ def _residual_peak(peak, evidence, near, agreement, rising, cutoff, threshold):
     primary = (anchor.conj()[:, None] @ x)[:, 0]
     if _delayed_copy(x, anchor, primary, other):
         return None
-    return index, float(agreement[index])
+    return index, float(strength)
 
 
 def _independent_peak(peak, evidence, energy_floor):
@@ -401,14 +418,16 @@ class GroupSparseCovariance:
         refinement = histogram
         if evidence is not None and len(found):
             peak = smooth.argmax()
-            scores, refinement, support, agreement, rising = _contrast_votes(
-                vectors,
-                peak,
-                backed,
-                current,
-                self.spatial_coherence_threshold,
-                evidence,
-                near,
+            scores, refinement, support, agreement, rising, transverse = (
+                _contrast_votes(
+                    vectors,
+                    peak,
+                    backed,
+                    current,
+                    self.spatial_coherence_threshold,
+                    evidence,
+                    near,
+                )
             )
             extra, scores = select_peaks(
                 vectors,
@@ -448,6 +467,7 @@ class GroupSparseCovariance:
                     near,
                     agreement,
                     rising,
+                    transverse,
                     self.spatial_coherence_threshold,
                     self.threshold,
                 )
