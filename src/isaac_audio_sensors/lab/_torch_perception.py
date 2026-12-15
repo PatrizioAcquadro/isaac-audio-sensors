@@ -190,6 +190,7 @@ class TorchPerception:
     def _capture_adaptive(self):
         # Capture only the fixed-shape, stateless part. History, readiness,
         # reset and public output storage remain outside the graph.
+        self.localizer.prepare_adaptive_capture()
         self._adaptive_input = self.history.new_zeros(
             (1, self.history.shape[1], recent.PARTNER_SAMPLES)
         )

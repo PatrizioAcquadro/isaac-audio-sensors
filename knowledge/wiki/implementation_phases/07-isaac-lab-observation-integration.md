@@ -125,6 +125,10 @@ Actual RTX Sim/Lab/Kit, package audits and 36-input/1,440-update same-PCM preser
 The subsequent single-environment CUDA graph covers adaptive planar
 localization. The CUDA tests compare successive inputs and reset against
 the batched implementation and check that published tensors stay stable.
+A subsequent optimization fuses sparse updates for one four-channel
+horizontal array on supported NVIDIA devices. A CUDA test checks full,
+partial and empty fits against the original solver. Graph capture
+keeps its iteration limit, convergence criterion and acquisition clock.
 
 The adaptive 16 kHz path also supports 30 and 60 Hz reads. Core and the
 reference backend use absolute sample boundaries. Entity processing

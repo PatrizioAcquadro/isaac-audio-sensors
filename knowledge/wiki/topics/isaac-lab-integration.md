@@ -237,7 +237,11 @@ with the existing threshold. See [[topics/public-contracts-and-recording|event s
 
 A single CUDA environment with a four-channel planar array captures
 the fixed-size localization work in a CUDA graph during setup. Budget
-for startup and device memory. Activity, history, reset and public
+for startup and device memory. On NVIDIA devices with compute capability
+8.0 or newer and Triton installed, the graph combines the group shrinkage
+and convergence operations in two kernels per iteration. The matrix
+products still run through PyTorch. Other supported CUDA installations
+use the original PyTorch operations on device. Activity, history, reset and public
 observation buffers stay outside the graph. Batches and other geometries
 retain their existing dispatch. This optimization cannot bound camera,
 physics or scheduling delays.
@@ -403,8 +407,10 @@ same float32 equations run for at most 100 effective iterations: converged rows
 freeze under the original criterion and remaining graph iterations leave their
 output unchanged. Larger batches retain eager dispatch. The graph owns fixed
 input/output buffers for one localizer and ordered calls; this is not a training
-or arbitrary concurrent-stream API. Signal, silence and level changes reproduce
-eager histograms bit for bit. FFT/solver initialization uses a stateless zero
+or arbitrary concurrent-stream API. The original PyTorch capture reproduced
+eager histograms bit for bit on signal, silence and level changes.
+Adaptive fusion uses a different reduction order. Compare fits with
+floating-point tolerances and verify masks and directions separately. FFT/solver initialization uses a stateless zero
 context before live acquisition; it does not fill history or advance clocks.
 Geometry's required DSP imports likewise belong to producer initialization.
 Startup cost is reported separately, not removed from total application cost.

@@ -504,3 +504,8 @@ profile boundaries, tests and diff whitespace. Raw sources are unchanged.
 Updated the direction estimation phase and Lab integration guidance.
 The raised onset fit uses 4 ms. The stereo correction requires agreement
 between raw power and leading edges. Both candidates stay unselected.
+
+## 2026-12-15 — update: Reduce adaptive planar CUDA dispatch costs
+
+Recorded the optional Triton path, device requirements, reduction-order
+limits and sparse solver tests in Phase 07 and the Lab integration topic.

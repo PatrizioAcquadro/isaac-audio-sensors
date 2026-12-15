@@ -624,6 +624,30 @@ def test_captured_single_array_solver_preserves_eager_result_and_replaces_input(
         torch.testing.assert_close(actual, expected, rtol=0, atol=0)
 
 
+def test_adaptive_planar_solver_preserves_sparse_and_empty_fits(cuda):
+    localizer = TorchEventLocalizer(
+        LAYOUTS[1],
+        device=cuda,
+        context_duration_s=0.2,
+        dereverberation_enabled=False,
+        spatial_coherence_threshold=0.98,
+        peak_contrast=True,
+        dynamic=True,
+    )
+    localizer.prepare_adaptive_capture()
+    if localizer._planar_solve is None:
+        pytest.skip("CUDA fusion unavailable on this device")
+    dictionary, correction, _, _, _ = localizer._solver_inputs
+    for count in (48, 1, 17, 0):
+        valid = torch.arange(48, device=cuda)[None] < count
+        observed = dictionary[..., 9] * valid[..., None]
+        inputs = dictionary, correction, observed, valid, valid.sum(1)
+        expected = localizer._solve(*inputs)
+        result = localizer._planar_solve(*inputs)
+        torch.testing.assert_close(result, expected, rtol=1e-5, atol=2e-6)
+        assert not result[~valid].any()
+
+
 def test_peak_exclusion_matches_scalar_at_exact_grid_separation(cuda):
     from isaac_audio_sensors.core.plugins._multisource_sparse import (
         GroupSparseCovariance,

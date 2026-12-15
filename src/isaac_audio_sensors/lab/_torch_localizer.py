@@ -185,6 +185,7 @@ class TorchEventLocalizer:
             1024, periodic=False, dtype=torch.float64, device=device
         )
         self._solver_graph = None
+        self._planar_solve = None
         if self.window.is_cuda:
             self._initialize_solver_graph()
         # Initialize FFT/solver kernels before the first live utterance. This
@@ -212,6 +213,21 @@ class TorchEventLocalizer:
         with torch.cuda.graph(graph, stream=stream):
             self._solver_output = self._solve(*self._solver_inputs, capture=True)
         self._solver_graph = graph
+
+    def prepare_adaptive_capture(self):
+        """Warm up optional CUDA fusion before capturing the complete read."""
+        from importlib.util import find_spec
+
+        if (
+            self.dynamic
+            and torch.version.cuda
+            and torch.cuda.get_device_capability(self.window.device)[0] >= 8
+            and find_spec("triton") is not None
+        ):
+            from isaac_audio_sensors.lab._planar_solver import solve
+
+            solve(*self._solver_inputs)
+            self._planar_solve = solve
 
     def localize(self, samples: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
         if samples.shape[-1] < self.context_samples:
@@ -343,7 +359,12 @@ class TorchEventLocalizer:
         observed = torch.cat([covariance.real, covariance.imag], dim=-1).float()
         dictionary, correction = self.dictionary[indices], self.correction[indices]
         if b == 1 and active.is_cuda and torch.cuda.is_current_stream_capturing():
-            z = self._solve(dictionary, correction, observed, valid, used, capture=True)
+            if self._planar_solve is not None:
+                z = self._planar_solve(dictionary, correction, observed, valid, used)
+            else:
+                z = self._solve(
+                    dictionary, correction, observed, valid, used, capture=True
+                )
         elif b == 1 and self._solver_graph is not None:
             for target, value in zip(
                 self._solver_inputs,
