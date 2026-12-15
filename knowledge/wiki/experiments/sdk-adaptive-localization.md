@@ -384,3 +384,109 @@ Earlier controls retained 784/791 motion sets, 63/63 original and
 48/48 subsequent bursts, 691/773 fades and 352/369 stops. Across
 36 stationary inputs both adaptive versions scored 404/760 complete
 compared with 670/760 using the earlier WPE profile.
+
+## Intermittent speech and turning tones
+
+December 15, 2026. Compared `b5260cd` with `254fbbc` on the
+[adaptive profile](../topics/isaac-lab-integration.md#adaptive-localization).
+Local evidence is under `build/validation/sdk-separation-20261215/`.
+Start with `REPORT.md` and `COMMANDS.md`. Use `refined/reads.csv.gz`
+for the final paired comparison. `final/reads.csv.gz` preserves an
+earlier planar trial. The 1,662 simulated variants include the original
+369 mixtures and reuse sounds, rooms and placements. Each 10 Hz
+comparison excludes the same seven startup endpoints and retains
+the same instantaneous 20° matching and audibility criteria.
+The evidence is for development, with no new physical capture.
+
+### Intermittent voices
+
+The previous transfer check could miss an intermittent secondary source
+when too few bins supported it in the last 112 ms. The revised fit
+checks agreement with a 336 ms lobe and requires renewed evidence.
+A separate projected-residual trial added too many false partners.
+
+Each line below uses 12 different synthetic phrase pairs with a −18 dB
+target gain, six of them turning. The groups reuse three Flite voices.
+The additional group became development data after a first replay.
+The last group was generated separately for the revised check.
+
+| Group | Complete sets | Weaker voice | Competitor | Extras |
+| --- | ---: | ---: | ---: | ---: |
+| Previous | 36 → 41/147 | 43 → 48 | 134 → 134 | 9 → 9 |
+| Additional | 25 → 26/151 | 31 → 32 | 140 → 140 | 9 → 9 |
+| Follow-up | 22 → 25/140 | 27 → 30 | 130 → 130 | 8 → 9 |
+
+The 438 resolvable overlap reads had 92 complete sets and 302
+competitor-only matches after the change. Received levels varied
+within a phrase. Where the target was actually ≥18 dB below the
+competitor at the array, only 12/72 sets were complete. The earlier
+speech versus noise control stayed at 6/40 targets and 40/40
+competitors. Localization does not separate the waveforms.
+
+All square two-source reads gained 64 complete sets without losing
+one. Four partly overlapping reads lost completeness across the
+follow-up levels. Each added ray was within 6.2° of a quieter source
+below the reference floor. These remain extras. Raising the reference
+floor 3 dB gave 43 gains and 16 losses across the square. Lowering it
+3 dB gave 75 gains and two losses. At −58 dBFS incoherent ambient
+activity remained 219/219 with no reported direction.
+
+### Reflected motion and ambiguity
+
+The raised array can rotate an early direct ray using the change in
+horizontal pressure gradients while a spectral line persists.
+Reflected turning tones improved 414 → 758/830 complete 3D sets,
+including 79 → 146/158 on the preceding group and 51 → 127/154
+on new variants. Static tones rose 650 → 767/830. Across sounds,
+the original reflected turn improved 295 → 318/361. All raised
+3D sets gained 542 with zero losses. Azimuth alone gained 415
+and lost one. On that loss the full 3D error fell 31.1° → 17.5°.
+The approach assumes a locally consistent field and yaw-like motion.
+
+The score still describes recent spatial contrast, which can disagree
+with onset evidence. Of 265 correct new raised tone estimates, 222
+had numeric zero support. A threshold of 0.1 would retain 2,877
+correct and 43 wrong directions across 9,175 raised references,
+discarding the gains. Missing estimates remain distinct from a
+numeric zero. No probability calibration was attempted.
+
+With leading-edge checks on stereo delay, coverage of both candidates
+rose from 13,005 to 13,017/15,144 separated and 1,328 to 1,333/2,275
+near-axis reads. There were no lost matches or unjustified single rays.
+On the crossed 56, 72 and 90 mm spacings, two of the previous seven
+separated losses recovered. The new near-axis group stayed at 236/415.
+
+### Delivery on each physics step
+
+When only the last few milliseconds contain a sharp arrival, the
+boundary of a tapered window can obscure its direction. On a 40 ms
+knock the first eligible singleton was 65° off. Checking the direct
+arrival in a centered short window recovered the direction at the
+same endpoint. Empty and multiple-source results are left alone.
+
+Each loaded run used the same 64-second scene with 64 bodies,
+15 Hz RGB-D and 60 Hz physics. The 11 cues repeat eight times.
+All passed both the original quality and timing gates. Wall delivery
+means the observation was ready by the binned offset. Earlier sample
+timestamps did not earn credit for late estimates.
+
+| Native turn | Complete sets | Matched by endpoint | Delivered by offset |
+| --- | ---: | ---: | ---: |
+| 10 Hz | 367/375 | 48/88 | 40/88 |
+| 20 Hz | 647/679 | 88/88 | 72/88 |
+| 30 Hz | 918/974 | 88/88 | 72/88 |
+| 60 Hz before the edge correction | 1,789/1,885 | 88/88 | 80/88 |
+| 60 Hz corrected, each of two runs | 1,797/1,885 | 88/88 | 88/88 |
+
+At 60 Hz the two revised runs took about 12 ms for p95 SDK work
+and 22 ms for p95 scheduled delivery. The full workload exceeded
+16.7 ms on 542 and 555 of 3,780 steady steps. Neither missed an
+update. This is a bounded result on one repeated sequence. Two other
+sets of 72 bursts each matched by endpoint at 60 Hz in replay.
+No wall-time measurement was made on those sets.
+
+The loaded 10 Hz native static and analytic turn controls retained
+375/375 and 383/383 complete sets. The original motion, burst, fade,
+stop and 36 stationary controls held their prior totals. The weak
+pair control rose 149 → 151/190. Stationary completeness remained
+404/760 compared with 670/760 on the earlier WPE profile.

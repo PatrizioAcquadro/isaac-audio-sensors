@@ -153,6 +153,16 @@ Weak voices at −18 dB remain difficult. The new three-phrase group
 stayed at 4/56 complete pairs. Stereo retains both candidates with
 some losses on separated mirrors. The default profile is unchanged.
 
+The [next comparison](experiments/sdk-adaptive-localization.md#intermittent-speech-and-turning-tones)
+recovered 414 → 758/830 reflected turning tones in 3D. The new
+intermittent-source check preserved all 404 competitor matches
+on 36 synthetic pairs at −18 dB, but only improved complete
+sets from 83 to 92/438. Four partial mixtures across levels lost
+completeness in a separate follow-up. Stereo preserved both
+candidates. Two [loaded 60 Hz turns](experiments/sdk-adaptive-localization.md#delivery-on-each-physics-step)
+delivered all 88 repeated cues by offset. Each still exceeded its
+16.7 ms work budget on more than 500 of 3,780 steady steps.
+
 The [SDK paper runtime study](experiments/sdk-paper-runtime.md) established
 a short 3A baseline at both camera rates. All 12 perception launches met the
 existing timing and quality gates on one repeated signal. Acquisition led

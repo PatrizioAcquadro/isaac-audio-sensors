@@ -486,3 +486,15 @@ Documented the planar singleton correction, temporal limits on a
 masked partner and current geometry handling in
 [[topics/isaac-lab-integration]] and phase 04. Added checks for a
 weak return, the edge of the analysis window and pair preservation.
+
+## 2026-12-15 — experiment: Recheck speech interference, turns and delivery
+
+Updated [[experiments/sdk-adaptive-localization]], status and index
+with 36 synthetic speech pairs, bounded 3D and stereo results,
+remaining partial-overlap errors and the two loaded 60 Hz repetitions.
+
+## 2026-12-15 — lint: Verify the additional transfer results
+
+Checked 55 indexed pages and 500 links, including the new delivery
+section. Verified evidence references, practical configuration,
+profile boundaries, tests and diff whitespace. Raw sources are unchanged.
