@@ -9,6 +9,7 @@ import torch
 from isaac_audio_sensors.core.backends._analytic.signals import _load_public_waveform
 from isaac_audio_sensors.lab._torch_perception import TorchPerception
 from isaac_audio_sensors.lab.entity_binding import _rotate
+from isaac_audio_sensors.lab.waveform import AcquisitionFault
 
 
 class EntityAudioBackend:
@@ -50,7 +51,11 @@ class EntityAudioBackend:
             self.axis.expand(binding.num_mics, -1),
             binding.static.mic_relative_quats_xyzw,
         )
-        self.distance, self.gain = self._geometry(self.ids)
+        self.distance, self.gain, self.invalid_pose = self._geometry(self.ids)
+        if self.invalid_pose.any():
+            raise ValueError(
+                "Initial poses require finite distinct positions and orientations."
+            )
 
     def _geometry(self, ids):
         pose = self.binding.pose_batch(ids, device=self.device)
@@ -63,10 +68,6 @@ class EntityAudioBackend:
         )
         vector = microphones[:, None] - pose.source_positions[:, :, None]
         distance = torch.linalg.vector_norm(vector, dim=-1)
-        if not torch.isfinite(distance).all() or (distance <= 1e-9).any():
-            raise ValueError(
-                "Sources and microphones require finite distinct positions."
-            )
         direction = vector / distance[..., None]
         source_axis = _rotate(
             self.axis.expand_as(pose.source_positions), pose.source_quats_xyzw
@@ -80,13 +81,18 @@ class EntityAudioBackend:
             mic_coefficient + (1 - mic_coefficient) * mic_cosine
         )
         gain *= meta.source_gain_scale[None, :, None] * meta.mic_gain_scale[None, None]
-        return distance, gain / (4 * math.pi * distance)
+        gain = gain / (4 * math.pi * distance)
+        invalid = (
+            ~torch.isfinite(gain) | ~torch.isfinite(distance) | (distance <= 1e-9)
+        ).any((1, 2))
+        return distance, gain, invalid
 
     def reset(self, ids):
         self.cursor[ids] = 0
         self.discontinuity_count[ids] = 0
         self.time[ids] = 0
-        self.distance[ids], self.gain[ids] = self._geometry(ids)
+        self.fault[ids] = 0
+        self.distance[ids], self.gain[ids], self.invalid_pose[ids] = self._geometry(ids)
         self.perception.reset(ids)
 
     def acquire(self, end_times):
@@ -96,12 +102,28 @@ class EntityAudioBackend:
         if (counts < 0).any():
             raise ValueError("Entity audio time moved backwards without reset.")
         with torch.profiler.record_function("audio.geometry"):
-            distances, gains = self._geometry(self.ids)
-        missing = end_times - self.time > 0.1 + 1e-9
-        self.discontinuity_count += missing.long()
+            distances, gains, invalid = self._geometry(self.ids)
+        # Interpolation needs two good endpoints. Count a continuous outage once.
+        bad_pose = invalid | self.invalid_pose
+        self.invalid_pose = invalid
+        gap = end_times - self.time > 0.1 + 1e-9
+        missing = gap | bad_pose
+        reset_ids = None
         if missing.any():
-            self.perception.reset(self.ids[missing])
+            self.discontinuity_count += missing & (self.fault == 0)
+            reset_ids = self.ids[missing]
+            self.perception.reset(reset_ids)
             counts = counts.masked_fill(missing, 0)
+            # Keep nonfinite endpoints out of even padded interpolation work.
+            distances[invalid], gains[invalid] = 1, 0
+            self.distance[missing], self.gain[missing] = 1, 0
+        self.fault.copy_(
+            torch.where(
+                bad_pose,
+                AcquisitionFault.INVALID_POSE,
+                gap.long() * AcquisitionFault.POSE_GAP,
+            )
+        )
         self.perception.discontinuity.copy_(missing)
         max_count = int(counts.max().item())
         if max_count:
@@ -169,6 +191,7 @@ class EntityAudioBackend:
         self.cursor.copy_(end)
         self.time.copy_(end_times)
         self.distance, self.gain = distances, gains
+        return reset_ids
 
     def observations(self, ids):
         return self.perception.observations(ids, episode_cursor=self.cursor)
@@ -197,6 +220,7 @@ def initialize_perception(backend, binding, cfg):
         binding.num_envs, dtype=torch.int64, device=backend.device
     )
     backend.discontinuity_count = torch.zeros_like(backend.cursor)
+    backend.fault = torch.zeros_like(backend.cursor)
     backend.time = torch.zeros(
         binding.num_envs, dtype=torch.float64, device=backend.device
     )

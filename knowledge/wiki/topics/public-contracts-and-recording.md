@@ -12,6 +12,10 @@ Sample amplitude uses a digital reference of 1.0. Values beyond +/-1 remain unch
 
 `clock_domain` identifies the sample timeline, including its origin, independently of delivery time. The sample rate is nominal; producers report measured drift, buffer latency, nominal gains, calibration evidence, and applied corrections in producer-owned `diagnostics.acquisition`. Null acquisition means unknown, not zero drift, unity gain, or calibrated hardware. Analytic acquisition metadata labels drift as configured, exposes nominal microphone gains and applied channel corrections separately, and declares no measured calibration or delivery latency. This metadata never drives perception or applies corrections automatically. A producer must signal discontinuity for a restart or fault hidden by otherwise contiguous timestamps.
 
+Native Geometry reports saturation and quantizer limiting on each returned
+block. The [Lab diagnostics](isaac-lab-integration.md#acquisition-faults-and-recovery)
+expose these flags at the acquisition rate independently of policy polling.
+
 ## AudioSensorFrame
 
 Frame v4 makes `DoaEstimate.bearing_confidence` nullable, with default `None`. Null means unavailable; numeric zero is an available zero reliability score. This remains estimator-local, not a calibrated probability. The GUI displays unavailable confidence as `N/A`; NumPy learning and Lab buffers use zero padding with a false confidence mask independently of the direction mask. Recording and replay preserve null exactly. Frame v1-v3 inputs are rejected without compatibility readers; archived recordings retain their original version and are not rewritten. Dataset manifest v4 and frame-record v2 are unchanged.

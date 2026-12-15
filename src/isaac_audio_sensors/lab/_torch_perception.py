@@ -114,6 +114,9 @@ class TorchPerception:
             (num_envs, len(positions), max(history_samples, 4800 + window_samples)),
             device=device,
         )
+        self.channel_validity = torch.ones(
+            num_envs, len(positions), dtype=torch.bool, device=device
+        )
         self.samples = torch.zeros(num_envs, dtype=torch.int64, device=device)
         self.window_start = torch.zeros_like(self.samples)
         self.last_processed = torch.zeros_like(self.samples)
@@ -319,7 +322,10 @@ class TorchPerception:
             else:
                 result.observations_truncated[:] = active.long()
             return result
+        # The fixed-geometry solver needs every microphone. Healthy channels
+        # remain available to the activity detector and independent consumers.
         ready = active & (counts >= self.localizer.context_samples)
+        ready &= self.channel_validity[env_ids].all(1)
         rows = torch.nonzero(ready).flatten()
         # Chunking bounds solver workspaces without changing environment semantics.
         for chunk in rows.split(128):

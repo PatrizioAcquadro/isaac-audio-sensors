@@ -71,7 +71,10 @@ class AudioArraySensor(SensorBase):
         self._audio_compensation.copy_((updated - self._audio_time) - increment)
         self._audio_time.copy_(updated)
         if self._entity_backend is not None:
-            self._entity_backend.acquire(self._audio_time)
+            invalidated = self._entity_backend.acquire(self._audio_time)
+            if invalidated is not None:
+                # A break can precede the next scheduled policy read.
+                self._data.reset(invalidated)
         super().update(dt, force_recompute=False)
         elapsed = self._audio_time - self._audio_last_update
         due = (elapsed > 0) & (elapsed + 1e-9 >= float(self.cfg.update_period))
@@ -253,6 +256,8 @@ class AudioArraySensor(SensorBase):
             segment = cursor - p.samples
             result.update(
                 acquired_samples=cursor.clone(),
+                acquisition_fault=self._entity_backend.fault.clone(),
+                channel_validity=p.channel_validity & (p.samples > 0)[:, None],
                 observation_start_sample=segment + p.window_start,
                 observation_end_sample=segment + p.last_processed,
                 observation_valid=p.last_processed > p.window_start,
@@ -267,6 +272,10 @@ class AudioArraySensor(SensorBase):
                 discontinuity=p.discontinuity.clone(),
                 discontinuity_count=self._entity_backend.discontinuity_count.clone(),
             )
+            if hasattr(self._entity_backend, "channel_clipping"):
+                result["channel_clipping"] = tuple(
+                    self._entity_backend.channel_clipping
+                )
         elif self._reference_backend is not None:
             from copy import deepcopy
 

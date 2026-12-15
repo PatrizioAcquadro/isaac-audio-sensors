@@ -87,3 +87,8 @@ off-by-one error before the fix.
 
 Recorded independent native and analytic comparisons with reversed microphones,
 a second moving signal, selective reset and perturbed scoring references.
+
+## 2026-12-15 — update: Row-local acquisition faults
+
+Documented native saturation, invalid channel handling, sample loss,
+per-row pose faults, cache invalidation and context recovery.

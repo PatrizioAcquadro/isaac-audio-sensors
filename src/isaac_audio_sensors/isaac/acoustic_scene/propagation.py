@@ -405,6 +405,7 @@ class GeometryAcoustics:
             backend_id=self.backend_id,
             runtime_profile="waveform_fidelity",
             nominal_window_start_sample=start,
+            observed_sample_count=end - start,
             microphone_self_noise_db={
                 m.mic_id: m.self_noise_db for m in array.microphones
             },
@@ -459,7 +460,12 @@ class GeometryAcoustics:
             clock_domain="simulation",
             discontinuity=discontinuity,
             channel_validity=(True,) * len(positions),
-            channel_clipping=(None,) * len(positions),
+            channel_clipping=tuple(
+                diagnostics["electronics"]["observed_channel_clipping"][m.mic_id]
+                for m in array.microphones
+            )
+            if self.effects.electronics.enabled
+            else (False,) * len(positions),
             producer_id=self.backend_id,
             provenance="room_acoustics",
             diagnostics=diagnostics,

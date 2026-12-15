@@ -81,6 +81,34 @@ width. Holding every result indefinitely retains those caller-owned copies.
 The scalar reference renders lazily on observation reads and rejects the live
 option. For scalar PCM use the signal block returned by Core `simulate_frame`.
 
+### Acquisition faults and recovery
+
+Read `processing_status["acquisition_fault"]` alongside the row's cursor,
+context and discontinuity counter. The device integers correspond to
+`isaac_audio_sensors.lab.AcquisitionFault`.
+
+| Value | Behavior |
+| --- | --- |
+| `OK` (0) | Received samples can be silent. Zero amplitude, zero degrees and a zero score are all possible measurements. Inspect the respective masks. |
+| `POSE_GAP` (1) | An update exceeded 100 ms. The missing interval advances the clock without allocating or returning gap-sized silence. |
+| `INVALID_POSE` (2) | An unusable runtime pose breaks only its row. Free field needs two valid endpoints for interpolation. Native Geometry restarts its session on return. |
+| `INVALID_BLOCK` (3) | A missing, stale, incompatible or entirely unavailable native block is discarded. |
+| `PARTIAL_CHANNELS` (4) | The native block retains some channels. Invalid channels are zero-filled and masked. A change in the valid set starts new context. The fixed-array localizer waits for all microphones and fresh context. |
+
+Use the snapshot's `channel_validity` for its own samples. The status mask
+describes current contiguous history. Native `channel_clipping` is a tuple
+per row giving the producer's latest **update** flags in microphone order.
+`None` means unknown or no block. Check it every acquisition if individual
+clipping events matter. Free field has no electronic limiting. Sample
+magnitudes alone cannot establish clipping.
+
+A continuous outage counts once. A reader reports all missed sample positions
+even when a gap spans several polls. Cached policy rows clear immediately on
+a break. Check observation validity and allow the detector and localizer to
+warm up again. Invalid configuration, a closed session or a provider exception
+can still raise. This interface cannot detect a plausible but stale external
+pose without an independent timestamp.
+
 ## Observation cadence
 
 Call `update(dt)` at every physics step, including steps between policy reads.

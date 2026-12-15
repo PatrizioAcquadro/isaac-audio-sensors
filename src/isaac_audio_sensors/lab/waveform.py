@@ -3,12 +3,23 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from enum import IntEnum
 from weakref import ref
 
 import torch
 
 from isaac_audio_sensors.core.microphone_array import microphone_layout
 from isaac_audio_sensors.lab.audio_array_sensor_data import _validate_capacity
+
+
+class AcquisitionFault(IntEnum):
+    """Per-environment acquisition status, separate from observations."""
+
+    OK = 0
+    POSE_GAP = 1
+    INVALID_POSE = 2
+    INVALID_BLOCK = 3
+    PARTIAL_CHANNELS = 4
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -133,7 +144,7 @@ class _AudioHistory:
             sample_rate_hz=backend.rate,
             microphone_ids=self.ids,
             microphone_positions_m=self.positions,
-            channel_validity=present[:, None].expand(-1, len(self.ids)).clone(),
+            channel_validity=present[:, None] & p.channel_validity,
             episode_id=self.episode.clone(),
             start_sample=start,
             end_sample=end,
