@@ -193,7 +193,7 @@ not isolate the effects of context length, detector state or solver behavior.
 ## Dynamic localization in Core and Lab
 
 December 15, 2026. The optional
-[[topics/isaac-lab-integration#Dynamic localization|dynamic setting]]
+[[topics/direction-estimation#Dynamic localization|dynamic setting]]
 at `5532a8f` builds on peak contrast at `5a08ff1`. Both controls remain
 available. See the [Core example](../../../examples/core/dynamic_localization.py)
 and [Lab commands](../../../examples/isaac_lab/indoor_benchmark.md#motion-and-transient-checks).
@@ -338,7 +338,7 @@ preceding 73-read comparison, 80-read response audit and 20° assignment.
 At 1.3 s the 240°/s speech path had minimum slice support 0.283.
 [Valin et al., section 4.2](https://arxiv.org/pdf/1602.08139#page=7)
 explain why equal phase weighting gives noise-dominated bins too much
-influence. Our [motion check](../topics/isaac-lab-integration.md#dynamic-localization)
+influence. Our [motion check](../topics/direction-estimation.md#dynamic-localization)
 uses a local spectral median. It retained the original path and raised
 minimum support to 0.542. The estimate changed from 357.8° to 335°
 for 336° truth. Fitting on the weighted spectrum alone lost eight

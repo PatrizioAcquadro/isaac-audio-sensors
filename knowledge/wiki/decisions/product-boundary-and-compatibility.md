@@ -51,7 +51,7 @@ serialization, confidence and coordinate semantics. Task-specific calibration,
 head-pose association, queues, dependency pins and adapter migration remain
 consumer-owned; SDK 7.1 does not certify those paths.
 
-See [[topics/isaac-lab-integration#Configuration|Lab configuration]] for optional localization profiles
+See [direction estimation](../topics/direction-estimation.md#configure-a-profile) for optional localization profiles
 and [[experiments/consumer-audio-dynamic-quality|dynamic quality]] for the measured accuracy, startup, lag and cost of each choice.
 
 ## Stable Promises

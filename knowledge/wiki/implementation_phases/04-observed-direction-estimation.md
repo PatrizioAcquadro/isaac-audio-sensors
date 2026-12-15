@@ -68,53 +68,28 @@ Motion/front-end candidates failed broad joint quality and were not integrated.
 The user suspended general temporal research and admitted 07.2 on the maintained
 bounded reference. 07.3 retired unshipped candidate interfaces while preserving
 failures. Continuous acoustic timing is corrected separately; it does not qualify
-fast moving-source DOA. Reopen perception research only for a concrete authorized task.
+fast moving-source DOA.
 
-## Later SDK follow-up for overlapping speech
+## Subsequent development in December 2026
 
-On December 14, 2026, the SDK added optional
-[[topics/isaac-lab-integration#Peak contrast for overlapping speech|peak contrast]]
-to Core and Lab. A later revision uses recent coherent arrivals to
-recover missing primaries and support sustained secondary directions
-in the same causal window. A further update uses changes in microphone
-ratios and delayed-copy rejection when sources share frequency bands.
-For quiet speech, an additional check requires agreement with a map
-weighted by power outside the primary beam, growing support across
-frequencies and a delayed-copy check across active bands.
-Fading voices can also qualify through consistent direction across
-the window with a low-band rise in newly received audio.
-On December 15, 2026, a follow-up added a check for soft returns
-above predicted reflection decay on arrays of four or more microphones.
-The original 04.4 qualification and default
-behavior stay separate.
+These changes followed the 04.4 evaluation. They leave its original defaults
+and results intact.
 
-On December 15, 2026, [[topics/isaac-lab-integration#Dynamic localization|dynamic localization]]
-added a causal motion fit and a check for a return to steady noise.
-Core tests cover both turn signs, a quiet ending, a softer continuation
-and a 40 ms cue. A second update at `edb1660` tests a moving wave
-against a switch between fixed bearings. Additional tests cover
-band-limited turns, a late 30 ms arrival, independent noise, warm-up
-and custom detector timing. Fast, intermittent speech remains difficult.
+- **Overlap.** The [peak contrast study](../experiments/sdk-paper-overlap.md)
+  added support for sustained, fading and returning speech. Delayed copies
+  and matched stops test whether new directions have independent evidence.
+- **Motion.** The [dynamic fit](../experiments/sdk-paper-motion.md) added
+  turn, offset and late-arrival checks. Tests cover both turn signs,
+  band-limited signals, independent noise, warm-up and custom detector timing.
+- **Adaptive listening.** [Additional trials](../experiments/sdk-adaptive-localization.md)
+  covered secondary rays, spatial aliases, stereo candidates and reflected
+  tones during yaw. The optional [waveform filter](../topics/direction-estimation.md#suppressing-an-interfering-direction-in-recorded-pcm)
+  operates independently. Its checks cover attenuation, preservation of a
+  weaker signal, silence, geometry, channel order and CUDA agreement.
 
-## Later SDK follow-up for adaptive listening
-
-A subsequent change adds a longer stereo delay estimate when recent
-broadband support is weak and interpolates isolated 3D lobes. It can
-abstain on a dominant tone with physically inconsistent phase. The
-four-channel planar check can also recover an arrival from local
-spectral excess after removing a stable primary. It counts grid steps
-to avoid CPU and CUDA disagreement at exact angular boundaries. See
-[adaptive settings](../topics/isaac-lab-integration.md#adaptive-localization).
-
-December 15, 2026. Recent steered power can qualify sparse directions, update a moving peak and retain stereo mirror candidates. Selected rays expose a bounded support score. This optional 16 kHz path leaves the historical phase defaults intact. See [[topics/public-contracts-and-recording|current contract and limitations]].
-
-A later, independent [waveform filter](../topics/isaac-lab-integration.md#suppressing-an-interfering-direction-in-recorded-pcm)
-uses a measured interference bearing and four horizontal channels.
-The beamformer in `src/isaac_audio_sensors/core/beamforming.py` returns
-mono audio. A two-tone test checks attenuation and preservation of
-the weak waveform. Additional checks cover geometry, silence, channel
-order and batched CUDA agreement. Localization still runs on the
-original mixture.
+See [direction estimation](../topics/direction-estimation.md) for the operating
+constraints and [event support](../topics/public-contracts-and-recording.md#adaptive-event-support)
+for score semantics.
 
 ## Artifacts
 
@@ -122,25 +97,6 @@ original mixture.
 
 ## Files
 
-`src/isaac_audio_sensors/core/plugins/`, `core/perception.py`, `lab/_torch_perception.py`, `lab/_torch_localizer.py`; the experiment record owns replay locations.
-
-The later adaptive four-channel path also checks sparse bands for
-simultaneous arrivals. Tests distinguish an opposing arrival from
-a half-wavelength spatial alias on the same array.
-
-The adaptive stereo and raised-array paths can use an early tonal
-arrival before a strong reflection. A delayed plane-wave test checks
-the raised direction and preservation of the stereo pair.
-
-Sustained tonal recovery additionally checks up to 1.6 seconds of
-causal evidence. Raised arrays can also estimate a horizontal
-rotation from changing pressure gradients. A later refinement shortens
-the raised onset fit and checks both cycle count and settled spectral
-concentration before accepting early confirmation. Stereo checks the
-diffuse correction against leading edges and corroborates near-axis delays without selecting a mirror. For a
-masked secondary planar source the optional transfer check estimates
-channel ratios over 800 ms and requires continuing support on shorter
-intervals. A later refinement allows a weaker peak when the short and
-long windows agree and both arrivals retain recent support. A recent
-impulse can correct a conflicting singleton. See the
-[adaptive study](../experiments/sdk-adaptive-localization.md).
+- [Core localizers](../../../src/isaac_audio_sensors/core/plugins/) and [perception pipeline](../../../src/isaac_audio_sensors/core/perception.py)
+- [Waveform filtering](../../../src/isaac_audio_sensors/core/beamforming.py)
+- [Lab perception](../../../src/isaac_audio_sensors/lab/_torch_perception.py) and [CUDA localization](../../../src/isaac_audio_sensors/lab/_torch_localizer.py)

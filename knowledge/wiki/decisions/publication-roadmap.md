@@ -58,14 +58,12 @@ signals and spatial observations under simulation load?**
 ## Accelerated schedule
 
 These are paper milestones. The [repository implementation phases](../index.md#implementation-phases)
-use separate numbering. The printable edition is
-`output/pdf/isaac-audio-sensors-research-roadmap-en-US.pdf`.
+use separate numbering. The [status page](../status.md) summarizes current
+evidence. Dates below are planning targets, subject to lab access and results.
 
 | Dates | Work and decision |
 | --- | --- |
-| Dec 14 | Phase 0 and local 1A/1B complete. Preserve the reference runs. Start Phase 2 diagnosis, 3A profiling and early Phase 4 checks on development inputs. |
-| Dec 14 evening | Phase 1C development recordings with the original setup and the existing Pi and ReSpeaker. Keep these inputs separate from evaluation. |
-| Dec 15–16 | Analyze 1C. Test acoustic changes separately from localization and motion changes in Phase 2. |
+| Dec 14–16 | Preserve baseline runs, diagnose acoustic mismatches and test localization, profiling and isolation on development inputs. Phase 1C placement recordings remain pending. Analyze them separately when available. |
 | Dec 17–18 | Phase 3 optimization and scale tests. Rerun the selected Phase 2 quality checks after each change. |
 | Dec 19–20 | Phase 4 public audio access, robustness, usability and two portable examples. |
 | Dec 21–22 | Independent installation, replay, live checks and additional physical validation. Prepare reserved inputs using technical integrity checks only. |
@@ -119,30 +117,16 @@ recordings and retries before scaling up.
 
 ## Phase 2. Improve localization and motion response
 
-| Step | Development work and decision |
+Keep the [experimental profiles](../topics/direction-estimation.md) opt-in.
+Use identical mixtures and retain the original controls. A gain on one
+measure must be reported alongside regressions on the others.
+
+| Development question | Evidence and next comparison |
 | --- | --- |
-| 2A · Overlap | [Matched overlap study](../experiments/sdk-paper-overlap.md#2a--where-the-quieter-voice-disappears). On the original 33 losses, hard masking removed energy and directional support before the fit. Softer weights on fixed bands recovered weak matches at the cost of more extra events. Keep both original controls. [Peak contrast with recent support](../experiments/sdk-paper-overlap.md#sustained-speech-and-missing-directions) improved overlap recall in replay and both live backends. Both live pairs still failed the completeness target. [Shared-spectrum checks](../experiments/sdk-paper-overlap.md#independent-signals-with-shared-spectra) subsequently improved independent harmonic pairs. [Recent broadband support](../experiments/sdk-paper-overlap.md#quieter-speech-in-the-standard-room) raised weak matches from 17 to 22 of 28 in live standard-room speech. [Fading speech](../experiments/sdk-paper-overlap.md#fading-speech-and-matched-stops) then reached 24/28 without new false directions. Complete sets at 56/64 still missed 90%. [Decay prediction](../experiments/sdk-paper-overlap.md#predicting-reflection-decay) reached 26/28 and 59/64 in that live room. Only one weak match was gained on 24 new pairs. |
-| 2B · Reflections | [Direct and reflected speech](../experiments/sdk-paper-overlap.md#2b--do-room-reflections-produce-extra-directions). All three additional schedules had a double peak with reflections that disappeared in both direct controls. Level matching increased quiet extras. Peak contrast removed all five solo speech duplicates on the original and additional reflected inputs. The later residual fit retained those results and still duplicated one of 24 controlled delayed copies. Counting occupied frequencies rejected a false live bearing that passed the earlier span test. A matched stop reproduced an apparent fade recovery in overlapping frames. Requiring a fresh low-band rise removed that error. The two deeper fades later separated from matched stops in the original room. The first recovery remained sensitive to microphone noise. This profile still has opposite echoes and fast-turn errors. |
-| 2C · Motion | [Speech turns](../experiments/sdk-paper-motion.md#speech-turns-and-late-arrivals). The optional fit reduced stale misses on both original turns and on fresh speech. Only one of four fresh speech paths passed. Keep the current revision as the experimental baseline. Test partial paths and multiple peaks against real overlap before broadening it. |
-| 2D · Transients | [Late arrivals](../experiments/sdk-paper-motion.md#speech-turns-and-late-arrivals). Dynamic localization kept all 63 original bursts, cleared their quiet gap directions and recovered the combined-motion cue. Its bearing arrived after offset. Keep reporting delivery, held activity and matched omissions separately. |
-| 2E · Sound variety | [Matched levels](../experiments/sdk-paper-transfer.md#2e--sound-variety) gave 161/163 complete speech sets and 57/135 alarm sets. Each live sequence delivered 5/11 events by binned offset. Review reflected tones and brief events. |
-| 2F · Layouts | [Array and room transfer](../experiments/sdk-paper-transfer.md#2f--layout-mount-and-room) showed similar azimuth coverage on square and raised. Evaluate elevation separately and verify the mount and room. |
-| 2G · Reliability | [Mask and score audit](../experiments/sdk-paper-transfer.md#2g--confidence-and-ambiguity) found no dynamic bearing confidence. Retain stereo alternatives and estimator-specific scores. These are the original assessment results. |
-
-The later [adaptive study](../experiments/sdk-adaptive-localization.md)
-improved reflected tones and moving arrays, preserved stereo ambiguity
-and added spatial support scores. Keep this profile opt-in. Check weak
-overlap, elevation errors and actual delivery separately. The original
-10 Hz delivery result remained 5/11 despite passing whole-run quality.
-The [longer follow-up](../experiments/sdk-adaptive-localization.md#sustained-delivery)
-found better short-event delivery at 20 Hz and a deadline failure
-under load. Preserve the failed run and report both latency and
-completeness. Stronger single-direction coverage still leaves most
-weak overlapping speech unresolved.
-
-Evaluate weaker-source recall alongside misses, extras, silent false alarms,
-single-source accuracy and latency. Preserve the original profiles and report
-regressions even when an aggregate score improves.
+| 2A–2B · Overlap and reflections | [Speech and reflection controls](../experiments/sdk-paper-overlap.md). Compare weak-source recall with solo accuracy, false partners, quiet extras and delayed copies. Test microphone noise and new placements. |
+| 2C–2D · Motion and transients | [Moving arrays and cues](../experiments/sdk-paper-motion.md). Distinguish a moving source from a handoff. Count stale directions, held activity, missed onsets and delivery after offset. |
+| 2E–2G · Sounds, layouts and confidence | [Transfer checks](../experiments/sdk-paper-transfer.md). Vary levels, room and mount independently. Evaluate elevation, mirror ambiguity and score coverage separately. |
+| Adaptive follow-up | [Speech, tones and timing](../experiments/sdk-adaptive-localization.md). Test weak speech and reflected tones on new inputs. Compare complete direction sets, response before offset and sustained deadlines. Score the optional waveform filter separately from localization. |
 
 ## Phase 3. Measure performance and scale
 

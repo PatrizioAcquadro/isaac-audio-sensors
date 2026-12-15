@@ -42,9 +42,22 @@ An inactive ready detector reports `no_events`. Per-observation diagnostics
 retain the estimator details. This corrects the stale `not_run` status
 observed in the [transfer study](../experiments/sdk-paper-transfer.md).
 
-The optional `DoaEstimator` has exactly `estimate(samples, microphone_positions_m, sample_rate_hz) -> (DoaEstimate, diagnostics)`. Its samples are the read-only valid rows of the final combined block, and its matching XYZ geometry is array-local. The call has no scene, source count, source identity or position, schedule, private stem, or producer diagnostic. The registry contains only `tdoa_least_squares` and lazy optional `pyroomacoustics_srp`; internal `srp_phat` is removed. The retained single-estimate selector assigns least-squares to stereo and SRP to horizontal planar arrays. The standard pipeline now composes `MaintainedEventLocalizer`: at 16 kHz it uses WPE/group-sparse covariance for horizontal planar and rank-3 arrays, while stereo and other planar sample rates retain the single-event role. Other rank-3 rates are unavailable. The multisource implementation imports room dependencies and NARA-WPE lazily and is qualified only for the [[experiments/04-4-multisource-localization|bounded simulated indoor stable-source domain]].
+`DoaEstimator.estimate(samples, microphone_positions_m, sample_rate_hz)` returns
+one `DoaEstimate` and diagnostics. It receives only read-only valid rows of the
+combined block and corresponding array-local XYZ positions. The
+[event localizer](#plugins-and-capabilities) can instead return a sequence.
+Choose the [estimator and context](direction-estimation.md) to match geometry
+and rate.
 
-Standard multisource DOA consumers retain exactly the latest 750 ms of causal valid mixture; stereo and other planar rates retain 250 ms, including inactive Auditok ticks, and estimate only on active ticks. The new event sequence emits no event before complete context and reports `perception.localization.status=unavailable` with `reason=insufficient_context`; complete empty results report `no_events`. Events sort deterministically by bearing/elevation/candidates and receive frame-local IDs without tracks. The original single-event role retains an unresolved warm-up estimate. On that single-event role, a resolved circular jump of at least 150 degrees abstains as `temporal_instability`; the new lobe requires a next-active-tick confirmation within 30 degrees. Inactivity clears stable and pending bearings but retains audio context. Explicit reset, layout/rate changes, stream identity changes, and non-contiguous windows clear all DOA state. Diagnostics expose one canonical causal context plus role, estimator, raw reliability, jump, pending/confirmed state, and abstention reason.
+The pipeline retains causal audio through inactive ticks, estimates only on
+active ticks and reports `unavailable` with `insufficient_context` until
+the event localizer is ready. A completed empty decision is `no_events`.
+Events sort by bearing, elevation and candidates. IDs are frame-local.
+
+The single-event role retains an unresolved warm-up estimate. A resolved
+jump of at least 150° triggers `temporal_instability`. The next active tick
+must confirm the new lobe within 30°. Inactivity clears stable and pending
+bearings while preserving audio history.
 
 `AudioPerceptionPipeline.reset()` forwards reset to each injected stateful detector or estimator object exactly once by identity. Lifecycle owners still reset at episode and replay boundaries. One pipeline-owned continuity check now resets both plugins and all DOA context for declared faults, no valid channels, identity/clock/rate/layout changes, and gaps, overlaps, or backwards windows. A single `perception.reset_reason` records the first applicable cause. Timestamp comparison uses a small absolute/ULP tolerance, never a tolerance proportional to clock origin. Rigid array motion and provenance-only changes do not reset a contiguous signal. Missing channels retain their declared rows and validity masks; finite placeholder samples never enter perception.
 
@@ -58,11 +71,8 @@ Signal-derived output precedes external observations in deterministic order. Obs
 
 ### Adaptive event support
 
-With `MaintainedEventLocalizer(adaptive=True, dynamic=True, peak_contrast=True,
-context_duration_s=0.2, dereverberation_enabled=False,
-spatial_coherence_threshold=0.98)`, the 16 kHz scalar pipeline keeps the
-same event and trace schemas. `bearing_confidence` for a selected ray
-describes recent spatial support in the array frame. For a response B
+With [adaptive localization](direction-estimation.md#adaptive-localization),
+`bearing_confidence` for a selected ray describes recent spatial support in the array frame. For a response B
 at the nearest steering node and M valid microphones, planar support is
 `clip((M B - 1)/(M - 1), 0, 1)`. This subtracts the expected incoherent
 share of normalized steered power. For a 3D ray, subtract the largest
@@ -70,38 +80,23 @@ such support more than 45° away and clamp at zero. A competing reflection,
 a second source or a broad vertical lobe can all reduce this margin. The
 two scales differ. A zero margin still has a valid confidence mask.
 
-Four recent 25 ms Hann slices use
-soft spectral whitening. The pool weights each slice by RMS and squared
+Four recent 25 ms Hann slices use soft spectral whitening. The pool weights each slice by RMS and squared
 excess coherence of its strongest unwhitened beam. A coherent reflection
 or broad lobe can still produce a high score. A valid weak event can have
 little support in the mixture. The score does not measure probability,
 event count, identity, or confidence that every source was recovered.
 
-A horizontal two-microphone baseline uses 250 ms warm-up. It can return
-one `ambiguous_mirror` event with two candidates and a numeric zero for
-point confidence. There is no selected bearing. Inadequate support yields
-no event. Other rates are unavailable in this mode. Planar arrays provide
-azimuth only. With noncoplanar geometry, a dominant tone inconsistent
-with a traveling wave or a weak tone with little spatial contrast can
-yield `no_events` during activity. A sharp tonal onset can supply a
-direction before reflected energy dominates the context. A selected
-ray still receives the recent spatial support described above, even
-when it differs from the fit at onset. The SDK
-does not fill missing elevation with zero or publish a mirror guess.
-Unsupported geometry, insufficient context and too few
-valid channels remain distinguishable from a completed empty decision.
-In adaptive mode the pipeline can retain up to 25,600 samples per
-channel for supporting evidence. The available sample count can exceed
-the required count. Read the context completion flag for readiness.
-The effective active-frame settings appear under `perception.localization`.
-The legacy sparse profiles still omit confidence. Detection scores
-remain independent and optional.
+A horizontal stereo result can carry two candidates in one `ambiguous_mirror`
+event with numeric zero point confidence and no selected bearing. An absent
+estimate stays absent. The available sample count can exceed the required
+count. Use the context completion flag for readiness and inspect
+`perception.localization` for effective settings. Detection scores remain
+independent and optional.
 
 With standard Auditok timing the adaptive pipeline uses the configured
 energy threshold on current 50 ms slices of 50 or 100 ms blocks. On
 266-, 267-, 533- and 534-sample blocks at 16 kHz it checks the whole
-block. A shorter
-arrival can qualify if every valid channel reaches threshold in the same
+block. A shorter arrival can qualify if every valid channel reaches threshold in the same
 10 ms slice. For a partial final slice the last 160 samples are
 also checked, overlapping the preceding slice. No samples are borrowed
 from the previous read. `detector_diagnostics.token_active` preserves the original
@@ -111,7 +106,7 @@ retain their own decision. Always check activity and direction separately.
 
 ## Versioned Schemas
 
-The shipped schemas are `ias.audio_sensor_frame.v4`, `ias.audio_dataset_manifest.v4`, and `ias.audio_calibration_profile.v1` under `src/isaac_audio_sensors/schemas/`. Dataset frame records are v2 and now embed frame v4; calibration remains v1. Manifest v2 removes episode-owned source truth, which now belongs exclusively beside each frame.
+The shipped schemas are `ias.audio_sensor_frame.v4`, `ias.audio_dataset_manifest.v4`, and `ias.audio_calibration_profile.v1` under `src/isaac_audio_sensors/schemas/`. Dataset frame records are v2 and embed frame v4. Each frame record keeps supervision separate from its observations.
 
 The three Python generators are authoritative. Checked package resources and exports from `write_json_schema` must remain byte-identical deterministic JSON; schema export never reads documentation files.
 
@@ -135,13 +130,14 @@ Unknown backends, profiles, coordinate conventions, removed `tdoa_ambiguity_poli
 
 Import-safe protocols define propagation backends, activity detectors, DOA estimators, event localizers, and audio feature extractors. `EventLocalizer.localize(samples, microphone_positions_m, sample_rate_hz)` returns `(sequence[DoaEstimate], diagnostics)`; diagnostics distinguish `events`, `no_events` and `unavailable`. Its injection is mutually exclusive with `doa_estimator`. Ambiguous candidates within one estimate are not separate events; no serialized schema changes are needed. Internal fitted strengths are diagnostic only, with no individual probability; the legacy sparse profiles leave `bearing_confidence` at its default `None` and report confidence availability as false. The adaptive profile reports the spatial support described above. `ActivityDetector` requires `detector_id`, `detect(samples, sample_rate_hz) -> ActivityDecision`, and `reset()`; detector state owns temporal smoothing and event boundaries.
 
-The unshipped streaming-localizer/orientation injection used by rejected temporal experiments was removed in 07.3. `EventLocalizer` remains the maintained mixture-only boundary; historical experiment results remain in [[experiments/04-4-multisource-localization|Multisource Localization]].
+The [localization study](../experiments/04-4-multisource-localization.md)
+records the evidence for the mixture-only interface.
 
 `AuditokActivityDetector` is public from `core.plugins` and requires `energy_threshold_dbfs`; its initial temporal defaults are 50 ms analysis, 100 ms minimum activity, and 100 ms maximum silence. It feeds Auditok 0.5.2 native-endian IEEE-754 float32 frames in sample-major/channel-interleaved order, not integer PCM. Auditok scales those samples by 32768, so IAS converts thresholds and energies by `20 log10(32768)` while keeping all public diagnostics in dBFS. The `any`-channel policy takes the maximum per-channel energy and avoids cross-channel cancellation.
 
 The adapter reconstructs Auditok tokenization from bounded, analysis-window-aligned past context plus the current block. Its decision is active only when a token overlaps that block. `reset()` makes subsequent behavior equivalent to a fresh instance. Sample rate or channel-count changes fail until reset. Initial calibration is a separate pre-stream experiment. A resulting numeric threshold may construct the fixed detector. The candidate percentile, margin, floor, and duration are not public defaults.
 
-With [[topics/isaac-lab-integration#Dynamic localization|dynamic localization]]
+With [[topics/direction-estimation#Dynamic localization|dynamic localization]]
 and standard Auditok timing, `AudioPerceptionPipeline` can set
 `perception.activity_detected` early for a coherent late arrival. It marks
 `perception.detector_diagnostics.spatial_onset=True` on that read.

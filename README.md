@@ -80,7 +80,7 @@ python -m pip install "isaac-audio-sensors==3.0.0"
 python -m pip install "isaac-audio-sensors[room]==3.0.0"
 ```
 
-Current source version: `3.0.0`. Version 3 introduces breaking changes from 2.0; read the [migration guide](knowledge/wiki/decisions/product-boundary-and-compatibility.md) before upgrading. Use the source and documentation at your installed [release tag](https://github.com/PatrizioAcquadro/isaac-audio-sensors/tree/v3.0.0) when reproducing release behavior.
+Current source version: `3.0.0`. Use the [v3.0.0 tag](https://github.com/PatrizioAcquadro/isaac-audio-sensors/tree/v3.0.0) to reproduce the published package. The development branch also contains experimental [direction estimation profiles](knowledge/wiki/topics/direction-estimation.md) and the [moving-array benchmark](examples/isaac_lab/indoor_benchmark.md). Read the [migration guide](knowledge/wiki/decisions/product-boundary-and-compatibility.md) before upgrading from 2.0.
 
 ## Choose your workflow
 

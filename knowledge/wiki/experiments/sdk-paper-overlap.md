@@ -202,7 +202,7 @@ preserved in `cuda/` and the corrected replay in `after/`.
 
 The original studies above used the earlier profiles. The subsequent
 engineering trial added an opt-in estimator in Core and Lab. See
-[[topics/isaac-lab-integration#Peak contrast for overlapping speech|configuration and algorithm]],
+[[topics/direction-estimation#Peak contrast for overlapping speech|configuration and algorithm]],
 the [two-source example](../../../examples/core/overlapping_sources.py) and
 [loaded check](../../../examples/isaac_lab/indoor_benchmark.md#check-for-extra-bearings-with-peak-contrast).
 The controls and defaults remain available. This decision applies to
@@ -327,7 +327,7 @@ The second engineering pass starts from the first peak contrast
 implementation at `48ef180`. Both the baseline and the revision use
 the same opt-in configuration. The earlier tables above describe that
 first version. See the
-[[topics/isaac-lab-integration#Peak contrast for overlapping speech|current estimator]]
+[[topics/direction-estimation#Peak contrast for overlapping speech|current estimator]]
 for the rules for recent evidence and frequency support.
 
 [Guo et al.](https://www.isca-archive.org/interspeech_2016/guo16c_interspeech.pdf)
@@ -419,7 +419,7 @@ Local evidence in `build/validation/sdk-overlap-sustain-20261214/` includes
 ## Independent signals with shared spectra
 
 SDK commit `be62a09` extends
-[[topics/isaac-lab-integration#Peak contrast for overlapping speech|opt-in peak contrast]]
+[[topics/direction-estimation#Peak contrast for overlapping speech|opt-in peak contrast]]
 from `b0458c0`. This comparison uses the same 200 ms, no-WPE, 0.98
 profile, 100 ms updates and scoring. We used
 [relative microphone transfer functions](https://link.springer.com/article/10.1186/s13636-021-00203-w)
@@ -495,7 +495,7 @@ Local evidence in `build/validation/sdk-overlap-phase-20261214/` includes
 ## Quieter speech in the standard room
 
 December 14, 2026. Local SDK revision `872531c` compared with
-`5be2728`. The existing [[topics/isaac-lab-integration#Peak contrast for overlapping speech|peak contrast option]]
+`5be2728`. The existing [[topics/direction-estimation#Peak contrast for overlapping speech|peak contrast option]]
 now checks whether recent arrivals across several frequencies agree
 with a second estimate weighted by power outside the primary beam.
 It appends a supported direction after retaining existing detections.
@@ -606,7 +606,7 @@ the rejected integrated version in `rejected-live/`.
 ## Fading speech and matched stops
 
 December 14, 2026. Revision `3b620cc` compared with `89870b8`.
-The opt-in [[topics/isaac-lab-integration#Peak contrast for overlapping speech|peak contrast check]]
+The opt-in [[topics/direction-estimation#Peak contrast for overlapping speech|peak contrast check]]
 can confirm a direction from consistent microphone evidence when its
 support is fading. It uses the current context and keeps all previously
 accepted bearings. No extra update of latency or stored tracking state.
@@ -746,7 +746,7 @@ includes `PLAN.md`, `SELECTION-2.md`, `REPORT.md`, `COMMANDS.md`,
 ## Predicting reflection decay
 
 December 15, 2026. Revision `161fe19` compared with `9850410`. The
-[[topics/isaac-lab-integration#Peak contrast for overlapping speech|shared decay check]]
+[[topics/direction-estimation#Peak contrast for overlapping speech|shared decay check]]
 is enabled through the existing peak contrast option. The prior two
 deep fades were still visible in the microphone mixture. At 5.3 s
 the new energy arrived mainly after the first 50 ms of the update.

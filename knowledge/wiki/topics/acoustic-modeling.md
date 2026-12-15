@@ -105,15 +105,16 @@ The direct-loss model is not a general live-geometry qualification. The 2026-09-
 
 Bearings are normalized to `[0, 360)` and map to eight half-open 45-degree sectors with wraparound centered on array forward.
 
-Planar arrays report azimuth without inventing elevation; rank-3 arrays can estimate elevation from full 3D delays.
+Planar arrays report azimuth. Rank-3 arrays at 16 kHz can estimate elevation.
+Stereo delay can leave two possible bearings. The [direction guide](direction-estimation.md)
+maps geometry and rate to the available estimators and explains how to test
+overlap, motion and interference suppression.
 
-Every estimator consumes only valid rows of the final multichannel mixture, matching array-local microphone positions, and sample rate. Source count, identities, positions, schedules, render stems, and scene diagnostics are unavailable to localization.
-
-GCC-PHAT exposes pair-delay evidence, while SRP-PHAT scans candidate directions. Structurally valid but silent, geometrically unsupported, or below-threshold inputs return explicit unresolved estimates rather than fabricated directions. Spatially identical energetic input is unobservable for larger arrays, but for two microphones it is the valid zero-TDOA case and exposes both mirrored physical bearings. Malformed or non-finite input still fails.
-
-`bearing_confidence` is an estimator-local reliability ordering, not a probability. Least-squares combines its residual score with median GCC peak strength, internal SRP retains its contrast/coherence score, and PyRoom SRP combines normalized coherent excess with grid contrast after selecting observed-energy STFT bins. These scores are not comparable across estimators without calibration.
-
-The corrected Subphase 04.2 qualification is role-based. `pyroomacoustics_srp` passes independently as the primary planar estimator for at least three non-collinear microphones at a causal 250 ms observation block, 512-point FFT, 256-sample hop, 300–6000 Hz outer band, 2-degree azimuth grid, and reliability threshold `0.06`. `tdoa_least_squares` separately passes the two-microphone ambiguity role. Subphase 04.3 integrates those roles behind explicit standard opt-in, with no fallback, and removes internal SRP. Robustness still fails without invalidating the nominal roles, and optional 3D remains injection-only and blocked as a product claim; NormMUSIC is not evaluated or added.
+The single-event least-squares estimator combines residual error with median
+GCC peak strength. PyRoom SRP uses normalized coherent excess and grid
+contrast. The standard sparse fit leaves confidence unavailable. Adaptive
+localization reports [recent spatial support](public-contracts-and-recording.md#adaptive-event-support).
+Treat each score on its own scale.
 
 ## Interpretation Limits
 
@@ -129,7 +130,6 @@ unphysical artifact is not fidelity evidence. The active requirements and
 materiality protocol belong to [[decisions/robot-audition-fidelity|R10's scope decision]].
 
 Real hardware claims require measured array geometry and response, controlled recordings, calibrated references, and a separate sim-to-real validation protocol.
-
 
 ## Native-band material preparation
 

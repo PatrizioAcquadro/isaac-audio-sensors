@@ -151,16 +151,9 @@ microphones to compare the new energy with the predicted reflection
 tail and the remaining background. It adds no new configuration or
 waiting period.
 
-In a Lab scene with multiple emitters, configure
-`AudioArraySensorCfg` with `doa_enabled=True`, `update_period=0.1`,
-`energy_threshold_dbfs=-60`, `localization_context_s=0.2`,
-`localization_dereverberation=False`, `localization_spatial_coherence=0.98`
-and `localization_peak_contrast=True`. Allocate enough observation slots
-to see additional directions (the benchmark uses `max_observations=32`).
-Check the valid mask and truncation flag. The estimator can return no
-directions, and a reflected peak can still look like a separate source.
-See the [matched comparisons](../../knowledge/wiki/experiments/sdk-paper-overlap.md)
-for the measured limits on speech.
+The benchmark allows 32 observations. Inspect validity and truncation before
+comparing counts. See the [profile settings](../../knowledge/wiki/topics/direction-estimation.md#configure-a-profile)
+and [matched speech comparisons](../../knowledge/wiki/experiments/sdk-paper-overlap.md).
 
 ## Rebuild the quality versus latency table
 
@@ -353,20 +346,10 @@ for profile in contrast dynamic; do
 done
 ```
 
-In Lab, add `localization_dynamic=True` to the peak contrast settings
-above. On a four-microphone planar array at 16 kHz, this can update a
-single bearing during a turn, including when speech occupies only part
-of the band. It can also clear bearings when only steady noise remains.
-At 10 Hz after warm-up, a coherent rise near the end of a read can make
-that read active before the usual detector token qualifies. The Core
-example shows this with a 30 ms arrival and standard Auditok timing.
-Use the pipeline for this check. Calling `localize()` alone skips activity
-detection.
-
-Check `bearing_deg_mask` before following a bearing. Activity can outlast
-a bearing or span a restart. A short cue can already be over by delivery.
-Both options default to off. See the [motion study](../../knowledge/wiki/experiments/sdk-paper-motion.md)
-for speech, noise and timing limits.
+For the [dynamic profile](../../knowledge/wiki/topics/direction-estimation.md#dynamic-localization),
+use the pipeline to include the activity check. Compare selected bearings
+with active reads and actual delivery. A cue can end before the answer
+arrives. See the [motion study](../../knowledge/wiki/experiments/sdk-paper-motion.md).
 
 ### Adaptive listening at 16 kHz
 
@@ -393,61 +376,19 @@ options = dict(
 )
 ```
 
-For short sounds, try `update_period=0.05` and read every third physics
-tick at 60 Hz. Continue calling `update` each tick. This doubles the
-number of inference calls. For 30 Hz, set `update_period=1/30` and read
-every second physics tick. This triples the 10 Hz inference rate. At 16 kHz
-the read lengths repeat 533, 533 and 534 samples. For Core replay split
-the PCM at `(i * 16000) // 30` for each observation index starting at 1.
-For the highest tested cadence, set `update_period=1/60` and read after
-every 60 Hz step. Split replay at `(i * 16000) // 60`. Blocks repeat
-266, 267 and 267 samples. This calls perception six times as often as
-the 10 Hz comparison. Measure the full workload against 16.7 ms per
-step. Keep the sample endpoint distinct from the scheduled time and
-the actual return time. A correct direction can still arrive late.
+The command above uses a 100 ms grid. To evaluate faster reads, use the
+[Lab sample clock](../../knowledge/wiki/topics/isaac-lab-integration.md#observation-cadence).
+Measure wall-clock delivery over all acquisition steps, rendering and
+consumer work. Record peak backlog and individual deadline misses.
+An average rate can hide [late observations](../../knowledge/wiki/experiments/sdk-adaptive-localization.md#sustained-delivery).
 
-The benchmark command above uses the original
-100 ms grid. Measure wall-clock readiness before assuming the robot can
-respond during the event. At 20 Hz, include all three acquisition steps,
-rendering and the consumer in the 50 ms budget. Count individual late
-deliveries and measure peak backlog. During setup, allow time and device memory for
-CUDA graph capture on a single adaptive four-microphone planar array.
-Measure p95 and the worst delay in the actual deployment. An earlier
-64-second native turn averaged 20 Hz while 57 steady reads arrived
-more than 100 ms late. Its repeat had no such misses. See the [sustained comparison](../../knowledge/wiki/experiments/sdk-adaptive-localization.md#sustained-delivery).
-
-Use `observation_mask` to find slots. A selected azimuth requires
-`bearing_deg_mask`. Check the separate elevation and confidence masks.
-Treat the score as recent spatial support. It can be high on a reflection
-or low on an accurate weak source. A single good ray says little about
-other simultaneous sounds. On a noncoplanar array the score discounts
-the strongest competing direction outside a 45° cone. Do not transfer a
-planar cutoff to this smaller scale. On horizontal stereo, read a single ambiguous
-observation with two mirror candidates, check the truncation counters
-and keep both alternatives. A planar array cannot establish elevation sign.
-
-The [integration guide](../../knowledge/wiki/topics/isaac-lab-integration.md)
-describes supported geometry, status and warm-up. Recheck levels and
-error versus coverage on your microphone placement before choosing a
-rejection rule. With a stable broadband interferer, a weak arrival can
-produce a second bearing with very low support. A pair of voices can
-also produce a second peak across several short slices. The array
-may still miss one voice, especially if the same phase differences
-fit both directions. Compare the entire set against isolated controls
-and measure the number of added wrong directions. For stereo, check
-turns separately near and away from the microphone axis. For a raised
-array, check both elevation and the number of empty reads on reflected
-tones. A sharp onset can help before the first strong echo. Slowly
-rising tones or a turn since the onset can defeat that check.
-Historical profiles and activity-only defaults remain available.
-
-To inspect masked speech when you can identify an interfering direction,
-use the [optional planar waveform filter](../../knowledge/wiki/topics/isaac-lab-integration.md#suppressing-an-interfering-direction-in-recorded-pcm)
-on the received four-channel recording. Compare the result against
-microphone zero at the same endpoint. An incorrect choice can attenuate
-the desired speaker. Compare both the standard filter and the stronger
-`postfilter=True` option. Keep the original PCM for localization and scoring.
-The filter is a separate call and its time is outside the benchmark.
+Check observation, bearing, elevation and [confidence masks](../../knowledge/wiki/topics/public-contracts-and-recording.md#adaptive-event-support)
+independently. Compare full sets with isolated controls. Inspect both stereo
+candidates and check truncation. For raised arrays report empty reads and
+elevation errors. If the interfering direction is known, compare both
+[planar waveform filters](../../knowledge/wiki/topics/direction-estimation.md#suppressing-an-interfering-direction-in-recorded-pcm)
+with channel zero at the same endpoint. Keep the unfiltered PCM for scoring
+and report filtering time separately.
 
 For a separate speech comparison repeat with a licensed eight-second
 mono WAV, fresh output names and omit `--transients` from scoring.

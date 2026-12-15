@@ -13,7 +13,7 @@ a second source is absent or that the observation arrived in time.
 
 See the [example settings](../../../examples/isaac_lab/indoor_benchmark.md#adaptive-listening-at-16-khz),
 [Core contract](../topics/public-contracts-and-recording.md#adaptive-event-support)
-and [Lab bindings](../topics/isaac-lab-integration.md#adaptive-localization).
+and [Lab bindings](../topics/direction-estimation.md#adaptive-localization).
 At 16 kHz add `localization_adaptive=True` to the 200 ms dynamic profile
 with WPE off, peak contrast and 0.98 spatial coherence. Use the indoor
 −60 dBFS threshold only as a development reference.
@@ -196,7 +196,7 @@ changing speech against speech and moving stereo separately.
 ## Follow-up on changing sources, reflections and dispatch
 
 December 15, 2026. Compared the opt-in SDK at `80942a3` with
-`7d57afc`. See the [Lab profile](../topics/isaac-lab-integration.md#adaptive-localization)
+`7d57afc`. See the [Lab profile](../topics/direction-estimation.md#adaptive-localization)
 and the [support contract](../topics/public-contracts-and-recording.md#adaptive-event-support).
 The local study and commands are under `build/validation/sdk-open-20261215/`.
 
@@ -286,7 +286,7 @@ The nine fewer severe errors came from sweeps.
 December 15, 2026. Compare `6a39764` with `069915e` on the same
 received signals. `d1aa41b` changes onset support and stereo delay,
 `34892ac` changes planar secondary evidence and `069915e` supports
-the 30 Hz sample clock. Use the [Lab settings](../topics/isaac-lab-integration.md#adaptive-localization)
+the 30 Hz sample clock. Use the [Lab settings](../topics/direction-estimation.md#adaptive-localization)
 and [Core support contract](../topics/public-contracts-and-recording.md#adaptive-event-support).
 Earlier defaults and nonadaptive profiles remain available.
 
@@ -388,7 +388,7 @@ compared with 670/760 using the earlier WPE profile.
 ## Intermittent speech and turning tones
 
 December 15, 2026. Compared `b5260cd` with `254fbbc` on the
-[adaptive profile](../topics/isaac-lab-integration.md#adaptive-localization).
+[adaptive profile](../topics/direction-estimation.md#adaptive-localization).
 Local evidence is under `build/validation/sdk-separation-20261215/`.
 Start with `REPORT.md` and `COMMANDS.md`. Use `refined/reads.csv.gz`
 for the final paired comparison. `final/reads.csv.gz` preserves an
@@ -522,7 +522,7 @@ no directions on 288 delayed-copy variants. Both versions still gave
 multiple directions on 176 of 21,024 steady reads. A second arrival
 does not establish a second person.
 
-The [optional waveform filter](../topics/isaac-lab-integration.md#suppressing-an-interfering-direction-in-recorded-pcm)
+The [optional waveform filter](../topics/direction-estimation.md#suppressing-an-interfering-direction-in-recorded-pcm)
 uses a measured interference direction. It does not feed back into
 localization. For this experiment, the bearing with the greatest
 public support was suppressed. A missing direction left the audio

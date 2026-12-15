@@ -41,6 +41,51 @@ fails because Kit cannot initialize its shader cache.
 
 For a custom `--out` with generated audio, put the report **inside the working directory** or one of its subdirectories. The smoke writes its signal files beside the report and records their paths relative to the working directory. The Kit application output root is a separate setting, `ISAAC_AUDIO_SENSORS_OUTPUT_ROOT`. For packaged validation use the extracted extension as the import source.
 
+## Lab perception checks
+
+Run `make test-isaac` for tensor semantics, clocks and isolation. For a live
+check, `make smoke-isaac-lab` exercises 16 active environments by default.
+Use `isaaclab -p tools/smoke/live_isaac_lab_audio_smoke.py --help` for layout,
+source count, batch size and duration. With `--perf-substeps 6` each observation
+covers six 60 Hz acquisition steps. The default uses one interval. Measure
+profiling separately. `--perf-budget-ms` adds an optional time limit.
+
+The nominal smoke requires 95% complete sets. `--perf-reference-check` instead
+gates on scalar agreement on identical samples outside the timed region. It
+still reports the nominal score. The smoke compares retained slots in order.
+For offline replay, [lab_perception.py](../../../tools/validation/lab_perception.py)
+matches directions one to one, maximizing matches within 20° before minimizing
+total angular error. Out-of-tolerance assignments still enter the percentile.
+
+Both checks require matching activity, at least 97% count agreement and a
+95th-percentile difference of at most 5°. Without any measured pairs the
+report records `direction_pairs=0` and a null percentile. Directional parity
+then fails even when both lanes agree on silence. Successful parity can
+preserve the same acoustic errors in both implementations.
+
+With the local [stationary recordings](../experiments/lab-perception-runtime.md),
+the `room` extra and the SDK on the launcher path, run from the checkout root.
+These recordings are separate from the public example.
+
+```bash
+inputs=local/lab/received_stationary
+out=build/validation/perception
+export PYTHONPATH="$PWD/src:$PYTHONPATH"
+isaaclab -p tools/validation/lab_perception.py --inputs-dir "$inputs" \
+  --include-rows --out "$out/paired.json"
+python tools/validation/lab_perception.py --inputs-dir "$inputs" \
+  --rescore-report "$out/paired.json" --out "$out/rescored.json"
+```
+
+Choose a fresh output directory. Rescoring requires complete rows aligned to 100 ms
+endpoints and the original input archives. It tolerates floating-point
+roundoff and rejects offsets of one sample or more. It recomputes quality, activity, counts,
+direction errors and the verdict without new inference. Both commands return
+a nonzero exit status for failed parity. Use `--layouts` and `--input-glob`
+with `{layout}` to select inputs. Inspect active-only sets, misses, extras,
+ambiguity, truncation, warm-up and ±3 dB reference sensitivity. The [onset analysis](../experiments/consumer-audio-operating-envelope.md) uses 100 ms
+bins. Its clock differs from replay computation and wall-clock delivery.
+
 ## Indoor benchmark
 
 The [moving array example](../../../examples/isaac_lab/indoor_benchmark.md)

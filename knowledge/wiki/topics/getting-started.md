@@ -22,7 +22,7 @@ Version 3 breaks the 2.0 contracts; follow [[decisions/product-boundary-and-comp
 
 ## Install the Checkout
 
-The examples target the matching 3.0 source checkout. Create an environment from the repository root:
+The checkout includes features developed after the 3.0.0 release. To follow these examples, create an environment from the repository root.
 
 ```bash
 python3 -m venv .venv
@@ -73,16 +73,18 @@ The CLI also exposes capability reporting, dataset validation/statistics/splitti
 
 ## Examples
 
-Run the maintained pure Core example from the repository root:
+From the checkout root, inspect the two possible bearings from a stereo delay.
 
 ```bash
 python examples/core/two_mic_ambiguity.py
 ```
 
-Run the optional room recipe with the Isaac Lab interpreter or another environment that includes the `room` extra:
+With the `room` extra installed, compare room propagation, overlapping signals and a turning array. The last two [direction examples](direction-estimation.md) require the post-release checkout.
 
 ```bash
 python examples/core/room_acoustics_demo.py
+python examples/core/overlapping_sources.py
+python examples/core/dynamic_localization.py
 ```
 
 Record generated signals, split acquisitions, and collate a supervised NumPy batch:
@@ -93,7 +95,7 @@ python examples/core/learning_samples.py
 
 The Core examples use generated audio identifiers, write no persistent output, and require no private recordings. The learning example creates and removes temporary sessions. See [[topics/public-contracts-and-recording|Public Contracts and Recording]] for policy inputs, masks, and split identity requirements.
 
-Isaac examples under `examples/isaac_sim/` and `examples/isaac_lab/` are concise recipes for initialized compatible runtimes. The end-to-end GPU workflows remain under `tools/smoke/` and are invoked through the maintained commands below.
+Isaac examples under `examples/isaac_sim/` and `examples/isaac_lab/` are concise recipes for initialized compatible runtimes. Use the [moving-array benchmark](../../../examples/isaac_lab/indoor_benchmark.md) for a timed indoor workload and offline replay.
 
 ## Isaac runtime and development
 

@@ -221,7 +221,7 @@ At that point, the pause lifted the earlier project-priority hold on 07.2 while 
 
 ### Project disposition at reopening — before 07.2
 
-Later on 2026-09-09, following the occlusion/GUI audit, the user requested that joint count and direction over time be addressed before 07.2 for the SDK's long-term practical usefulness. This supersedes the pause as a sequencing decision; candidate failures and the bounded reference results remain unchanged. [[implementation_phases/04-observed-direction-estimation#Pre-07.2 Follow-up — Joint Count and Direction over Time|Phase 04]] owns the renewed outcome, without prescribing a library or treating display smoothing as perception. [[status|Current Status]] also records the separate confidence and live occlusion corrections. No further acoustic experiment or new qualification has been executed by this documentation update.
+Later on 2026-09-09, following the occlusion/GUI audit, the user requested that joint count and direction over time be addressed before 07.2 for the SDK's long-term practical usefulness. This supersedes the pause as a sequencing decision; candidate failures and the bounded reference results remain unchanged. [[implementation_phases/04-observed-direction-estimation#Pre-07.2 Follow-up — Joint Count and Direction over Time|Phase 04]] owns the renewed outcome, without prescribing a library or treating display smoothing as perception.
 
 ## Pre-07.2 Acoustic Front-End Evaluation
 
