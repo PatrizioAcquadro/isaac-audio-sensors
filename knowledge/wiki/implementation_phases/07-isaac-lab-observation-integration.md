@@ -126,8 +126,9 @@ The subsequent single-environment CUDA graph covers adaptive planar
 localization. The CUDA tests compare successive inputs and reset against
 the batched implementation and check that published tensors stay stable.
 
-The adaptive 16 kHz path also supports 30 Hz reads. Core and the
+The adaptive 16 kHz path also supports 30 and 60 Hz reads. Core and the
 reference backend use absolute sample boundaries. Entity processing
-handles different 533- or 534-sample phases in the same batch.
+handles different phases of the same clock within a batch, including
+266 or 267 samples at 60 Hz and 533 or 534 samples at 30 Hz.
 The [Lab settings](../topics/isaac-lab-integration.md#adaptive-localization)
 describe the corresponding 60 Hz physics schedule.

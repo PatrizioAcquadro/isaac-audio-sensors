@@ -844,7 +844,10 @@ def test_adaptive_localization_cuda_masks_and_partial_reset(cuda, positions):
         assert observed.bearing_deg[0, 0].item() != first.bearing_deg[0, 0].item()
 
 
-def test_adaptive_fractional_read_uses_each_environments_actual_samples(cuda):
+@pytest.mark.parametrize(("window", "short"), [(533, 533), (267, 266)])
+def test_adaptive_fractional_read_uses_each_environments_actual_samples(
+    cuda, window, short
+):
     from isaac_audio_sensors.lab._torch_perception import TorchPerception
 
     pipeline = TorchPerception(
@@ -855,7 +858,7 @@ def test_adaptive_fractional_read_uses_each_environments_actual_samples(cuda):
         max_observations=2,
         max_doa_candidates=2,
         device=cuda,
-        window_samples=533,
+        window_samples=window,
         localization_context_s=0.2,
         localization_dereverberation=False,
         localization_spatial_coherence=0.98,
@@ -864,15 +867,15 @@ def test_adaptive_fractional_read_uses_each_environments_actual_samples(cuda):
         localization_adaptive=True,
     )
     ids = torch.arange(2, device=cuda)
-    # A crossing in the last sample belongs only to the 534-sample row.
+    # A crossing in the last sample belongs only to the longer row.
     # The next read must not reuse that sample or the other row's padding.
-    data = torch.zeros(2, 4, 534, device=cuda)
+    data = torch.zeros(2, 4, short + 1, device=cuda)
     data[:, :, -1] = 0.02
-    counts = torch.tensor([533, 534], device=cuda)
+    counts = torch.tensor([short, short + 1], device=cuda)
     pipeline.ingest(ids, data, counts)
     assert not pipeline.observations(ids).observation_mask.any()
     assert pipeline.active.tolist() == [False, True]
     pipeline.ingest(ids, data.zero_(), counts.flip(0))
     pipeline.observations(ids)
     assert pipeline.active.tolist() == [False, False]
-    assert pipeline.samples.tolist() == [1067, 1067]
+    assert pipeline.samples.tolist() == [2 * short + 1] * 2

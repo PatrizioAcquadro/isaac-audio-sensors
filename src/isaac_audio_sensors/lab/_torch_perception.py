@@ -235,26 +235,35 @@ class TorchPerception:
             device=self.device,
         )
         counts = self.samples[env_ids]
-        fractional = self.adaptive and self.window_samples == 533
-        block_limit = 534 if fractional else self.window_samples
+        sizes = ()
+        if self.adaptive:
+            sizes = {267: (266, 267), 533: (533, 534), 800: (800,), 1600: (1600,)}.get(
+                self.window_samples, ()
+            )
+        block_limit = sizes[-1] if sizes else self.window_samples
         current_start = self.last_processed[env_ids].maximum(
             (counts - block_limit).clamp_min(0)
         )
         with torch.profiler.record_function("audio.detector"):
-            active = activity(
-                self.history[env_ids],
-                counts,
-                current_start,
-                self.threshold,
-                max_block_samples=block_limit,
-            )
-            if self.adaptive and self.window_samples in (533, 800, 1600):
+            length = counts - current_start
+            # Skip the token scan when every row uses current-read energy.
+            # Keep it for short partial blocks and custom cadences.
+            if sizes and (length >= sizes[0]).all():
+                active = torch.zeros_like(length, dtype=torch.bool)
+            else:
+                active = activity(
+                    self.history[env_ids],
+                    counts,
+                    current_start,
+                    self.threshold,
+                    max_block_samples=block_limit,
+                )
+            if sizes:
                 block = self.history[env_ids, :, -block_limit:].double()
                 # Environments can be at different phases of the sample clock.
-                sizes = (533, 534) if fractional else (self.window_samples,)
                 for size in sizes:
                     active = torch.where(
-                        counts - current_start == size,
+                        length == size,
                         recent.current_activity(
                             torch, block[:, :, -size:], self.threshold
                         ),

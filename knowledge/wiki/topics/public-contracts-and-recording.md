@@ -99,7 +99,8 @@ remain independent and optional.
 
 With standard Auditok timing the adaptive pipeline uses the configured
 energy threshold on current 50 ms slices of 50 or 100 ms blocks. On
-533- and 534-sample blocks at 16 kHz it checks the full block. A shorter
+266-, 267-, 533- and 534-sample blocks at 16 kHz it checks the whole
+block. A shorter
 arrival can qualify if every valid channel reaches threshold in the same
 10 ms slice. For a partial final slice the last 160 samples are
 also checked, overlapping the preceding slice. No samples are borrowed

@@ -122,11 +122,16 @@ class ReferenceBackend:
             window_samples = max(1, round(window_s * sample_rate))
             while self._next_samples[env_id] < end_sample:
                 start_sample = self._next_samples[env_id]
-                if self._adaptive and sample_rate == 16000 and window_s == 1 / 30:
-                    # Use the next absolute sample boundary. Adding a rounded
-                    # 533 samples would publish a one-sample frame every third read.
-                    tick = ((start_sample + 1) * 30 - 1) // sample_rate + 1
-                    stop_sample = min(tick * sample_rate // 30, end_sample)
+                if (
+                    self._adaptive
+                    and sample_rate == 16000
+                    and window_s in (1 / 30, 1 / 60)
+                ):
+                    # Rounding each fractional block separately drifts and
+                    # can create spurious one-sample frames.
+                    rate = round(1 / window_s)
+                    tick = ((start_sample + 1) * rate - 1) // sample_rate + 1
+                    stop_sample = min(tick * sample_rate // rate, end_sample)
                 else:
                     stop_sample = min(start_sample + window_samples, end_sample)
                 frame, _ = simulate_frame(

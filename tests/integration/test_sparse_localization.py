@@ -593,14 +593,18 @@ def test_independent_partner_requires_more_than_a_fading_primary():
     np.testing.assert_allclose(ray[1], vectors[24], atol=0.02)
 
 
-@pytest.mark.parametrize("size", [533, 534])
+@pytest.mark.parametrize("size", [266, 267, 533, 534])
 def test_adaptive_short_read_includes_partial_tail(size):
     from isaac_audio_sensors.core.plugins._adaptive_localization import current_activity
 
     samples = np.zeros((2, 4, size))
-    samples[:, :, -1] = 0.02
+    # Above -60 dBFS in 160 samples, below it over any full block.
+    samples[:, :, -1] = 0.014
     samples[0, 0] = 0
     assert current_activity(np, samples, -60).tolist() == [False, True]
+    # One channel alone can cross the independent whole-block threshold.
+    samples[0, 1, -1] = 0.03
+    assert current_activity(np, samples, -60).all()
 
 
 @pytest.mark.parametrize("angle", [-70, 70])

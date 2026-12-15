@@ -399,8 +399,12 @@ number of inference calls. For 30 Hz, set `update_period=1/30` and read
 every second physics tick. This triples the 10 Hz inference rate. At 16 kHz
 the read lengths repeat 533, 533 and 534 samples. For Core replay split
 the PCM at `(i * 16000) // 30` for each observation index starting at 1.
-Keep the sample endpoint distinct from the scheduled time and the actual
-return time. A completed 33 ms window can still arrive after a short cue.
+For the highest tested cadence, set `update_period=1/60` and read after
+every 60 Hz step. Split replay at `(i * 16000) // 60`. Blocks repeat
+266, 267 and 267 samples. This calls perception six times as often as
+the 10 Hz comparison. Measure the full workload against 16.7 ms per
+step. Keep the sample endpoint distinct from the scheduled time and
+the actual return time. A correct direction can still arrive late.
 
 The benchmark command above uses the original
 100 ms grid. Measure wall-clock readiness before assuming the robot can

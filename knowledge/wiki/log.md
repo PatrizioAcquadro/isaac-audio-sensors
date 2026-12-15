@@ -466,3 +466,10 @@ stereo stability requirement.
 Updated [[topics/isaac-lab-integration]] with the dual observation
 intervals and current support requirement. Verified matched motion,
 weak sources, partial fades, hard stops and earlier burst controls.
+
+## 2026-12-15 — update: Support one audio read per 60 Hz physics step
+
+Documented absolute boundaries, current energy and delivery cost in
+[[topics/isaac-lab-integration]], [[topics/public-contracts-and-recording]],
+phase 07 and the example. Checked mixed block lengths, reset and 3,840
+loaded observations against CUDA replay and Core.

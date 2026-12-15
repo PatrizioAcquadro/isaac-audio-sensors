@@ -192,7 +192,7 @@ class AudioPerceptionPipeline:
             if (
                 getattr(self._event_localizer, "adaptive", False)
                 and block.sample_rate_hz == 16000
-                and valid_samples.shape[-1] in (533, 534, 800, 1600)
+                and valid_samples.shape[-1] in (266, 267, 533, 534, 800, 1600)
             ):
                 from isaac_audio_sensors.core.plugins._adaptive_localization import (
                     current_activity,

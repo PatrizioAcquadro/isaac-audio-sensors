@@ -223,11 +223,15 @@ See [[experiments/sdk-paper-motion|motion and transient measurements]].
 
 For the experimental 16 kHz path, set `localization_adaptive=True` in
 addition to the dynamic settings above. Both reference and CUDA entity
-bindings accept this configuration. Read at 10, 20 or 30 Hz, continuing
+bindings accept this configuration. Read at 10, 20, 30 or 60 Hz, continuing
 to acquire PCM on each physics step. For 30 Hz with 60 Hz physics,
 set `update_period=1/30` and consume every second step. Use absolute
 sample boundaries `(tick * 16000) // 30` with a one-based observation
-tick. The read lengths repeat 533, 533, 534. A faster read still requires a
+tick. The read lengths repeat 533, 533, 534. For 60 Hz, set
+`update_period=1/60` and consume every step. The boundaries are
+`(tick * 16000) // 60` with lengths 266, 267, 267. Measure camera,
+simulation and consumer work together against each 16.7 ms budget.
+A faster read still requires a
 complete causal context. The short activity check uses current energy
 with the existing threshold. See [[topics/public-contracts-and-recording|event support and activity semantics]].
 
