@@ -248,3 +248,28 @@ def test_active_error_run_duration_and_frequency_exclude_quiet_windows():
     assert result["active_incorrect_run_durations_s"] == pytest.approx([0.6, 0.3])
     assert result["active_long_error_runs"] == 1
     assert result["active_long_error_runs_per_minute"] == pytest.approx(60 / 0.9)
+
+
+def test_parity_requires_measured_directions_and_matching_activity():
+    from tools.validation.lab_perception import parity
+
+    row = {"time_s": 0.1, "directions": [], "activity": False}
+    cuda = row.copy()
+    cases = [{"rows": {"cuda": [cuda], "scalar": [row]}}]
+    silent = parity(cases)
+    assert silent["count_agreement"] == silent["activity_agreement"] == 1
+    assert silent["direction_difference_p95_deg"] is None
+    assert silent["direction_pairs"] == 0
+    assert not silent["passed"]
+
+    cuda["directions"] = row["directions"] = [[1, 0, 0]]
+    row["activity"] = True
+    assert not parity(cases)["passed"]
+    cuda["activity"] = True
+    result = parity(cases)
+    assert result["direction_pairs"] == 1
+    assert result["direction_difference_p95_deg"] == 0
+    assert result["passed"]
+    cuda["time_s"] = 0.2
+    with pytest.raises(ValueError, match="aligned"):
+        parity(cases)

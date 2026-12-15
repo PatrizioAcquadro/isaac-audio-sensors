@@ -548,24 +548,16 @@ def main() -> int:
             differences = [
                 x for c in checks for x in c.pop("direction_differences_deg")
             ]
-            reference_quality = dict(
-                observations_compared=len(checks) * args.perf_envs,
-                count_agreement=sum(c["count_matches"] for c in checks)
-                / (len(checks) * args.perf_envs),
-                missing_events=sum(c["missing_events"] for c in checks),
-                extra_events=sum(c["extra_events"] for c in checks),
-                max_retained_direction_difference_deg=max(differences, default=0.0),
-                retained_direction_difference_p95_deg=float(
-                    np.percentile(differences, 95)
-                )
-                if differences
-                else 0.0,
-                checks=checks,
-            )
-            reference_quality["passed"] = (
-                reference_quality["count_agreement"] >= 0.97
-                and reference_quality["retained_direction_difference_p95_deg"] <= 5.0
-            )
+            observations = len(checks) * args.perf_envs
+            reference_quality = {
+                "observations_compared": observations,
+                "missing_events": sum(c["missing_events"] for c in checks),
+                "extra_events": sum(c["extra_events"] for c in checks),
+                "checks": checks,
+                **_retained_direction_stats(
+                    differences, sum(c["count_matches"] for c in checks) / observations
+                ),
+            }
         evidence = {
             "status": "measured",
             "phase": "quality_and_reset",
@@ -699,6 +691,20 @@ def _advance_audio(sensor, substeps):
         sensor.update(0.1 / substeps, force_recompute=step == substeps - 1)
 
 
+def _retained_direction_stats(errors, count_agreement):
+    import numpy as np
+
+    p95 = float(np.percentile(errors, 95)) if errors else None
+    return {
+        "count_agreement": count_agreement,
+        "direction_pairs": len(errors),
+        "max_retained_direction_difference_deg": max(errors, default=None),
+        "retained_direction_difference_p95_deg": p95,
+        "direction_p95_tolerance_deg": 5.0,
+        "passed": count_agreement >= 0.97 and p95 is not None and p95 <= 5.0,
+    }
+
+
 def _entity_reference_parity(sensor):
     """Untimed scalar check on identical PCM, preserving existing false events."""
     import numpy as np
@@ -762,21 +768,14 @@ def _entity_reference_parity(sensor):
                 azimuth - ref_az
             ) + np.sin(elevation) * np.sin(ref_el)
             errors.append(float(np.degrees(np.arccos(np.clip(cosine, -1, 1)))))
-    maximum_error = max(errors, default=0)
-    p95_error = float(np.percentile(errors, 95)) if errors else 0.0
-    count_agreement = sum(matches) / len(samples)
     return {
         "environments": len(samples),
         "missing_events": missing,
         "extra_events": extra,
         "direction_differences_deg": errors,
         "count_matches": sum(matches),
-        "count_agreement": count_agreement,
         "scalar_count_distribution": np.bincount(counts).tolist(),
-        "max_retained_direction_difference_deg": maximum_error,
-        "retained_direction_difference_p95_deg": p95_error,
-        "direction_p95_tolerance_deg": 5.0,
-        "passed": count_agreement >= 0.97 and p95_error <= 5.0,
+        **_retained_direction_stats(errors, sum(matches) / len(samples)),
     }
 
 

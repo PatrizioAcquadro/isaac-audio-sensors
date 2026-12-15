@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import time
 from pathlib import Path
 
@@ -27,6 +28,7 @@ FS = 16000
 LAYOUTS = ("triangle", "square", "raised", "tetra")
 HOP = 1600
 PERIOD = HOP / FS
+MATCHING_POLICY = "maximum valid cardinality, then minimum total angle"
 
 
 def load_input(path):
@@ -452,32 +454,67 @@ def case_report(data, rows, *, context_samples=12000):
     }
 
 
+def parity(cases):
+    """Compare the lanes on the same updates, independently of acoustic truth."""
+    agreements, activity, errors = [], [], []
+    for case in cases:
+        rows = case["rows"]
+        for step, (actual, reference) in enumerate(
+            zip(rows["cuda"], rows["scalar"], strict=True), start=1
+        ):
+            if any(
+                not math.isclose(row["time_s"], step * PERIOD, rel_tol=0, abs_tol=1e-6)
+                for row in (actual, reference)
+            ):
+                raise ValueError("Parity requires aligned 100 ms updates.")
+            result = score(actual["directions"], reference["directions"])
+            agreements.append(result["count"])
+            activity.append(actual["activity"] == reference["activity"])
+            errors.extend(result["errors"])
+    if not agreements:
+        raise ValueError("Parity requires paired observations.")
+    count = sum(agreements) / len(agreements)
+    p95 = float(np.percentile(errors, 95)) if errors else None
+    return {
+        "count_agreement": count,
+        "activity_agreement": sum(activity) / len(activity),
+        "direction_pairs": len(errors),
+        "direction_difference_p95_deg": p95,
+        "passed": count >= 0.97 and all(activity) and p95 is not None and p95 <= 5,
+    }
+
+
+def finish_report(report):
+    layouts = report["layouts"]
+    if not layouts:
+        raise ValueError("No layouts to compare.")
+    report["matching_policy"] = MATCHING_POLICY
+    report["status"] = (
+        "passed" if all(s["passed"] for s in layouts.values()) else "failed"
+    )
+    return report
+
+
 def rescore_report(report, inputs_dir):
-    """Recompute reference metrics from saved directions, without new inference."""
+    """Recompute reference metrics and parity from saved rows without inference."""
+    if report.get("status") == "running":
+        raise ValueError("Cannot rescore an unfinished report.")
     context_samples = localization_context_samples(
         report.get("localization_context_s", 0.75)
     )
     for summary in report["layouts"].values():
-        agreement, deviations = [], []
         for case in summary["cases"]:
             data = load_input(inputs_dir / case["input"])
-            for lane, rows in case["rows"].items():
+            for lane in ("cuda", "scalar"):
+                rows = case.get("rows", {}).get(lane, [])
+                if len(rows) != len(data["received_power"]):
+                    raise ValueError("Rescoring requires complete --include-rows data.")
                 for step, row in enumerate(rows):
                     row.update(assess(row["directions"], row["diagnostic"], data, step))
                 case[lane] = case_report(data, rows, context_samples=context_samples)
-            for actual, reference in zip(
-                case["rows"]["cuda"], case["rows"]["scalar"], strict=True
-            ):
-                comparison = score(actual["directions"], reference["directions"])
-                agreement.append(comparison["count"])
-                deviations.extend(comparison["errors"])
-        summary["count_agreement"] = float(np.mean(agreement))
-        summary["direction_difference_p95_deg"] = (
-            float(np.percentile(deviations, 95)) if deviations else 0
-        )
-    report["matching_policy"] = "maximum valid cardinality, then minimum total angle"
+        summary.update(parity(summary["cases"]))
     report["rescored_saved_directions"] = True
-    return report
+    return finish_report(report)
 
 
 def main():
@@ -505,13 +542,15 @@ def main():
         1,
     ):
         parser.error("Peak contrast requires coherence between 0 and 1.")
+    args.out.parent.mkdir(parents=True, exist_ok=True)
     if args.rescore_report:
+        if args.out.exists() and args.out.samefile(args.rescore_report):
+            parser.error("Rescore to a different path to preserve the original report.")
         report = rescore_report(
             json.loads(args.rescore_report.read_text()), args.inputs_dir
         )
-        args.out.parent.mkdir(parents=True, exist_ok=True)
-        args.out.write_text(json.dumps(report, indent=2) + "\n")
-        return
+        args.out.write_text(json.dumps(report, indent=2, allow_nan=False) + "\n")
+        return 0 if report["status"] == "passed" else 1
 
     import torch
 
@@ -520,45 +559,36 @@ def main():
 
     if not torch.cuda.is_available():
         raise RuntimeError("Received-audio parity requires CUDA, without CPU fallback.")
+    settings = {
+        "threshold_dbfs": args.threshold_dbfs,
+        "localization_context_s": args.localization_context_s,
+        "localization_dereverberation": not args.no_localization_wpe,
+        "localization_spatial_coherence": args.localization_spatial_coherence,
+    }
+    # The released SDK predates these options. Only pass enabled experiments.
+    experiments = {
+        "localization_peak_contrast": args.localization_peak_contrast,
+        "localization_dynamic": args.localization_dynamic,
+        "localization_adaptive": args.localization_adaptive,
+    }
     report = {
         "gpu": torch.cuda.get_device_name(0),
         "sdk_source": isaac_audio_sensors.__file__,
         "layouts": {},
         "status": "running",
-        "threshold_dbfs": args.threshold_dbfs,
         "input_glob": args.input_glob,
         "response_clock": "100 ms received-onset bin start to observation bin end",
         "timing_scope": "offline replay; compute is not end-to-end SDK latency",
-        "localization_context_s": args.localization_context_s,
-        "localization_dereverberation": not args.no_localization_wpe,
-        "localization_spatial_coherence": args.localization_spatial_coherence,
-        "localization_peak_contrast": args.localization_peak_contrast,
-        "localization_dynamic": args.localization_dynamic,
-        "localization_adaptive": args.localization_adaptive,
-        "matching_policy": "maximum valid cardinality, then minimum total angle",
+        **settings,
+        **experiments,
     }
-    args.out.parent.mkdir(parents=True, exist_ok=True)
-    passed = True
+    settings.update({key: True for key, value in experiments.items() if value})
     for layout in args.layouts:
         paths = sorted(args.inputs_dir.glob(args.input_glob.format(layout=layout)))
         if not paths:
             raise ValueError(f"No matching received inputs for {layout}.")
-        data = []
-        reference = []
-        for path in paths:
-            data.append(load_input(path))
-            reference.append(
-                run_stream(
-                    data[-1],
-                    threshold_dbfs=args.threshold_dbfs,
-                    localization_context_s=args.localization_context_s,
-                    localization_dereverberation=not args.no_localization_wpe,
-                    localization_spatial_coherence=args.localization_spatial_coherence,
-                    localization_peak_contrast=args.localization_peak_contrast,
-                    localization_dynamic=args.localization_dynamic,
-                    localization_adaptive=args.localization_adaptive,
-                )
-            )
+        data = [load_input(path) for path in paths]
+        reference = [run_stream(item, **settings) for item in data]
         lengths = {d["samples"].shape[-1] for d in data}
         if len(lengths) != 1 or not all(
             np.array_equal(d["positions"], data[0]["positions"]) for d in data
@@ -569,21 +599,11 @@ def main():
         p = TorchPerception(
             num_envs=len(data),
             positions=data[0]["positions"],
-            threshold_dbfs=args.threshold_dbfs,
             doa_enabled=True,
             max_observations=32,
             max_doa_candidates=2,
             device="cuda:0",
-            localization_context_s=args.localization_context_s,
-            localization_dereverberation=not args.no_localization_wpe,
-            localization_spatial_coherence=args.localization_spatial_coherence,
-            **(
-                {"localization_peak_contrast": True}
-                if args.localization_peak_contrast
-                else {}
-            ),
-            **({"localization_dynamic": True} if args.localization_dynamic else {}),
-            **({"localization_adaptive": True} if args.localization_adaptive else {}),
+            **settings,
         )
         ids = torch.arange(len(data), device="cuda:0")
         values = torch.tensor(
@@ -591,7 +611,6 @@ def main():
         )
         counts = torch.full((len(data),), HOP, device="cuda:0")
         results = [[] for _ in data]
-        agreement, deviations, activity_agreement = [], [], []
         backlog_ms = 0.0
         for tick, start in enumerate(range(0, values.shape[-1], HOP)):
             torch.cuda.synchronize()
@@ -616,12 +635,6 @@ def main():
                 if bool(item.get("azimuth_only", False)) and len(found):
                     found[:, 2] = 0
                     found /= np.linalg.norm(found, axis=1)[:, None]
-                comparison = score(found, reference[i][tick]["directions"])
-                agreement.append(comparison["count"])
-                deviations.extend(comparison["errors"])
-                activity_agreement.append(
-                    bool(p.active[i]) == reference[i][tick]["activity"]
-                )
                 diag = {"status": "events" if len(found) else "no_events"}
                 if (tick + 1) * HOP < context_samples:
                     diag = {"status": "unavailable"}
@@ -639,34 +652,21 @@ def main():
                     observations_truncated=int(output.observations_truncated[i]),
                 )
                 results[i].append(row)
-        summary = {
-            "count_agreement": float(np.mean(agreement)),
-            "activity_agreement": float(np.mean(activity_agreement)),
-            "direction_difference_p95_deg": float(np.percentile(deviations, 95))
-            if deviations
-            else 0,
-            "cases": [
-                {
-                    "input": path.name,
-                    "scalar": case_report(item, ref, context_samples=context_samples),
-                    "cuda": case_report(item, actual, context_samples=context_samples),
-                    **(
-                        {"rows": {"scalar": ref, "cuda": actual}}
-                        if args.include_rows
-                        else {}
-                    ),
-                }
-                for path, item, ref, actual in zip(
-                    paths, data, reference, results, strict=True
-                )
-            ],
-        }
-        summary["passed"] = (
-            summary["count_agreement"] >= 0.97
-            and summary["activity_agreement"] == 1
-            and summary["direction_difference_p95_deg"] <= 5
-        )
-        passed &= summary["passed"]
+        cases = [
+            {
+                "input": path.name,
+                "scalar": case_report(item, ref, context_samples=context_samples),
+                "cuda": case_report(item, actual, context_samples=context_samples),
+                "rows": {"scalar": ref, "cuda": actual},
+            }
+            for path, item, ref, actual in zip(
+                paths, data, reference, results, strict=True
+            )
+        ]
+        summary = {"cases": cases, **parity(cases)}
+        if not args.include_rows:
+            for case in cases:
+                del case["rows"]
         report["layouts"][layout] = summary
         args.out.write_text(json.dumps(report, indent=2, allow_nan=False) + "\n")
         print(
@@ -674,13 +674,13 @@ def main():
             json.dumps({k: v for k, v in summary.items() if k != "cases"}),
             flush=True,
         )
-    report["status"] = "passed" if passed else "failed"
+    finish_report(report)
     report["scope"] = (
         "paired integration preservation on supplied received recordings; "
         "not new acoustic qualification"
     )
     args.out.write_text(json.dumps(report, indent=2, allow_nan=False) + "\n")
-    return 0 if passed else 1
+    return 0 if report["status"] == "passed" else 1
 
 
 if __name__ == "__main__":
