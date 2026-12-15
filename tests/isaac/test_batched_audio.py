@@ -720,3 +720,24 @@ def test_dynamic_localization_deferred_read_and_partial_reset(cuda):
     assert pipeline.last_processed.tolist() == [3200, 1600]
     assert torch.equal(result.bearing_deg, repeated.bearing_deg)
     assert torch.equal(result.observation_mask, repeated.observation_mask)
+
+    # Only the first row has a spatially coherent arrival. A repeated read
+    # preserves its decision even if the other row restarts on the same cue.
+    pipeline.reset(ids)
+    cue = received_samples(0)
+    cue[:, :-480] = 0
+    spike = cue.copy()
+    spike[1:] = 0
+    values = torch.tensor(np.stack([cue, spike]), device=cuda)
+    for block in values.split(1600, dim=-1):
+        pipeline.ingest(ids, block, count)
+        response = pipeline.observations(ids)
+    assert pipeline.active.tolist() == [True, False]
+    assert response.observation_mask.sum(-1).tolist() == [1, 0]
+    assert response.bearing_deg[0, 0].item() == pytest.approx(20, abs=3)
+    pipeline.reset(ids[1:])
+    pipeline.ingest(ids[1:], values[:1, :, -1600:], count[:1])
+    repeated = pipeline.observations(ids)
+    assert pipeline.active.tolist() == [True, False]
+    assert torch.equal(response.bearing_deg, repeated.bearing_deg)
+    assert torch.equal(response.observation_mask, repeated.observation_mask)

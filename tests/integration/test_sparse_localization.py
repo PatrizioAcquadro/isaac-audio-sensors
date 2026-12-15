@@ -265,3 +265,65 @@ def test_dynamic_localization_follows_turns_and_clears_only_the_stopped_signal()
         events, _ = dynamic.localize(signal, POSITIONS, 16000)
         assert len(events) == 1
         assert events == baseline.localize(signal, POSITIONS, 16000)[0]
+
+
+def test_dynamic_localization_correlates_band_limited_motion_across_slices():
+    from scipy.signal import butter, sosfilt
+
+    from examples.core.dynamic_localization import POSITIONS, received_samples
+    from isaac_audio_sensors.core.plugins.multisource import MaintainedEventLocalizer
+
+    estimator = MaintainedEventLocalizer(
+        context_duration_s=0.2,
+        dereverberation_enabled=False,
+        spatial_coherence_threshold=0.98,
+        peak_contrast=True,
+        dynamic=True,
+    )
+    # Independent noise dominates the high bins of the phase-only fit.
+    filtered = sosfilt(butter(5, 1600, fs=16000, output="sos"), received_samples(300))
+    samples = filtered + np.random.default_rng(72).normal(0, 0.005, filtered.shape)
+    events, diagnostic = estimator.localize(
+        samples.astype(np.float32), POSITIONS, 16000
+    )
+    assert diagnostic["motion_refined"]
+    assert len(events) == 1
+    assert events[0].estimated_bearing_deg == pytest.approx(320, abs=12)
+
+
+def test_dynamic_localization_late_arrival_respects_detector_and_context():
+    pytest.importorskip("auditok")
+    from examples.core.dynamic_localization import observe, received_samples
+    from isaac_audio_sensors.core.plugins.auditok import AuditokActivityDetector
+    from isaac_audio_sensors.core.plugins.multisource import MaintainedEventLocalizer
+
+    def read(samples, dynamic=True, **settings):
+        estimator = MaintainedEventLocalizer(
+            context_duration_s=0.2,
+            dereverberation_enabled=False,
+            spatial_coherence_threshold=0.98,
+            peak_contrast=True,
+            dynamic=dynamic,
+        )
+        detector = AuditokActivityDetector(energy_threshold_dbfs=-60, **settings)
+        return list(observe(samples, estimator, detector))[-1]
+
+    cue = received_samples(0)
+    cue[:, :-480] = 0
+    frame = read(cue)
+    perception = frame.diagnostics["perception"]
+    assert perception["activity_detected"]
+    assert perception["detector_diagnostics"]["spatial_onset"]
+    assert len(frame.observations) == 1
+    assert frame.observations[0].doa.estimated_bearing_deg == pytest.approx(20, abs=3)
+
+    noise = cue.copy()
+    noise[:, -480:] = np.random.default_rng(72).normal(0, 0.1, (4, 480))
+    for inactive in (
+        read(cue, dynamic=False),
+        read(cue, min_activity_s=0.15),
+        read(cue[:, -1600:]),
+        read(noise),
+    ):
+        assert not inactive.diagnostics["perception"]["activity_detected"]
+        assert not inactive.observations

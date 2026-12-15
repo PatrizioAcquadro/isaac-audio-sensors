@@ -68,6 +68,8 @@ class MaintainedEventLocalizer:
     Use with 0.2 s, no WPE and coherence 0.98 for the indoor speech pilot.
     With dynamic=True, four-channel planar arrays also check for motion
     and a return to the noise floor using the last 200 ms of received audio.
+    In AudioPerceptionPipeline with standard Auditok timing, a coherent
+    late arrival can activate a 100 ms read after context warm-up.
     Other layouts retain their existing localization behavior.
     Physical recordings and arbitrary rooms are unqualified.
     Stereo and other planar sample rates keep the existing single-event role.

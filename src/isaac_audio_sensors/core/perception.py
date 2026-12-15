@@ -189,6 +189,24 @@ class AudioPerceptionPipeline:
                     "activity_detector.detect() must return an ActivityDecision."
                 )
             detector_diagnostics = dict(decision.diagnostics)
+            if (
+                not decision.active
+                and getattr(self._event_localizer, "dynamic", False)
+                and block.sample_rate_hz == 16000
+                and valid_samples.shape == (4, 1600)
+            ):
+                from isaac_audio_sensors.core.plugins._dynamic_localization import (
+                    scalar_onset,
+                )
+
+                if scalar_onset(
+                    self._activity_detector,
+                    self._event_localizer,
+                    doa_samples,
+                    positions,
+                ):
+                    detector_diagnostics["spatial_onset"] = True
+                    decision = ActivityDecision(active=True)
             perception_diagnostics.update(
                 {
                     "activity_detected": decision.active,

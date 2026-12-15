@@ -5,6 +5,7 @@ from __future__ import annotations
 import numpy as np
 import torch
 
+from isaac_audio_sensors.core.plugins import _dynamic_localization as dynamic_doa
 from isaac_audio_sensors.lab._torch_localizer import TorchEventLocalizer
 from isaac_audio_sensors.lab.audio_array_sensor_data import AudioArraySensorData
 
@@ -136,6 +137,27 @@ class TorchPerception:
                 self.threshold,
                 max_block_samples=self.window_samples,
             )
+            if (
+                isinstance(self.localizer, TorchEventLocalizer)
+                and self.localizer.dynamic
+                and self.window_samples == 1600
+            ):
+                block = self.history[env_ids, :, -1600:].double()
+                candidates = (
+                    ~active
+                    & (counts >= self.localizer.context_samples)
+                    & (counts - current_start == 1600)
+                    & dynamic_doa.rising(torch, block, self.threshold)
+                )
+                rows = torch.nonzero(candidates).flatten()
+                for chunk in rows.split(128):
+                    if len(chunk):
+                        active[chunk] = dynamic_doa.arrival_support(
+                            torch,
+                            block[chunk],
+                            self.localizer.steering[::2],
+                            self.localizer.dynamic_tables[0],
+                        )
         active = torch.where(
             counts > self.last_processed[env_ids], active, self.active[env_ids]
         )

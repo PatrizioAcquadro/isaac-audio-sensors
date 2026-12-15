@@ -352,12 +352,18 @@ done
 
 In Lab, add `localization_dynamic=True` to the peak contrast settings
 above. On a four-microphone planar array at 16 kHz, this can update a
-single bearing during motion or clear bearings when only a steady noise
-floor remains. Check `bearing_deg_mask` before following a bearing. The
-detector can stay active after the bearing clears. A held detection across
-a short pause cannot establish a separate onset. Both options default to
-off. See the [motion study](../../knowledge/wiki/experiments/sdk-paper-motion.md)
-for missed cues and limits on speech.
+single bearing during a turn, including when speech occupies only part
+of the band. It can also clear bearings when only steady noise remains.
+At 10 Hz after warm-up, a coherent rise near the end of a read can make
+that read active before the usual detector token qualifies. The Core
+example shows this with a 30 ms arrival and standard Auditok timing.
+Use the pipeline for this check. Calling `localize()` alone skips activity
+detection.
+
+Check `bearing_deg_mask` before following a bearing. Activity can outlast
+a bearing or span a restart. A short cue can already be over by delivery.
+Both options default to off. See the [motion study](../../knowledge/wiki/experiments/sdk-paper-motion.md)
+for speech, noise and timing limits.
 
 For a separate speech comparison repeat with a licensed eight-second
 mono WAV, fresh output names and omit `--transients` from scoring.
