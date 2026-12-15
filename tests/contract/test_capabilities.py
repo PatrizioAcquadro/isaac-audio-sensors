@@ -11,6 +11,8 @@ OPTIONAL_MODULES = {"pyroomacoustics", "soundfile"}
 def _module(name: str, origin) -> types.ModuleType:
     module = types.ModuleType(name)
     module.__file__ = str(origin)
+    module.__version__ = "0.10.1"
+    module.available_formats = lambda: {"WAV": "Wave", "FLAC": "FLAC"}
     return module
 
 
@@ -72,3 +74,20 @@ def test_optional_dependencies_inside_bundle_are_bundled(monkeypatch, tmp_path):
     assert report.get("L2").origin == "bundled"
     assert report.get("analytic_acoustics_closed_rooms").origin == "bundled"
     assert report.get("waveform_export_flac").origin == "bundled"
+
+
+def test_report_separates_incompatible_solver_missing_wpe_and_codec(monkeypatch):
+    def load(name):
+        if name == "nara_wpe.wpe":
+            raise ModuleNotFoundError("No module named 'click'")
+        module = _module(name, "/external/" + name)
+        module.__version__ = "0.9.0"
+        module.available_formats = lambda: {"WAV": "Wave"}
+        return module
+
+    monkeypatch.setattr(capabilities.importlib, "import_module", load)
+    report = capabilities.discover_capabilities()
+    assert "0.9.0" in report.get("analytic_acoustics_closed_rooms").actionable_message
+    assert "click" in report.get("wpe").actionable_message
+    assert "lacks FLAC" in report.get("waveform_export_flac").actionable_message
+    assert report.get("waveform_export_wav").available

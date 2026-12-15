@@ -561,7 +561,7 @@ def _read_flac_range(
 ) -> np.ndarray:
     try:
         import soundfile  # type: ignore
-    except ImportError as exc:
+    except (ImportError, OSError) as exc:
         raise OptionalDependencyUnavailable(
             "FLAC dataset export and replay require soundfile from the 'room' extra."
         ) from exc

@@ -403,7 +403,7 @@ def motion_room_fixture():
 
 def install_fake_pyroom(monkeypatch):
     module = types.ModuleType("pyroomacoustics")
-    module.__version__ = "fake-test"
+    module.__version__ = "0.10.1+fixture"
     module.Material = FakeMaterial
     module.MicrophoneArray = FakeMicrophoneArray
     module.ShoeBox = FakeShoeBox

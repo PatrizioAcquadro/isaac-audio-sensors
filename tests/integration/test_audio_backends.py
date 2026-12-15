@@ -81,7 +81,7 @@ def test_room_path_keeps_waveform_and_rms_but_emits_no_oracle_observations(
     assert frame.producer_id == "analytic_acoustics"
     assert frame.observations == ()
     assert frame.diagnostics["analytic_solver"]["provider"] == "pyroomacoustics"
-    assert frame.diagnostics["analytic_solver"]["provider_version"] == "fake-test"
+    assert frame.diagnostics["analytic_solver"]["provider_version"] == "0.10.1+fixture"
     assert sink.calls[0]["block"] is block
     assert all(value > 0.0 for value in frame.aggregate_per_mic_rms.values())
     mixture = sink.calls[0]["mixture"]

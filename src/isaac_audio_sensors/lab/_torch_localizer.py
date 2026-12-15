@@ -21,7 +21,15 @@ from isaac_audio_sensors.core.plugins.multisource import (
 
 def dereverberate(samples: torch.Tensor) -> torch.Tensor:
     """NARA WPE with independent floors and rank-aware weighted least squares."""
-    from nara_wpe.torch_wpe import build_y_tilde, hermite
+    try:
+        from nara_wpe.torch_wpe import build_y_tilde, hermite
+    except (ImportError, OSError) as exc:
+        from isaac_audio_sensors.core.exceptions import OptionalDependencyUnavailable
+
+        raise OptionalDependencyUnavailable(
+            "CUDA dereverberation requires nara-wpe==0.0.11 and Click on the "
+            f"Isaac Python path ({exc}). Keep Isaac's CUDA PyTorch installed."
+        ) from exc
 
     # Float32 WPE creates spurious events for near-degenerate 3D mixtures.
     samples = samples.double()

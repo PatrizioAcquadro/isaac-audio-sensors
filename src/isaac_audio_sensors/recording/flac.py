@@ -30,7 +30,7 @@ _TRANSCODE_FRAMES = 65_536
 def _import_soundfile() -> Any:
     try:
         import soundfile  # type: ignore
-    except ImportError as exc:
+    except (ImportError, OSError) as exc:
         raise OptionalDependencyUnavailable(
             "FLAC dataset export and replay require soundfile from the 'room' extra."
         ) from exc

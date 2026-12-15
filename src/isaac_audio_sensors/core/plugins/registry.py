@@ -158,10 +158,16 @@ class PluginRegistry:
             missing = ", ".join(
                 repr(item) for item in availability.missing_dependencies
             )
+            recovery = (
+                "Install auditok>=0.5.2,<0.6 in the Python environment running "
+                "the sensor. For Isaac use a separate --no-deps --target directory "
+                "on PYTHONPATH."
+                if plugin_id == "auditok"
+                else "Install the plugin's dependencies in this runtime and retry."
+            )
             raise ConfigValidationError(
                 f"Plugin {plugin_id!r} ({kind}) is unavailable because required "
-                f"dependency {missing} could not be imported. Install the plugin's "
-                "optional dependencies and retry."
+                f"dependency {missing} could not be imported. {recovery}"
             )
         construction_kwargs = dict(factory_kwargs or {})
         overlap = construction_kwargs.keys() & factory_overrides.keys()

@@ -17,6 +17,7 @@ from isaac_audio_sensors.core.backends.analytic import AnalyticAcoustics
 from isaac_audio_sensors.core.io.waveforms import WaveformWriteResult
 from isaac_audio_sensors.core.microphone_array import create_microphone_array
 from isaac_audio_sensors.core.perception import AudioPerceptionPipeline
+from isaac_audio_sensors.core.plugins._multisource_sparse import _dereverberate
 from isaac_audio_sensors.core.simulation import simulate_frame
 from isaac_audio_sensors.core.types import (
     AudioSceneSnapshot,
@@ -51,7 +52,12 @@ def main() -> int:
     room.simulate()
     assert sample_rate_hz == 16_000
     assert restored.shape == samples.shape
-    assert np.asarray(room.mic_array.signals).size > 0
+    np.testing.assert_allclose(restored, samples, atol=1 / 32768)
+    assert np.max(np.abs(room.mic_array.signals)) > 0
+    mixture = np.random.default_rng(0).normal(0, 0.1, (4, 12000))
+    processed = _dereverberate(mixture, 16000)
+    assert processed.shape == mixture.shape and np.isfinite(processed).all()
+    assert not np.array_equal(processed, mixture)
     analytic_solvers = _exercise_analytic_rooms()
     print(
         json.dumps(
@@ -60,6 +66,7 @@ def main() -> int:
                 "scipy": scipy.__version__,
                 "soundfile": soundfile.__version__,
                 "analytic_solvers": analytic_solvers,
+                "wpe_shape": list(processed.shape),
                 "status": "passed",
             },
             sort_keys=True,

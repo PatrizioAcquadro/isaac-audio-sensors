@@ -190,12 +190,12 @@ def test_propagate_combines_sources_without_exposing_a_source_axis() -> None:
 
 
 def test_free_field_uses_core_without_importing_pyroom(monkeypatch) -> None:
-    import isaac_audio_sensors.core.backends.analytic as analytic_module
+    import importlib
 
     def blocked_import(name: str):
         raise AssertionError(f"unexpected import: {name}")
 
-    monkeypatch.setattr(analytic_module.importlib, "import_module", blocked_import)
+    monkeypatch.setattr(importlib, "import_module", blocked_import)
     scene = _scene(free_field_environment(environment_id="free"))
     sink = CaptureSink()
     backend = AnalyticAcoustics()
@@ -557,7 +557,7 @@ def test_shoebox_routes_to_pyroom_with_per_surface_materials(monkeypatch) -> Non
     assert frame.diagnostics["analytic_solver"] == {
         "solver_id": "pyroom_shoebox",
         "provider": "pyroomacoustics",
-        "provider_version": "fake-test",
+        "provider_version": "0.10.1+fixture",
         "environment_kind": "shoebox",
     }
     assert set(module.ShoeBox.instances[-1].kwargs["materials"]) == {

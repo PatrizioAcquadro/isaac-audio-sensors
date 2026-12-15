@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import importlib
 import math
 from dataclasses import replace
 from types import SimpleNamespace
@@ -127,7 +126,7 @@ class AnalyticAcoustics:
         """Return whether the optional closed-room provider imports."""
 
         try:
-            importlib.import_module("pyroomacoustics")
+            _import_pyroomacoustics()
         except ImportError:
             return False
         return True
@@ -692,11 +691,15 @@ def _validate_half_space_positions(
 
 def _import_pyroomacoustics() -> Any:
     try:
-        return importlib.import_module("pyroomacoustics")
-    except ImportError as exc:
+        from isaac_audio_sensors.core.plugins.pyroomacoustics import (
+            _import_supported_pyroomacoustics,
+        )
+
+        return _import_supported_pyroomacoustics()[0]
+    except RuntimeError as exc:
         raise OptionalDependencyUnavailable(
             "analytic_acoustics closed-room solvers require the optional 'room' "
-            "extra (pyroomacoustics, scipy, and soundfile)."
+            f"extra (pyroomacoustics, scipy, and soundfile). {exc}"
         ) from exc
 
 

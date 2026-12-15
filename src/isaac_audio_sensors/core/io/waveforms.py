@@ -20,7 +20,7 @@ _UNSAFE_FILENAME_CHARS = re.compile(r"[^A-Za-z0-9._-]+")
 def _import_soundfile() -> Any:
     try:
         import soundfile  # type: ignore
-    except ImportError as exc:
+    except (ImportError, OSError) as exc:
         raise OptionalDependencyUnavailable(
             "Waveform export requires soundfile from the 'room' extra."
         ) from exc

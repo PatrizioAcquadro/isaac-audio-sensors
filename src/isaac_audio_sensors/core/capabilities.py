@@ -7,6 +7,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from types import ModuleType
 
+from isaac_audio_sensors.core.plugins.pyroomacoustics import (
+    _import_supported_pyroomacoustics,
+)
 from isaac_audio_sensors.core.plugins.registry import get_default_registry
 
 _BUNDLED_ROOT = Path(__file__).resolve().parents[1] / "_bundled"
@@ -88,23 +91,43 @@ def _probe_optional(
     dependencies: tuple[str, ...],
 ) -> CapabilityStatus:
     modules: list[ModuleType] = []
-    missing: list[str] = []
+    failures: dict[str, str] = {}
     for dependency in dependencies:
         try:
-            modules.append(importlib.import_module(dependency))
-        except Exception:  # noqa: BLE001 - broken optional binaries are unavailable
-            missing.append(dependency)
-    if missing:
+            if dependency == "pyroomacoustics":
+                module, _ = _import_supported_pyroomacoustics()
+            else:
+                module = importlib.import_module(dependency)
+            if dependency == "auditok" and not callable(getattr(module, "split", None)):
+                raise RuntimeError("Expected auditok.split")
+            if dependency == "nara_wpe.wpe":
+                for name in ("build_y_tilde", "get_power_inverse", "hermite"):
+                    if not callable(getattr(module, name, None)):
+                        raise RuntimeError(f"Expected nara_wpe.wpe.{name}")
+            if dependency == "soundfile":
+                codec = capability_id.removeprefix("waveform_export_").upper()
+                if codec not in module.available_formats():
+                    raise RuntimeError(f"libsndfile lacks {codec} support")
+            modules.append(module)
+        except Exception as exc:  # A broken binary must not hide unrelated features.
+            failures[dependency] = f"{type(exc).__name__}: {exc}"
+    if failures:
+        requirement = (
+            "auditok>=0.5.2,<0.6"
+            if capability_id == "auditok"
+            else "isaac-audio-sensors[room]"
+        )
+        details = ", ".join(f"{name} ({error})" for name, error in failures.items())
         return CapabilityStatus(
             capability_id=capability_id,
             kind=kind,
             fidelity_level=fidelity_level,
             status="unavailable",
             origin="absent",
-            missing_dependencies=tuple(missing),
+            missing_dependencies=tuple(failures),
             actionable_message=(
-                "Install isaac-audio-sensors[room]; missing dependencies: "
-                f"{', '.join(missing)}."
+                f"{details}. In standalone Python run python -m pip install "
+                f'"{requirement}". In Isaac check the audio dependency path.'
             ),
         )
 
@@ -185,7 +208,19 @@ def discover_capabilities() -> CapabilityReport:
                     "native extensions; availability is checked per session."
                 ),
             ),
+            _probe_optional(
+                capability_id="auditok",
+                kind="activity_detector",
+                fidelity_level="L2",
+                dependencies=("auditok",),
+            ),
             analytic_closed_rooms,
+            _probe_optional(
+                capability_id="wpe",
+                kind="dereverberation",
+                fidelity_level="L2",
+                dependencies=("nara_wpe.wpe", "scipy.signal"),
+            ),
             waveform_wav,
             waveform_flac,
         ),

@@ -273,9 +273,9 @@ def _stft(samples: np.ndarray, nfft: int, hop: int) -> np.ndarray:
 def _import_supported_pyroomacoustics() -> tuple[Any, str]:
     try:
         module = importlib.import_module("pyroomacoustics")
-    except ImportError as exc:
+    except (ImportError, OSError, ValueError, AttributeError) as exc:
         raise RuntimeError(
-            "PyRoom SRP requires the 'room' optional dependencies."
+            f"Pyroomacoustics requires the 'room' optional dependencies ({exc})."
         ) from exc
     version = str(getattr(module, "__version__", ""))
     match = re.match(r"^(\d+)\.(\d+)\.(\d+)", version)
@@ -284,7 +284,7 @@ def _import_supported_pyroomacoustics() -> tuple[Any, str]:
     parsed = tuple(int(part) for part in match.groups())
     if not (_SUPPORTED_VERSION_MIN <= parsed < _SUPPORTED_VERSION_MAX):
         raise RuntimeError(
-            "PyRoom SRP is qualified only for pyroomacoustics>=0.10.1,<0.11; "
+            "This SDK is qualified only for pyroomacoustics>=0.10.1,<0.11; "
             f"found {version or 'unknown'}."
         )
     return module, version

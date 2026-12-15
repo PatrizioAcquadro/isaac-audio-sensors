@@ -305,7 +305,7 @@ def _decoded_waveform(path, sample_rate_hz, modified_ns, size):
     del modified_ns, size
     try:
         import soundfile as sf  # type: ignore
-    except ImportError as exc:
+    except (ImportError, OSError) as exc:
         raise OptionalDependencyUnavailable(
             "Reading audio_asset_path files requires soundfile from the 'room' extra."
         ) from exc
@@ -333,7 +333,7 @@ def _resample_waveform(
 
     try:
         from scipy.signal import resample_poly  # type: ignore
-    except ImportError as exc:
+    except (ImportError, OSError) as exc:
         raise OptionalDependencyUnavailable(
             "Resampling audio_asset_path files requires scipy from the 'room' extra."
         ) from exc

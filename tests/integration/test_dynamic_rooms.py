@@ -133,7 +133,7 @@ class _StatefulShoeBox:
 @pytest.fixture
 def fake_room(monkeypatch):
     fake = types.ModuleType("pyroomacoustics")
-    fake.__version__ = "room-fixture"
+    fake.__version__ = "0.10.1+fixture"
     fake.Material = _FakeMaterial
     fake.MicrophoneArray = _FakeMicrophoneArray
     fake.ShoeBox = _StatefulShoeBox

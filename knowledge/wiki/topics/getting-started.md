@@ -8,6 +8,15 @@ Use the pure environment for contracts, configuration, deterministic backends, r
 
 Use the official Isaac Lab launcher for Isaac Sim, Isaac Lab, Kit, GPU, and live-stage validation because those packages are user-managed NVIDIA runtime dependencies rather than PyPI dependencies of this project.
 
+## Check dependencies
+
+Run `python -m isaac_audio_sensors capabilities` in the interpreter that will
+run the sensor. Add `--json` for scripts. Check each feature's status, origin
+and error. A successful report can include unavailable features. L2 describes
+the built-in propagation code. Check Auditok separately for activity detection.
+The WPE check imports its NumPy functions and SciPy. It does not launch CUDA.
+A Geometry session checks the external libraries against a specific scene.
+
 ## Install the Stable Package
 
 Install version 3.0.0 from PyPI:
