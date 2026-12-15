@@ -13,6 +13,15 @@ from scipy.spatial import cKDTree
 
 from isaac_audio_sensors.core.plugins import _dynamic_localization as dynamic_doa
 from isaac_audio_sensors.core.plugins.adapters import _validate_doa_inputs
+from isaac_audio_sensors.core.plugins.multisource import (
+    ENERGY_FLOOR,
+    PEAK_SEPARATION_DEG,
+    PEAK_THRESHOLD,
+    SPARSE_ITERATIONS,
+    SPARSE_PENALTY,
+    WPE_TAPS,
+    validate_spatial_coherence_threshold,
+)
 from isaac_audio_sensors.core.plugins.pyroomacoustics import _stft
 
 NFFT = 1024
@@ -81,36 +90,36 @@ def covariance_dictionary(positions, frequencies, steering):
     return np.concatenate([atoms.real, atoms.imag], axis=1).astype(np.float32)
 
 
-def fit_groups(dictionary, observed, penalty, *, rho=1.0, iterations=100):
-    """Nonnegative group Lasso; the final two columns are unpenalized noise."""
+def fit_groups(dictionary, observed, penalty):
+    """Unit-step ADMM for group Lasso. Leave the two noise columns unpenalized."""
     dictionary = np.asarray(dictionary, dtype=np.float32)
     observed = np.asarray(observed, dtype=np.float32)
     gram = dictionary @ dictionary.transpose(0, 2, 1)
-    inverse = np.linalg.inv(gram + rho * np.eye(gram.shape[-1], dtype=np.float32))
+    inverse = np.linalg.inv(gram + np.eye(gram.shape[-1], dtype=np.float32))
     correction = dictionary.transpose(0, 2, 1) @ inverse
     z = np.zeros((len(dictionary), dictionary.shape[-1]), dtype=np.float32)
     dual = np.zeros_like(z)
     converged = False
-    for iteration in range(iterations):
+    for iteration in range(SPARSE_ITERATIONS):
         previous = z
         value = z - dual
         residual = observed - (dictionary @ value[..., None])[..., 0]
         fitted = value + (correction @ residual[..., None])[..., 0]
         z = np.maximum(fitted + dual, 0)
         norms = np.linalg.norm(z[:, :-2], axis=0)
-        z[:, :-2] *= np.maximum(1 - penalty / rho / np.maximum(norms, 1e-20), 0)
+        z[:, :-2] *= np.maximum(1 - penalty / np.maximum(norms, 1e-20), 0)
         dual += fitted - z
         primal_error = np.linalg.norm(fitted - z)
         change = np.linalg.norm(z - previous)
         tolerance = 1e-5 * max(np.linalg.norm(z), 1e-20)
-        if iteration > 20 and max(primal_error, rho * change) < tolerance:
+        if iteration > 20 and max(primal_error, change) < tolerance:
             converged = True
             break
     return z, dict(
         solver_iterations=iteration + 1,
         solver_converged=converged,
         solver_primal_residual=float(primal_error),
-        solver_dual_residual=float(rho * change),
+        solver_dual_residual=float(change),
     )
 
 
@@ -121,11 +130,11 @@ def neighborhoods(data, shape):
     return np.concatenate(near), np.r_[0, np.cumsum([len(n) for n in near])][:-1]
 
 
-def select_peaks(vectors, scores, threshold, separation=20, *, supported=None):
+def select_peaks(vectors, scores, *, supported=None):
     vectors = np.asarray(vectors, dtype=np.float64)
     indices, offsets = neighborhoods(vectors.tobytes(), vectors.shape)
     maxima = np.maximum.reduceat(scores[indices], offsets)
-    eligible = (scores >= threshold) & (scores >= maxima)
+    eligible = (scores >= PEAK_THRESHOLD) & (scores >= maxima)
     if supported is not None:
         eligible &= supported
     peaks = np.flatnonzero(eligible).tolist()
@@ -133,7 +142,8 @@ def select_peaks(vectors, scores, threshold, separation=20, *, supported=None):
     selected = []
     for i in peaks:
         if all(
-            vectors[i] @ vectors[j] < np.cos(np.radians(separation)) for j in selected
+            vectors[i] @ vectors[j] < np.cos(np.radians(PEAK_SEPARATION_DEG))
+            for j in selected
         ):
             selected.append(i)
     return vectors[selected], scores[selected]
@@ -285,9 +295,7 @@ def _continuation_score(support, clear, rise, low, broad, chance, transverse):
     return np.sqrt(past * now) * transverse**2
 
 
-def _residual_peak(
-    peak, evidence, near, agreement, rising, transverse, cutoff, threshold
-):
+def _residual_peak(peak, evidence, near, agreement, rising, transverse, cutoff):
     """Confirm a weak peak on recent, coherent arrivals across frequencies."""
     index = agreement.argmax()
     strength = agreement[index]
@@ -303,7 +311,7 @@ def _residual_peak(
         return None
     broad = recent.any(-1).sum() > 4
     growing = broad and recent.sum() > earlier.sum() and rise.any()
-    if not growing or strength < threshold:
+    if not growing or strength < PEAK_THRESHOLD:
         strength = _continuation_score(
             support,
             clear,
@@ -313,7 +321,7 @@ def _residual_peak(
             len(near[index]) / len(near),
             transverse[index],
         )
-    if strength < threshold:
+    if strength < PEAK_THRESHOLD:
         if len(spectrum) < 4 or support.shape[-1] < 9 or earlier[low].any(-1).sum() < 2:
             return None
         unit = steering[low] / np.sqrt(len(spectrum))
@@ -323,7 +331,7 @@ def _residual_peak(
             unit[:, :, index],
             np.maximum,
         )
-        if strength < threshold:
+        if strength < PEAK_THRESHOLD:
             return None
     # Check for a copy across all active bands, including high-band witnesses.
     x = spectrum[:, active].transpose(1, 0, 2)
@@ -336,7 +344,7 @@ def _residual_peak(
     return index, float(strength)
 
 
-def _independent_peak(peak, evidence, energy_floor):
+def _independent_peak(peak, evidence):
     """Look for changing channel ratios even when both waves share every band."""
     spectrum, steering, total, _, _, _, low, active = evidence
     low = low & active
@@ -355,7 +363,7 @@ def _independent_peak(peak, evidence, energy_floor):
     energy = (np.abs(residual) ** 2).sum((1, 2))
     change = energy.sum()
     # Require more effective bins than the main lobe of one Hann-windowed tone.
-    if change <= energy_floor * total[low].sum() or change**2 <= 4 * (energy @ energy):
+    if change <= ENERGY_FLOOR * total[low].sum() or change**2 <= 4 * (energy @ energy):
         return None
 
     # The residual is orthogonal to the anchor. Normalize each steering
@@ -395,27 +403,17 @@ def _delayed_copy(x, anchor, primary, candidate):
 class GroupSparseCovariance:
     def __init__(
         self,
-        threshold=0.025,
-        regularization=0.03,
-        energy_floor=0.0001,
         *,
         spatial_coherence_threshold=None,
         peak_contrast: bool = False,
         dynamic: bool = False,
     ):
-        from isaac_audio_sensors.core.plugins.multisource import (
-            validate_spatial_coherence_threshold,
-        )
-
         validate_spatial_coherence_threshold(
             spatial_coherence_threshold, peak_contrast=peak_contrast
         )
         self.peak_contrast = peak_contrast
         self.dynamic = dynamic
         self.spatial_coherence_threshold = spatial_coherence_threshold
-        self.threshold = threshold
-        self.regularization = regularization
-        self.energy_floor = energy_floor
 
     def localize(self, samples, positions, sample_rate):
         samples, positions = _validate_doa_inputs(samples, positions, sample_rate)
@@ -423,7 +421,7 @@ class GroupSparseCovariance:
         x = _stft(samples, NFFT, 128)[:, bins]
         microphones, _, snapshots = x.shape
         power = np.mean(np.abs(x) ** 2, axis=(0, 2))
-        active = power > max(power.max() * self.energy_floor, 1e-20)
+        active = power > max(power.max() * ENERGY_FLOOR, 1e-20)
         diagnostic = {}
         evidence = None
         if self.spatial_coherence_threshold is not None:
@@ -445,7 +443,7 @@ class GroupSparseCovariance:
                     )
                 projection = np.maximum(projection, best)
             coherent = projection / np.maximum(microphones * total, 1e-20)
-            energetic = total > max(total.max() * self.energy_floor, 1e-20)
+            energetic = total > max(total.max() * ENERGY_FLOOR, 1e-20)
             keep = (coherent >= self.spatial_coherence_threshold) & energetic
             if self.peak_contrast:
                 evidence = (
@@ -480,7 +478,7 @@ class GroupSparseCovariance:
         covariance = covariance.reshape(len(frequencies), microphones**2) / microphones
         observed = np.concatenate([covariance.real, covariance.imag], axis=1)
         coefficients, solver_diagnostic = fit_groups(
-            dictionary, observed, self.regularization * np.sqrt(len(frequencies))
+            dictionary, observed, SPARSE_PENALTY * np.sqrt(len(frequencies))
         )
         diagnostic.update(solver_diagnostic)
         diagnostic["frequency_bins"] = len(frequencies)
@@ -504,14 +502,14 @@ class GroupSparseCovariance:
         histogram = np.asarray(histogram, dtype=np.float64)
         smooth = _smooth(histogram, near)
         if evidence is not None:
-            backed = smooth >= self.threshold
+            backed = smooth >= PEAK_THRESHOLD
             recent, scores, broad = _recent_votes(
                 evidence, near, self.spatial_coherence_threshold
             )
-            current = (recent > 0) & (scores.max() >= self.threshold)
+            current = (recent > 0) & (scores.max() >= PEAK_THRESHOLD)
             if not backed.any() and broad:
                 histogram, smooth = recent, scores
-        found, strengths = select_peaks(vectors, smooth, self.threshold)
+        found, strengths = select_peaks(vectors, smooth)
         refinement = histogram
         if evidence is not None and len(found):
             peak = smooth.argmax()
@@ -529,7 +527,6 @@ class GroupSparseCovariance:
             extra, scores = select_peaks(
                 vectors,
                 scores,
-                self.threshold,
                 supported=np.array([support[n].any() for n in near]),
             )
             found = np.concatenate((found[:1], extra))
@@ -556,7 +553,7 @@ class GroupSparseCovariance:
         if evidence is not None and len(found):
             candidates = []
             if current.any():
-                candidates.append(_independent_peak(peak, evidence, self.energy_floor))
+                candidates.append(_independent_peak(peak, evidence))
             candidates.append(
                 _residual_peak(
                     peak,
@@ -566,7 +563,6 @@ class GroupSparseCovariance:
                     rising,
                     transverse,
                     self.spatial_coherence_threshold,
-                    self.threshold,
                 )
             )
             for candidate in candidates:
@@ -579,7 +575,7 @@ class GroupSparseCovariance:
         return found, diagnostic
 
 
-def _dereverberate(samples, sample_rate, taps=6):
+def _dereverberate(samples, sample_rate):
     from nara_wpe.wpe import build_y_tilde, get_power_inverse, hermite
     from scipy.signal import istft, stft
 
@@ -592,7 +588,7 @@ def _dereverberate(samples, sample_rate, taps=6):
         padded=True,
     )
     spectrum = spectrum.transpose(1, 0, 2)
-    delayed = build_y_tilde(spectrum, taps=taps, delay=2)
+    delayed = build_y_tilde(spectrum, taps=WPE_TAPS, delay=2)
     result = spectrum
     for _ in range(3):
         weight = np.sqrt(get_power_inverse(result))[..., None]
@@ -621,21 +617,15 @@ class WpeSparseCovariance:
 
     def __init__(
         self,
-        threshold=0.025,
-        taps=6,
-        regularization=0.03,
         *,
         spatial_coherence_threshold=None,
         peak_contrast: bool = False,
     ):
-        self.taps = taps
         self.spatial = GroupSparseCovariance(
-            threshold,
-            regularization,
             spatial_coherence_threshold=spatial_coherence_threshold,
             peak_contrast=peak_contrast,
         )
 
     def localize(self, samples, positions, sample_rate):
-        processed = _dereverberate(samples, sample_rate, self.taps)[:, -12000:]
+        processed = _dereverberate(samples, sample_rate)[:, -12000:]
         return self.spatial.localize(processed, positions, sample_rate)

@@ -4,6 +4,11 @@ import torch
 import triton
 import triton.language as tl
 
+from isaac_audio_sensors.core.plugins.multisource import (
+    SPARSE_ITERATIONS,
+    SPARSE_PENALTY,
+)
+
 
 @triton.jit
 def _shrink(value, update, dual, valid, penalty, candidate, next_dual, errors):
@@ -57,10 +62,10 @@ def solve(dictionary, correction, observed, valid, used):
     candidate = torch.empty_like(z)
     next_dual = torch.empty_like(z)
     errors = torch.empty_like(z)
-    penalty = 0.03 * used.float().sqrt()
+    penalty = SPARSE_PENALTY * used.float().sqrt()
     done = used == 0
     valid = valid.contiguous()
-    for i in range(100):
+    for i in range(SPARSE_ITERATIONS):
         residual = observed - (dictionary @ value.unsqueeze(-1)).squeeze(-1)
         update = correction @ residual.unsqueeze(-1)
         _shrink[(19,)](

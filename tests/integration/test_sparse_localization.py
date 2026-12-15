@@ -70,8 +70,7 @@ def test_silence_geometry_and_unbounded_event_selection(three_d, coherence):
     assert np.all(np.max(found @ truth.T, axis=1) > np.cos(np.radians(10)))
 
 
-@pytest.mark.parametrize("rho", [0.2, 1.0, 3.0])
-def test_group_solver_matches_nonnegative_orthogonal_closed_form(rho):
+def test_group_solver_matches_nonnegative_orthogonal_closed_form():
     from isaac_audio_sensors.core.plugins._multisource_sparse import fit_groups
 
     observed = np.array([[2, -1, 0.02, 3, -2], [1, 3, 0.01, -1, 4]], dtype=float)
@@ -80,7 +79,7 @@ def test_group_solver_matches_nonnegative_orthogonal_closed_form(rho):
     expected[:, :-2] *= np.maximum(
         1 - 0.5 / np.linalg.norm(expected[:, :-2], axis=0), 0
     )
-    fitted, diagnostic = fit_groups(dictionary, observed, 0.5, rho=rho, iterations=500)
+    fitted, diagnostic = fit_groups(dictionary, observed, 0.5)
     np.testing.assert_allclose(fitted, expected, atol=5e-5)
     assert diagnostic["solver_converged"]
 
@@ -211,8 +210,9 @@ def test_decay_check_recovers_a_soft_return_only_with_new_energy():
         )
 
 
-def test_narrow_tone_cannot_supply_a_fallback_peak():
+def test_narrow_tone_cannot_supply_a_fallback_peak(monkeypatch):
     from examples.core.overlapping_sources import POSITIONS, microphone_signals
+    from isaac_audio_sensors.core.plugins import _multisource_sparse as sparse
 
     settings = dict(spatial_coherence_threshold=0.98, peak_contrast=True)
     # A 375 Hz plane wave falls on one FFT bin with Hann leakage to neighbors.
@@ -222,10 +222,10 @@ def test_narrow_tone_cannot_supply_a_fallback_peak():
     assert len(normal.localize(tone, POSITIONS, 16000)[0]) == 1
 
     # Suppress the sparse fit to isolate the alternate primary search.
-    fallback = GroupSparseCovariance(regularization=2.0, **settings)
-    assert not len(fallback.localize(tone, POSITIONS, 16000)[0])
+    monkeypatch.setattr(sparse, "SPARSE_PENALTY", 2.0)
+    assert not len(normal.localize(tone, POSITIONS, 16000)[0])
     broad = microphone_signals(1, reflection=0)
-    assert len(fallback.localize(broad, POSITIONS, 16000)[0]) == 1
+    assert len(normal.localize(broad, POSITIONS, 16000)[0]) == 1
 
 
 def test_dynamic_localization_follows_turns_and_clears_only_the_stopped_signal():

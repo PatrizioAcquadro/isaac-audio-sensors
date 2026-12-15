@@ -8,6 +8,15 @@ import numpy as np
 import torch
 
 from isaac_audio_sensors.core.plugins import _dynamic_localization as dynamic_doa
+from isaac_audio_sensors.core.plugins.multisource import (
+    ENERGY_FLOOR,
+    PEAK_SEPARATION_DEG,
+    PEAK_THRESHOLD,
+    SPARSE_ITERATIONS,
+    SPARSE_PENALTY,
+    WPE_TAPS,
+    validate_localization,
+)
 
 
 def dereverberate(samples: torch.Tensor) -> torch.Tensor:
@@ -34,7 +43,7 @@ def dereverberate(samples: torch.Tensor) -> torch.Tensor:
     )
     # SciPy's reference STFT uses spectrum scaling.
     spectrum = spectrum / window.sum()
-    delayed = build_y_tilde(spectrum, taps=6, delay=2)
+    delayed = build_y_tilde(spectrum, taps=WPE_TAPS, delay=2)
     result = spectrum
     for _ in range(3):
         power = result.abs().square().mean(dim=-2)
@@ -79,8 +88,6 @@ class TorchEventLocalizer:
         peak_contrast: bool = False,
         dynamic: bool = False,
     ) -> None:
-        from isaac_audio_sensors.core.plugins.multisource import validate_localization
-
         self.context_samples = validate_localization(
             context_duration_s,
             dereverberation_enabled,
@@ -155,7 +162,9 @@ class TorchEventLocalizer:
         # Match select_peaks' pairwise dot products. A single matrix product
         # can round exact 20-degree grid neighbors to the other side.
         dots = (vectors[:, None, None, :] @ vectors[None, :, :, None])[..., 0, 0]
-        self.exclusion = torch.tensor(dots >= np.cos(np.radians(20)), device=device)
+        self.exclusion = torch.tensor(
+            dots >= np.cos(np.radians(PEAK_SEPARATION_DEG)), device=device
+        )
         self.window = torch.hann_window(
             1024, periodic=False, dtype=torch.float64, device=device
         )
@@ -260,7 +269,9 @@ class TorchEventLocalizer:
             return_complex=True,
         ).reshape(b, m, 513, -1)[:, :, self.bins]
         power = spectrum.abs().square().mean(dim=(1, 3))
-        active = power > (power.amax(dim=-1, keepdim=True) * 1e-4).clamp_min(1e-20)
+        active = power > (power.amax(dim=-1, keepdim=True) * ENERGY_FLOOR).clamp_min(
+            1e-20
+        )
         return spectrum, power, active
 
     def _plane_waves(self, spectrum):
@@ -281,9 +292,9 @@ class TorchEventLocalizer:
                 best = squared.amax(dim=-2)
             projection = projection.maximum(best)
         coherent = projection / (spectrum.shape[1] * total).clamp_min(1e-20)
-        energetic = total > (total.amax(dim=(-2, -1), keepdim=True) * 1e-4).clamp_min(
-            1e-20
-        )
+        energetic = total > (
+            total.amax(dim=(-2, -1), keepdim=True) * ENERGY_FLOOR
+        ).clamp_min(1e-20)
         return coherent, energetic, winner, total
 
     def _coherence(self, spectrum):
@@ -359,9 +370,9 @@ class TorchEventLocalizer:
     def _solve(dictionary, correction, observed, valid, used, *, capture=False):
         z = dictionary.new_zeros((len(dictionary), 48, dictionary.shape[-1]))
         dual = torch.zeros_like(z)
-        penalty = 0.03 * used.float().sqrt()[:, None, None]
+        penalty = SPARSE_PENALTY * used.float().sqrt()[:, None, None]
         finished = used == 0
-        for iteration in range(100):
+        for iteration in range(SPARSE_ITERATIONS):
             value = z - dual
             residual = observed - (dictionary @ value.unsqueeze(-1)).squeeze(-1)
             fitted = value + (correction @ residual.unsqueeze(-1)).squeeze(-1)
@@ -471,7 +482,9 @@ class TorchEventLocalizer:
         rise = recent & rising[..., half:]
         past_count = earlier.sum((1, 2))
         broad = recent.any(-1).sum(-1) > 4
-        growing = (strength >= 0.025) & (recent.sum((1, 2)) > past_count) & broad
+        growing = (
+            (strength >= PEAK_THRESHOLD) & (recent.sum((1, 2)) > past_count) & broad
+        )
 
         # As in Core, exclude four overlapping hops from the continuation test.
         fresh = half + 4
@@ -487,7 +500,7 @@ class TorchEventLocalizer:
         consistent = ((past - chance).clamp_min(0) * (now - chance).clamp_min(0)).sqrt()
         consistent *= transverse.gather(1, index[:, None]).squeeze(1).square()
         continuing = (
-            (consistent >= 0.025)
+            (consistent >= PEAK_THRESHOLD)
             & (earlier.any(-1).sum(-1) > 4)
             & bands.any(-1)
             & (broad | (highest - lowest > 4))
@@ -519,7 +532,7 @@ class TorchEventLocalizer:
             valid |= (
                 (strength > 0)
                 & (earlier[:, low].any(-1).sum(-1) >= 2)
-                & (renewed >= 0.025)
+                & (renewed >= PEAK_THRESHOLD)
             )
         primary = (anchor.conj().unsqueeze(2) @ x).squeeze(2)
         copy = self._delayed_copy(x, anchor, primary, candidate)
@@ -559,7 +572,7 @@ class TorchEventLocalizer:
         energy = residual.abs().square().sum((2, 3))
         change = energy.sum(-1)
         broad = change.square() > 4 * energy.square().sum(-1)
-        significant = change > 1e-4 * x.abs().square().sum((1, 2, 3))
+        significant = change > ENERGY_FLOOR * x.abs().square().sum((1, 2, 3))
 
         # Project steering vectors off the primary, bounding the 3D workspace.
         covariance = residual @ residual.mH
@@ -592,9 +605,9 @@ class TorchEventLocalizer:
         occupied = torch.zeros_like(histogram, dtype=torch.bool)
         slot = 0
         if evidence is not None:
-            backed = smooth >= 0.025
+            backed = smooth >= PEAK_THRESHOLD
             recent, scores, broad = self._recent_votes(histogram, evidence)
-            current = (recent > 0) & (scores.amax(-1, keepdim=True) >= 0.025)
+            current = (recent > 0) & (scores.amax(-1, keepdim=True) >= PEAK_THRESHOLD)
             fallback = (~backed.any(-1) & broad)[:, None]
             histogram = torch.where(fallback, recent, histogram)
             smooth = torch.where(fallback, scores, smooth)
@@ -602,13 +615,13 @@ class TorchEventLocalizer:
             anchor = index
             centers = (histogram * self.centroid[index]) @ self.vectors
             directions[:, 0] = torch.nn.functional.normalize(centers, eps=1e-20)
-            occupied[:, 0] = strength >= 0.025
+            occupied[:, 0] = strength >= PEAK_THRESHOLD
             slot = 1
             smooth, histogram, support, agreement, rising, transverse = (
                 self._contrast_votes(index, backed, current, evidence)
             )
         maxima = smooth[:, None, :].masked_fill(~self.near, -torch.inf).amax(dim=-1)
-        eligible = (smooth >= 0.025) & (smooth >= maxima)
+        eligible = (smooth >= PEAK_THRESHOLD) & (smooth >= maxima)
         if evidence is not None:
             eligible &= occupied[:, :1] & ((support @ self.smoothing.T) > 0)
         # During planar graph capture avoid host synchronization. Selected

@@ -13,6 +13,14 @@ from isaac_audio_sensors.core.plugins.adapters import _validate_doa_inputs
 from isaac_audio_sensors.core.plugins.standard_doa import MaintainedDoaEstimator
 from isaac_audio_sensors.core.types import DoaEstimate
 
+# Fixed reference settings shared by NumPy, Torch and the fused planar fit.
+SPARSE_ITERATIONS = 100
+SPARSE_PENALTY = 0.03
+PEAK_THRESHOLD = 0.025
+PEAK_SEPARATION_DEG = 20
+ENERGY_FLOOR = 1e-4
+WPE_TAPS = 6
+
 
 def localization_context_samples(duration_s: float) -> int:
     """Bound 16 kHz localization contexts; reject silent coercion of config."""
