@@ -320,3 +320,103 @@ independent and delayed signals before changing the estimator.
 Local evidence in `build/validation/sdk-overlap-repair-20261214/` includes
 `PLAN.md`, `SELECTION.md`, `REPORT.md`, `COMMANDS.md`, `scores/`, `live.csv`
 and `failures.csv`. Earlier controls and rejected prototypes are preserved.
+
+## Sustained speech and missing directions
+
+The second engineering pass starts from the first peak contrast
+implementation at `48ef180`. Both the baseline and the revision use
+the same opt-in configuration. The earlier tables above describe that
+first version. See the
+[[topics/isaac-lab-integration#Peak contrast for overlapping speech|current estimator]]
+for the rules for recent evidence and frequency support.
+
+[Guo et al.](https://www.isca-archive.org/interspeech_2016/guo16c_interspeech.pdf)
+informed the envelope and aliasing checks.
+[Beit-On et al.](https://dael.euracoustics.org/confs/fa2023/data/articles/000677.pdf)
+motivated comparing contributions across frequencies. In these short
+windows, predicting residual magnitude from delayed copies of the
+strongest beam at 0, 8 and 16 ms gave no net gain on weak voices and
+added a false direction at 2.7 s in the third mixture. Weighting steady
+energy everywhere recovered five more overlapping weak voices but
+raised active extras from three to five and quiet events from two to
+three. Frequency balancing still split a solo voice at 1.8 s.
+
+The first proposed revision added a peak during a solo decay at 2.9 s
+and four quiet events across repeated cue paths. Requiring a current
+peak removed these. The second revision still found a false primary
+from three neighboring bins near 375 Hz and a stale secondary from
+18 earlier cells with no recent support. These failed confirmation
+inputs became development cases. The final revision checks the
+frequency span of a fallback primary and requires recent support
+at each grid direction receiving extra sustained votes.
+
+### Matched revision results
+
+| Input | Complete sets | Weak matches | In overlap | Misses | Active extras | Quiet events |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Original mixtures | 144→145 / 190 | 37→38 / 72 | 32→33 / 64 | 50→47 | 3→3 | 2→2 / 23 |
+| Added placements | 149→152 / 189 | 45→48 / 71 | 38→41 / 64 | 41→38 | 2→2 | 1→1 / 23 |
+| Earlier synthetic mixtures | 53→61 / 110 | 28→33 / 71 | 27→32 / 70 | 65→55 | 0→0 | 0→0 / 98 |
+| First reopened group | 78→83 / 138 | 34→38 / 81 | 27→30 / 68 | 68→63 | 5→5 | 1→1 / 146 |
+| Second reopened group | 76→83 / 133 | 43→46 / 82 | 37→40 / 70 | 57→50 | 5→5 | 0→0 / 148 |
+| New confirmation | 76→82 / 126 | 46→49 / 77 | 44→47 / 75 | 50→44 | 3→3 | 3→3 / 157 |
+
+The original improvement came from one episode. At 2.7 s the new
+primary recovered both directions. At 2.8 s it recovered only the
+louder voice. The four solo speech controls retained 211/217 complete
+sets and zero duplicates. The probe retained 46/46.
+
+The final check used new Flite utterances and placements in the same
+simulated room with different absorption, noise and receiver motion.
+Four pairs had 62°–135° separations and −6 to −11 dB input gain
+differences. Three gained one overlapping weak match each. The fourth
+gained a primary. The five corresponding solos stayed at 138/145
+complete, and the alternating pair at 28/31. These are correlated
+measurements on synthetic speech. No physical recordings, reserved
+material or final paper inputs were used.
+
+### Live gains and limits
+
+In four short camera-loaded Isaac Lab runs the updated SDK and earlier
+version received identical samples within each comparison. The native
+pair recovered the weak voice at 2.3, 4.9 and 5.1 s. The analytic pair
+recovered it at 4.8, 5.6 and 5.7 s. Neither lost matches nor added extras.
+Each run produced 80 updates, 120 RGB-D frames and 30 reset updates.
+
+| Live comparison | Complete sets | Weak in overlap | Misses | Active extras | Quiet events | Assigned p95 | Scheduled p95 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Qualified native Geometry | 47→50 / 64 | 14→17 / 28 | 17→14 | 1→1 | 2→2 / 6 | 1.47→1.99° | 20.71→20.85 |
+| Analytic | 53→56 / 71 | 26→29 / 35 | 19→16 | 0→0 | 0→0 / 2 | 0.41→0.51° | 21.48→21.22 |
+
+All four met timing. CUDA replay matched every live bearing and clock.
+All reset prefixes matched. The first native weak response improved from
+300 to 200 ms. Native active errors lasting at least 500 ms went from
+two to one. Both pair results remain below 90% complete. The native
+static and yaw controls again passed both gates at 65/66 and 44/47.
+On the two repeated motion stimuli, both versions passed
+13/14 replay quality checks. All 63 burst matches and their response
+times were preserved. Fast turns still produced five stale misses
+per stimulus. Across all 66 replays with the original score, the
+revision gained 40 source matches, including 19 weaker matches, and
+lost none. The 5,280 reads
+matched between Core and CUDA on counts, activity and assignments.
+Maximum bearing discrepancy was 0.00011°. On the originals the
+replay p95 rose from 6.18 to 6.64 ms. Peak allocation stayed 44.77 MiB.
+
+The matched harmonic probes expose a remaining limit. Both versions
+found both sources in 24/24 different-pitch pairs and 0/24 pairs with
+the same spectrum but independent phases. All 24 of the latter weak
+peaks fell below the score threshold. The delayed-copy control improved
+from 19 to 20 of 24 complete sets with one duplicate still present.
+Of the 31 original weak misses remaining during overlap, 29 had
+insufficient contrast and two had no anchor. All eleven native live
+weak misses were below the contrast threshold.
+
+The next experiment should compare changes in interchannel phase over
+time within each frequency against a stable delayed copy. Keep source
+levels and spectra matched, use only past frames and measure both
+independent-source recovery and new echoes.
+
+Local evidence in `build/validation/sdk-overlap-sustain-20261214/` includes
+`PLAN.md`, the three selection notes, `REPORT.md`, `COMMANDS.md`, `paired.md`,
+`scores/`, `live.csv` and `probe-diagnosis.csv`. The SDK revision is `c42fbb8`.

@@ -64,13 +64,17 @@ recurred on three more speech schedules. Level-matched direct audio removed
 them but added quiet events. A separate CUDA peak exclusion discrepancy
 at 20° prompted a correction to match Core.
 
-[Opt-in peak contrast](experiments/sdk-paper-overlap.md#engineering-follow-up--peak-contrast)
-raised weaker matches during overlap from 10 to 32 of 64 on the original
-mixtures and from 18 to 27 of 70 on fresh synthetic development mixtures.
-It removed all five duplicates across the four solo speech controls. In a live
-simulated room it improved overlapping weak matches from 10 to 14 of 28
-and cut active extras from eleven to one. Both two-voice backends passed
-timing but fell short of 90% complete sets. See the
+[Opt-in peak contrast](experiments/sdk-paper-overlap.md#sustained-speech-and-missing-directions)
+can now supply a missing primary and support sustained speech. The
+original 0.98 hard filter found the weaker voice in 10/64 overlaps.
+Peak contrast raised that to 32/64 and the revision to 33/64.
+Neither version reproduced the five duplicate peaks from the original
+solo speech controls. The second revision raised weak
+matches from 44 to 47 of 75 on new synthetic overlaps. In live native
+Geometry it raised overlapping weak matches from 14 to 17 of 28 with
+one active extra. Analytic rose from 26 to 29 of 35 with none.
+Both passed timing and missed the 90% complete-set target. Independent
+signals with identical harmonic spectra remain unresolved. See the
 [checkout example](../../examples/core/overlapping_sources.py).
 Defaults are unchanged.
 

@@ -186,3 +186,17 @@ Updated the Lab integration topic and the later follow-ups in Phases
 04 and 07. The opt-in estimator uses recent evidence for missing primaries
 and sustained speech. The Core example now includes a reflected solo
 and a quieter signal sharing most of its band with the louder source.
+
+## 2026-12-14 — experiment: Validate recent support on overlapping speech
+
+Recorded both rejected revisions, new synthetic confirmation, exact
+replay, live camera-loaded results and failures on shared spectra in
+the [[experiments/sdk-paper-overlap|overlap and reflection study]].
+Updated status and the publication roadmap without changing evaluation
+boundaries or defaults.
+
+## 2026-12-14 — lint: Verify sustained speech measurements and links
+
+Checked 53 pages and 412 local links, the example, reproduction commands,
+per-episode changes, all 63 burst matches, loaded timing, live observations,
+clock and reset parity. The two-voice quality failures remain explicit.
