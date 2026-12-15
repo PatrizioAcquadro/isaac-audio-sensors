@@ -108,6 +108,14 @@ to avoid CPU and CUDA disagreement at exact angular boundaries. See
 
 December 15, 2026. Recent steered power can qualify sparse directions, update a moving peak and retain stereo mirror candidates. Selected rays expose a bounded support score. This optional 16 kHz path leaves the historical phase defaults intact. See [[topics/public-contracts-and-recording|current contract and limitations]].
 
+A later, independent [waveform filter](../topics/isaac-lab-integration.md#suppressing-an-interfering-direction-in-recorded-pcm)
+uses a measured interference bearing and four horizontal channels.
+The beamformer in `src/isaac_audio_sensors/core/beamforming.py` returns
+mono audio. A two-tone test checks attenuation and preservation of
+the weak waveform. Additional checks cover geometry, silence, channel
+order and batched CUDA agreement. Localization still runs on the
+original mixture.
+
 ## Artifacts
 
 [[experiments/04-4-multisource-localization|04.4 evidence]] owns protocols, numerical gates, rejected DP-RTF/weighted-SRP/ODAS/OnlineWPE and temporal controls. The maintained localizer passed actual RTX scalar/reference projection; CUDA adaptation belongs to Phase 07. Original 04.2 details remain in this path at `5cfe48d`.

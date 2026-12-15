@@ -903,3 +903,18 @@ def test_adaptive_fractional_read_uses_each_environments_actual_samples(
     pipeline.observations(ids)
     assert pipeline.active.tolist() == [False, False]
     assert pipeline.samples.tolist() == [2 * short + 1] * 2
+
+
+def test_adaptive_waveform_suppression_matches_numpy_across_environments(cuda):
+    from isaac_audio_sensors.core.beamforming import suppress_planar_direction
+
+    samples = np.pad(mixture(LAYOUTS[1]), ((0, 0), (800, 0)))
+    recordings = np.stack([samples, samples[:, ::-1], np.zeros_like(samples)])
+    angles = [20, 100, -180]
+    result = suppress_planar_direction(
+        torch.tensor(recordings, device=cuda), LAYOUTS[1], angles
+    )
+    assert result.is_cuda and result.shape == (3, 1600)
+    for i, (x, angle) in enumerate(zip(recordings, angles, strict=True)):
+        ref = suppress_planar_direction(x, LAYOUTS[1], angle)
+        np.testing.assert_allclose(result[i].cpu().numpy(), ref, atol=1e-8)

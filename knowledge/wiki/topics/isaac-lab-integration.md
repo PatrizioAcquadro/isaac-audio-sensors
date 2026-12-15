@@ -345,6 +345,39 @@ For selected bearings, inspect `bearing_confidence_mask` before using
 the score. Do not compare score values across estimators or infer
 silence from a missing direction.
 
+### Suppressing an interfering direction in recorded PCM
+
+For a horizontal four-microphone array at 16 kHz you can listen to the
+mixture with a known interfering direction attenuated. Use a measured
+local azimuth in degrees, positive from +X toward +Y. Skip the filter
+if you cannot identify which direction to suppress. A high bearing
+support score alone does not identify the louder speaker.
+
+```python
+from isaac_audio_sensors.core.beamforming import suppress_planar_direction
+
+# history contains received channels in the same order as the XYZ rows.
+block = suppress_planar_direction(history, positions_m, azimuth_deg=interferer_deg)
+```
+
+Supply at least 12,800 samples per channel as a NumPy array or PyTorch
+tensor shaped `(4, samples)` or `(batch, 4, samples)`. A batch shares
+geometry and takes one angle per item. At each 100 ms endpoint the
+function uses the most recent 800 ms. It returns 1,600 mono float64
+samples per item, referenced to channel zero, on the input device.
+It uses no audio after the endpoint. Weights depend on the whole block,
+so allow for block latency and possible seams between calls.
+
+The filter combines frequency bins favoring a different spatial region
+and applies a loaded minimum-variance beamformer. The interference
+covariance emphasizes bins coherent with the specified direction.
+With no distinct support it returns the last 100 ms from channel zero.
+The remaining audio can contain reflections, ambient noise or the wrong
+voice. Closely spaced arrivals and motion can also suppress wanted audio.
+Keep the raw PCM. This optional function neither changes the sensor's
+event masks nor supplies evidence of another source. Its processing
+cost is separate from the sensor timing results.
+
 ## Observation Contract
 
 `AudioArraySensorData.from_observations(observations, *, max_observations=1, max_doa_candidates=2, device=...)` accepts one ordered sequence of `AudioObservation` values per environment. It accepts no frames, snapshots, truth, source state, or free-form diagnostic maps. The scalar reference packs observations on the host and transfers each tensor to the requested device; this is not the scalable CUDA perception path.

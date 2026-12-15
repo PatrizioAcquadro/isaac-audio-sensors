@@ -509,3 +509,9 @@ between raw power and leading edges. Both candidates stay unselected.
 
 Recorded the optional Triton path, device requirements, reduction-order
 limits and sparse solver tests in Phase 07 and the Lab integration topic.
+
+## 2026-12-15 — update: Document optional interference suppression
+
+Linked the standalone planar beamformer from Phase 04. Added a practical
+example, input and output units, latency and source selection limitations
+to the Lab integration topic.
