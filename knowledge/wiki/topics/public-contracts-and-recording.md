@@ -266,6 +266,50 @@ missing input again if available. Otherwise preserve an incomplete session
 and begin a separate capture. `SessionDataset.open` requires explicit
 `allow_incomplete=True` to inspect a canceled session.
 
+### Background recording
+
+Use `AsyncSessionRecorder` from `isaac_audio_sensors.recording` with the same
+constructor arguments as `SessionRecorder`. Keep one producer per instance.
+The worker owns the writer, including its SQLite index. Only host values
+cross the queue. Lab completes transfers before returning the frame.
+The same queue accepts typed frame and signal pairs from Python or Sim.
+
+```python
+with AsyncSessionRecorder(path, config, max_pending=32, **metadata) as session:
+    session.begin_episode("room", "robot", "room")
+    for index, (frame, signal) in enumerate(frames):
+        session.submit(frame, signal, is_reset=index == 0)
+print(session.stats.committed)
+```
+
+- `submit` copies the payload and returns the reserved dataset index. At
+  capacity, including the in-flight job, it waits. Use `timeout=0` or a
+  positive limit to raise `queue.Full` instead. Retry the identical input
+  before advancing. The default holds up to 32 jobs. Size memory for the
+  largest block and metadata, plus writer state and manifest timestamps.
+- `stats` snapshots the accepted, queued, writing, written and committed counts,
+  peak pending work, capacity rejections, wait and service times. A successful
+  append can still be staged. `flush()` waits for appends and reports failures.
+  Only `committed` is protected by published shard markers. `uncommitted`
+  counts all accepted frames outside that prefix. `discarded` counts jobs
+  skipped or failed before append completed.
+- `end_episode()` drains in order. Normal context exit or `close()` ends
+  an open episode, finalizes and joins. Exceptional exit or `cancel()` skips
+  waiting jobs, lets the current append finish, discards unpublished work
+  and writes an incomplete manifest. A writer failure stops later writes
+  and propagates through the next operation or close. Always close the writer.
+- After a crash, use `resume=True` with the original arguments on an
+  unfinalized session. Replay the known suffix from
+  `next_dataset_frame_index`, including previously queued frames. If the
+  failure occurred during final manifest publication, use
+  `SessionRecorder.recover_finalization` instead. Preserve the interrupted
+  tree before attempting recovery.
+
+For continuous capture use `shard_episode_aligned=False`. The writer checks
+each serialized record as it arrives and verifies file digests and header
+at promotion. Finalization and recovery scan published records. Aligned
+episode packing still buffers and checks the packed shard at rollover.
+
 ## Learning Samples
 
 Open complete artifact roots with `LearningDataset.open([root_a, root_b])`. Input paths and artifact `dataset_id` values must be unique; transformed artifacts may share acquisition `session_id`. Iteration preserves supplied artifact order and frame order. `iter_samples(with_audio=True, with_supervision=False, split=None)` yields `LearningSample(policy_inputs, frame, truth, annotations, context)`. Supervision is opt-in and never changes policy inputs. Frame metadata, IDs, poses, provenance, and free-form diagnostics stay outside the policy projection.

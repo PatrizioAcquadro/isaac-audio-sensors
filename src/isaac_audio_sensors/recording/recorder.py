@@ -32,10 +32,13 @@ from isaac_audio_sensors.recording._planning import (
     shard_id,
 )
 from isaac_audio_sensors.recording._records import (
+    DatasetFrameRecord,
     DatasetLayoutError,
+    _validate_record_pair,
     build_dataset_frame_record,
     canonical_configuration_bytes,
     configuration_sha256,
+    parse_dataset_frame_record,
     serialize_dataset_frame_record,
     validate_trace_projection,
 )
@@ -46,6 +49,7 @@ from isaac_audio_sensors.recording._session_state import (
 )
 from isaac_audio_sensors.recording._shards import (
     verify_shard_completion,
+    verify_shard_files,
     verify_shard_tiling,
 )
 from isaac_audio_sensors.recording._time_gaps import (
@@ -105,6 +109,7 @@ class _OpenShard:
     source_asset_ids: tuple[str, ...] | None = None
     frame_count: int = 0
     max_audio_end: int = 0
+    previous: DatasetFrameRecord | None = None
 
 
 @dataclass(slots=True)
@@ -263,6 +268,21 @@ class SessionRecorder:
     @property
     def promoted_shard_count(self) -> int:
         return len(self._published)
+
+    @property
+    def committed_frames(self) -> int:
+        """Length of the prefix covered by verified shard markers."""
+        if not self._published:
+            return 0
+        last = self._published[-1]
+        return last["start_frame"] + last["frame_count"]
+
+    def _release_after_failure(self) -> None:
+        """Release handles without finalizing, retaining the resumable prefix."""
+        try:
+            self._abandon_unpublished()
+        finally:
+            self._recovery_store.close_producer_index()
 
     def _start_new_session(self) -> None:
         if self.session_root.exists() and any(self.session_root.iterdir()):
@@ -837,7 +857,31 @@ class SessionRecorder:
             session_root=self.session_root,
             location=f"dataset frame {dataset_index}",
         )
-        open_shard.jsonl.append(serialize_dataset_frame_record(record))
+        line = serialize_dataset_frame_record(record)
+        if not self.shard_episode_aligned:
+            # Validate the exact serialized bytes incrementally. The producer
+            # index already enforces unique IDs. Publication rechecks the
+            # rolling digest against disk and bounds all ends by WAV length.
+            parsed = parse_dataset_frame_record(line, session_root=self.session_root)
+            line_number = open_shard.jsonl.line_count + 1
+            if (
+                parsed.dataset_frame_index
+                != open_shard.boundary_start + line_number - 1
+            ):
+                raise SessionRecorderError("Nonconsecutive frame index")
+            if parsed.episode_id != open_shard.episode_ids[-1]:
+                raise SessionRecorderError("Unexpected episode in frame record")
+            _validate_record_pair(
+                open_shard.previous,
+                parsed,
+                line_number=line_number,
+                sample_count=max(audio_end, open_shard.wav.sample_count),
+                reset_frame_indices=set(),
+                max_overlap_samples=self._max_overlap,
+                location="staged frames.jsonl",
+            )
+            open_shard.previous = parsed
+        open_shard.jsonl.append(line)
         open_shard.max_audio_end = max(open_shard.max_audio_end, audio_end)
 
     def _resolve_pending_boundary(self, *, mid_episode: bool) -> None:
@@ -1073,6 +1117,7 @@ class SessionRecorder:
         if (
             open_shard.boundary_start != boundary.start_frame
             or open_shard.frame_count != boundary.frame_count
+            or open_shard.jsonl.line_count != boundary.frame_count
             or open_shard.shard_ordinal != boundary.shard_ordinal
         ):
             raise AssertionError(
@@ -1121,10 +1166,15 @@ class SessionRecorder:
                 final_dir / "shard.complete.json",
                 marker,
             )
-            verified = verify_shard_completion(
-                final_dir,
-                max_overlap_samples=self._max_overlap,
-            )
+            if self.shard_episode_aligned:
+                marker_payload = verify_shard_completion(
+                    final_dir,
+                    max_overlap_samples=self._max_overlap,
+                ).marker
+            else:
+                marker_payload = verify_shard_files(final_dir)
+                if marker_payload != marker:
+                    raise SessionRecorderError("Published marker changed")
         except BaseException as exc:
             self._open_shard = None
             self._remove_failed_shard(final_dir, open_shard)
@@ -1132,7 +1182,6 @@ class SessionRecorder:
                 f"session {self.session_root} shard {boundary.shard_id}: "
                 f"promotion failed at {final_dir}: {exc}"
             ) from exc
-        marker_payload = verified.marker
         self._published.append(marker_payload)
         self._mark_published_boundary(boundary)
         self._pending_drop_count = 0
@@ -1400,7 +1449,12 @@ class SessionRecorder:
                 "coordinate_frames": list(self.coordinate_frames),
                 "time_base": self.time_base,
             },
-            "episodes": [item.state_dict() for item in self._episodes],
+            # Normal resume rebuilds timestamps from published records.
+            # Only finalization recovery needs the full list in the checkpoint.
+            "episodes": [
+                item.state_dict(include_timestamps=finalization_state is not None)
+                for item in self._episodes
+            ],
         }
         if self.preserve_time_gaps:
             payload["time_gap_state"] = self._time_gap_state_dict()

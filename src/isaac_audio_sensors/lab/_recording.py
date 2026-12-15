@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import numpy as np
+import torch
 
 from isaac_audio_sensors.core.types import (
     AudioObservation,
@@ -46,34 +47,50 @@ def recording_frame(sensor, env_id, frame_index, expected_start_sample):
     if type(env_id) is not int or not 0 <= env_id < len(history.episode):
         raise ValueError("env_id must select one environment.")
     data = sensor.data
-    status = sensor.processing_status
-    start = int(status["observation_start_sample"][env_id])
-    end = int(status["observation_end_sample"][env_id])
-    if start == end or end != int(status["acquired_samples"][env_id]):
+    backend = history.backend
+    perception = backend.perception
+    # Take one clock snapshot. A complete current interval is always the
+    # rightmost part of this row's history, including after a segment break.
+    cursor, count, first, last, episode, breaks = torch.stack(
+        [
+            v[env_id]
+            for v in (
+                backend.cursor,
+                perception.samples,
+                perception.window_start,
+                perception.last_processed,
+                history.episode,
+                backend.discontinuity_count,
+            )
+        ]
+    ).tolist()
+    start = cursor - count + first
+    end = cursor - count + last
+    if start == end or end != cursor:
         raise ValueError("No current observation window. Wait for a fresh observation.")
     if start != expected_start_sample:
         raise ValueError(f"Expected sample {expected_start_sample}, got {start}.")
     if end - start > history.capacity:
         raise ValueError("Increase audio_history_samples to retain a complete window.")
-    batch = sensor.read_audio(end - start)
-    ids = batch.microphone_ids
-    valid = tuple(batch.channel_validity[env_id].tolist())
-    episode = int(batch.episode_id[env_id])
+    ids = history.ids
+    valid = tuple(perception.channel_validity[env_id].tolist())
+    # Blocking transfers complete before constructing owned host values.
+    pcm = perception.history[env_id, :, -(end - start) :].cpu().numpy()
     window = AudioTimeWindow.from_samples(
         start,
         end,
-        sample_rate_hz=batch.sample_rate_hz,
+        sample_rate_hz=backend.rate,
         frame_index=frame_index,
     )
     block = MicrophoneSignalBlock(
-        samples=batch.samples[env_id].cpu().numpy(),
+        samples=pcm,
         microphone_ids=ids,
-        microphone_positions_m=batch.microphone_positions_m,
+        microphone_positions_m=history.positions,
         array_id="array",
-        sample_rate_hz=batch.sample_rate_hz,
+        sample_rate_hz=backend.rate,
         time_window=window,
         clock_domain="simulation",
-        discontinuity=bool(batch.discontinuity[env_id]),
+        discontinuity=first == 0 and (episode > 0 or breaks > 0),
         channel_validity=valid,
         # A final acquisition flag cannot speak for earlier ticks in the window.
         channel_clipping=(None if sensor.cfg.effects.electronics.enabled else False,)

@@ -1,6 +1,10 @@
 """Public recording and dataset contracts."""
 
 from isaac_audio_sensors.recording._records import DatasetLayoutError
+from isaac_audio_sensors.recording.async_recorder import (
+    AsyncSessionRecorder,
+    RecordingStats,
+)
 from isaac_audio_sensors.recording.flac import export_session_flac
 from isaac_audio_sensors.recording.learning import (
     LearningDataset,
@@ -45,6 +49,7 @@ from isaac_audio_sensors.recording.validate import (
 __all__ = [
     "AnnotationRecord",
     "AppendFrameResult",
+    "AsyncSessionRecorder",
     "AudioDatasetManifest",
     "CreationProvenance",
     "DatasetLayoutError",
@@ -55,6 +60,7 @@ __all__ = [
     "LearningDataset",
     "LearningSample",
     "LoadedFrame",
+    "RecordingStats",
     "ReplayEvent",
     "SessionDataset",
     "SessionRecorder",

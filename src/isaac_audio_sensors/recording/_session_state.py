@@ -94,7 +94,7 @@ class _EpisodeState:
             self.trajectory_id, self.source_asset_ids
         )
 
-    def state_dict(self) -> dict[str, Any]:
+    def state_dict(self, *, include_timestamps: bool = True) -> dict[str, Any]:
         return {
             "ordinal": self.ordinal,
             "scene_id": self.scene_id,
@@ -106,7 +106,7 @@ class _EpisodeState:
             "start_frame": self.start_frame,
             "frame_count": self.frame_count,
             "last_timestamp_ms": self.last_timestamp_ms,
-            "timestamps_ms": list(self.timestamps_ms),
+            "timestamps_ms": list(self.timestamps_ms) if include_timestamps else [],
             "first_producer_step": self.first_producer_step,
             "last_producer_step": self.last_producer_step,
             "reset_markers": [

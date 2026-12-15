@@ -174,19 +174,13 @@ def serialize_shard_completion(marker: Mapping[str, Any]) -> str:
     return json.dumps(payload, indent=2, sort_keys=True) + "\n"
 
 
-def verify_shard_completion(
-    shard_dir: str | Path,
-    *,
-    manifest: AudioDatasetManifest | None = None,
-    max_overlap_samples: int | None = None,
-    verify_checksums: bool = True,
-) -> VerifiedShard:
-    """Stream and verify one complete shard with optional SHA-256 work."""
-
+def verify_shard_files(
+    directory: Path, *, verify_checksums: bool = True
+) -> dict[str, Any]:
+    """Verify published marker, inventory, lengths, digests and audio header."""
     if type(verify_checksums) is not bool:
         raise TypeError("verify_checksums must be a bool")
 
-    directory = Path(shard_dir)
     marker_path = directory / "shard.complete.json"
     shard_label = directory.name
     try:
@@ -274,6 +268,22 @@ def verify_shard_completion(
                 f"header {field}={header[field]!r} disagrees with marker "
                 f"{audio_meta[field]!r}."
             )
+    return payload
+
+
+def verify_shard_completion(
+    shard_dir: str | Path,
+    *,
+    manifest: AudioDatasetManifest | None = None,
+    max_overlap_samples: int | None = None,
+    verify_checksums: bool = True,
+) -> VerifiedShard:
+    """Stream and verify one complete shard with optional SHA-256 work."""
+
+    directory = Path(shard_dir)
+    shard_label = directory.name
+    payload = verify_shard_files(directory, verify_checksums=verify_checksums)
+    audio_meta = payload["audio"]
     if max_overlap_samples is None:
         max_overlap_samples = _configured_max_overlap(directory.parent.parent)
     reset_indices: tuple[int, ...] = ()
