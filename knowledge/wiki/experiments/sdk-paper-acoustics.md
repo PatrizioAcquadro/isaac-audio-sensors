@@ -131,8 +131,10 @@ fields for three Phase 0 synthetic captures. The freshly compiled specular
 bridge matched byte for byte. All 1,122 host and 29 selected native tests
 passed. An isolated Steam source rebuild using the existing dependency tree
 failed exact qualification. The build ID, compiler comment and debug link
-differed. The SDK rejected it. Keep the [[topics/geometry-acoustics|qualified library rules]]. Independent access and live replay on a second workstation
-remain open.
+differed. The SDK rejected it. [Phase 4D](sdk-paper-runtime.md#clean-installation-on-december-15)
+subsequently verified a [new public build](../topics/geometry-acoustics.md#build-the-qualified-providers)
+with separate exact identities. The Phase 1 rebuild remains rejected.
+Independent access and live replay on a second workstation remain open.
 
 **Local evidence.** Under `build/validation/sdk-phase1-20261214/`, see
 `plan.md`, `REPORT.md`, `COMMANDS.md`, `paired/inventory.csv`, `effects.csv`,

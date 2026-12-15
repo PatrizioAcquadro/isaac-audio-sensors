@@ -114,3 +114,16 @@ deep audio validation.
 ## 2026-12-15 — update: Clean installation and native builds
 
 Added [first-run recovery](topics/getting-started.md), [local Kit checks](topics/validation-and-release.md#offline-kit-archive) and [qualified provider builds](topics/geometry-acoustics.md#build-the-qualified-providers). The checkout and public 3.0.0 require separate checks.
+
+## 2026-12-15 — experiment: Verify installation on one host
+
+Linked the [4D evidence](experiments/sdk-paper-runtime.md#clean-installation-on-december-15)
+to the distribution status, acoustic controls and roadmap. Preserved the
+screen accuracy failure and the boundary between local Kit and registry
+installation. Restored a 40-frame session from the verified eLab3 batch.
+
+## 2026-12-15 — lint: Verify installation documentation and evidence
+
+Checked the wiki structure, index, headings, links, release boundaries,
+example paths, qualification rules and Markdown whitespace. Confirmed the
+package inputs match the audited build and the raw tree is unchanged.

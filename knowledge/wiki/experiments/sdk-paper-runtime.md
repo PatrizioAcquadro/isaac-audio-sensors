@@ -311,11 +311,59 @@ readiness.
 
 The local evidence directory contains `PLAN.md`, `REPORT.md`, `COMMANDS.md`,
 `cost.csv`, clock traces, isolation comparisons, scored captures and the
-preserved interrupted session. This development scope leaves fresh installation,
-independent reproduction, longer runs and held-out quality for later work.
+preserved interrupted session. These runs used the prepared installation. The follow-up below covers
+clean installs. Independent reproduction, longer runs and held-out quality
+remain open.
 
 The eLab3 archive batch `audio-sdk-public-20261215-elab1` verified 844
 files by SHA-256. Restoring the recovered session to a fresh directory on
 eLab1 passed deep validation. Both episodes, 40 frames and 64,000 samples
 per channel matched the independent control. The original evidence remains
 on eLab1.
+
+## Clean installation on December 15
+
+Phase 4D used eLab1 and the previous reader session as a control. The source
+archive, wheel built from that archive and Kit ZIP came from clean commit
+`82f00b4`. The [release checks](../topics/validation-and-release.md#build-and-audit)
+verified all three. The public package, existing release outbox and checkout
+all say 3.0.0. Identify the candidate by revision, artifact SHA-256 and
+observed import paths. Subsequent validation fixes `9c991f9` and `bf446c3`
+changed only checkout clients, tests and guides.
+
+| Route | Verified result |
+| --- | --- |
+| [Python](../topics/getting-started.md) | On 3.10.12, 3.11.18 and 3.12.3, base, adding the room extra and a fresh room install all passed. Checks included installed origins, schemas, free-field audio, session replay and learning samples. The optional routes added two closed-room solvers, WPE and FLAC. |
+| [Isaac](../topics/getting-started.md#isaac-runtime-and-development) | The original launcher lacked four audio modules. Staging them next to the wheel kept Isaac's Torch, NumPy and SciPy. Sim exercised motion and native PCM. Lab produced complete direction sets in 16/16 nominal environments with selective reset. All 304 installed Isaac tests passed. |
+| [Packaged extension](../topics/validation-and-release.md#offline-kit-archive) | A fresh manager loaded and disabled the ZIP with no prior SDK import. The separate 39-step UI test verified bundled dependency paths, configuration, attachment, active room audio, FLAC and native operation. A silent file from the previous smoke came from a removed source. The corrected probe measured four nonzero channels at 48 kHz. |
+| [Geometry](../topics/geometry-acoustics.md#build-the-qualified-providers) | Four separate build trees produced matching Steam and pathing identities. The specular bridge matched the original Phase 0 control. Original and new providers matched exactly on direct and first-order four-channel impulse waveforms and reset. |
+
+The base install, including environment creation and the first CLI frame,
+took 4.83 s with an empty pip cache and 3.27 s with a warm cache on Python
+3.12. Each is a single trial with the wheel already available. The initial
+Sim process took 229 s before failing on missing Auditok. A warm process
+with the installed package and native checks completed in 10.3 s. The
+complete public native recipe took 4 min 42 s with the system toolchain
+already present.
+
+The installed wheel ran under Sim 6.2.0, Lab revision `67fe128`, Kit
+110.4.0 and an RTX 4090. A separate base environment read 40 consecutive
+frames at 16 kHz. The four channels, masks, observations and all 64,000
+samples per channel matched the prior control. Fourteen fully silent frames
+remained valid. The declared ZIP target is Kit 110.1, which was unavailable
+for this retest. Registry installation remains unverified.
+
+The combined screen control had one source per environment. Both providers
+produced two estimates per environment, **0/2 complete sets** and a nearest
+direction p95 of 20.17°. Scalar and CUDA counts agreed on all four compared
+observations. Parity cannot establish accuracy. Keep this failure separate
+from the nominal result.
+
+Local evidence under `build/validation/sdk-install-20261215/` includes
+`REPORT.md`, `COMMANDS.md`, `artifacts/`, `unit-final.log`,
+`verified-isaac.log`, `verified-kit/report.json` and `final-session/`.
+The eLab3 batch `audio-sdk-install-20261215-elab1` verified 487 files.
+Restoring the session to a new eLab1 directory passed dataset validation
+with zero warnings or errors. Standalone replay and the control comparison
+passed again. This transfer tested storage. Phase 4H still requires an
+independent build and live execution on another machine.

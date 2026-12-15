@@ -148,7 +148,11 @@ separate from the reruns after the clock corrections.
 December 15 development evidence covers [4F, 4C, 4A and 4B](../experiments/sdk-paper-runtime.md#december-15-follow-up-with-public-readers)
 on the prepared workstation. Session recording uses fixed widths. Use
 readers for variable blocks. Delivery and shard rollover remain timing
-limits. Proceed to 4D with the current installation as a control.
+limits. [Phase 4D](../experiments/sdk-paper-runtime.md#clean-installation-on-december-15)
+verified clean Python, launcher, local Kit and native builds on the same host.
+Use the installed candidate and saved samples for 4E and 4G. Retain the
+combined-screen accuracy failure. The Kit target version, independent
+workstation and evaluation freeze remain open.
 
 | Step | Acceptance test |
 | --- | --- |

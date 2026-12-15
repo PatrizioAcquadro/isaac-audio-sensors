@@ -31,7 +31,7 @@ short cues and transfer to physical microphones remain open.
 ## Development results on main
 
 The [direction profiles](topics/direction-estimation.md) are opt-in. Changes after
-the [release](#distribution) require a source checkout. The following measurements
+the [release](#distribution) require a matching checkout or a build from it. The following measurements
 guided development and use different inputs and denominators.
 
 - **Overlap.** [Peak contrast](experiments/sdk-paper-overlap.md#predicting-reflection-decay)
@@ -75,6 +75,13 @@ guided development and use different inputs and denominators.
 
 ## Distribution
 
+- **Development build.** [Clean installs on eLab1](experiments/sdk-paper-runtime.md#clean-installation-on-december-15)
+  passed on Python 3.10–3.12, with and without the room extra. The candidate
+  from `82f00b4` uses the same version as PyPI. Its installed Lab reader
+  reproduced 40 frames exactly. The extracted ZIP ran on Kit 110.4.0.
+  [External native builds](topics/geometry-acoustics.md#build-the-qualified-providers)
+  reproduced on this host. Testing on Kit 110.1 and on a
+  second workstation remains open for this candidate.
 - [PyPI v3.0.0](https://pypi.org/project/isaac-audio-sensors/3.0.0/) was published
   October 22, 2026 with wheel and source provenance. The [release workflow](https://github.com/PatrizioAcquadro/isaac-audio-sensors/actions/runs/39832955999)
   verified Python 3.10–3.12 installations and room and FLAC support on 3.12.
