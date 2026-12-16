@@ -2,8 +2,9 @@
 
 **Paper Phases 3E and 3F · December 15–16, 2026 · Development evidence**
 
-For native rooms at 60 Hz, start with **five listeners sharing one
-30 Hz RGB-D view or 14 with cameras off**. Each requires a separate
+For current 60 Hz settings, see the [longer CUDA and camera trials](sdk-paper-pipeline.md).
+The original parallel study supported **five listeners sharing one
+30 Hz RGB-D view or 14 with cameras off**. Each required a separate
 acoustic session. Set [`geometry_workers`](../topics/isaac-lab-integration.md#cuda-execution)
 to the listener count and use CUDA perception. Six shared-view rooms
 and 15 with cameras off reached the scheduled target in individual

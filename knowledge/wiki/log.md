@@ -260,3 +260,16 @@ Recorded the stream dependencies and the headless viewport option.
 
 Documented how to set Kit thread limits separately from native room
 worker counts and CPU affinity.
+
+## 2026-12-16 — experiment: Concurrent CUDA and camera capacity
+
+Recorded the native listening study on the same RTX 4090, including
+one-minute limits, five-minute varied sound, per-room views, timing
+failures, isolation and the two-source localization failure.
+
+## 2026-12-16 — lint: Native capacity results and restore
+
+Checked 59 wiki pages, 625 links, index coverage, code references,
+74 table lines and the matched trace results. Reproduced the clock
+and localization checks for all 360,000 listener updates in the
+20-room trace restored from eLab3.

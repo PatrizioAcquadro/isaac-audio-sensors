@@ -1,6 +1,6 @@
 # Current Status
 
-Updated: 2026-12-15. Package version: `3.0.0`.
+Updated: 2026-12-16. Package version: `3.0.0`.
 
 Isaac Audio Sensors simulates what each microphone receives and derives activity
 and direction from the combined audio. **A ten-minute [combined-motion trial](experiments/sdk-paper-runtime.md#ten-minutes-of-combined-motion-at-30-hz-rgb-d)
@@ -36,14 +36,15 @@ The [direction profiles](topics/direction-estimation.md) are opt-in. Changes aft
 the [release](#distribution) require a matching checkout or a build from it. The following measurements
 guided development and use different inputs and denominators.
 
-- **Independent listeners.** On one RTX 4090, [parallel native rooms](experiments/sdk-paper-scaling.md#parallel-native-rooms)
-  sustained 60 Hz with five listeners sharing a 30 Hz RGB-D view or
-  14 with cameras disabled, including host copies with the measured
-  placement. Six with a shared view and 15 without views passed individual
-  scheduled trials but missed others. The free-field study reached six
-  and 19 respectively. Two separate views missed at two rooms.
-  With two simultaneous sources, four reflective rooms recovered only
-  67.38% of complete sets. These are scripted listening loads.
+- **Independent listeners.** On one RTX 4090, [concurrent CUDA and native rooms](experiments/sdk-paper-pipeline.md)
+  sustained 60 Hz for five minutes with 20 listeners without cameras,
+  nine sharing a 30 Hz RGB-D view or four with one tiled view each.
+  Each passed p95 with host copies. One more room in each mode passed
+  a one-minute scheduled trial but exceeded that budget with copies.
+  These scripted loads use one moving source per room. Four rooms with
+  two simultaneous sources still failed at 68.10% complete sets.
+  The [earlier free-field study](experiments/sdk-paper-scaling.md#one-minute-capacity)
+  reached six with a shared view and 19 without cameras.
 - **Robot portability.** The [moving rover and stereo head](experiments/sdk-paper-portability.md)
   ran with analytic and native propagation on one RTX 4090. The custom CUDA
   scan reproduced all 1,440 intervals in standalone replay. Built-in

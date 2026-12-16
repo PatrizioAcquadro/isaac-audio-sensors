@@ -147,10 +147,13 @@ measured up to 128 independent free-field listeners and 32 native rooms
 on one GPU. With a shared 30 Hz RGB-D camera, six free-field listeners or
 two serial native rooms met the scheduled 60 Hz criteria for one minute.
 The [parallel native follow-up](../experiments/sdk-paper-scaling.md#parallel-native-rooms)
-supports starting at five rooms with that camera and 14 without it.
-Higher passing loads missed repeat trials. The quad used receiver yaw.
-The continuous probe, repeated timing controls and single-workstation
-measurements remain separate from Phase 5.
+added independent propagation workers. With [concurrent CUDA and camera tuning](../experiments/sdk-paper-pipeline.md),
+five-minute trials passed at 20 native rooms without cameras, nine sharing
+one view or four with tiled views. Keep the one-minute scheduled limits
+separate from the longer results including host copies. The quad used
+receiver yaw and one moving source per room. Two sources still failed
+localization. These single-workstation measurements remain separate
+from Phase 5.
 
 | Step | Development work and decision |
 | --- | --- |
