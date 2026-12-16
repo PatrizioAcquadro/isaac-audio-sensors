@@ -595,6 +595,11 @@ def main():
         help="Shared view, separate products, tiled per-room views, or off.",
     )
     p.add_argument("--native", action="store_true")
+    p.add_argument(
+        "--disable-viewport",
+        action="store_true",
+        help="Suspend Kit's headless viewport while keeping all sensor cameras live.",
+    )
     p.add_argument("--workers", type=int, default=0)
     p.add_argument("--mics", type=int, choices=(2, 4), default=4)
     p.add_argument("--sources", type=int, choices=(1, 2), default=1)
@@ -616,6 +621,7 @@ def main():
         p.error("Provide at least one CPU id per worker in --worker-cpus.")
     if (
         args.envs < 1
+        or (args.disable_viewport and args.camera == "off")
         or args.workers < 0
         or (args.workers and not args.native)
         or (args.pin_workers and not args.worker_cpus)
@@ -682,6 +688,13 @@ def main():
                         )
                     )
             sim.reset()
+            if args.disable_viewport:
+                from omni.kit.viewport.utility import get_active_viewport
+
+                viewport = get_active_viewport()
+                if viewport is not None and viewport.updates_enabled:
+                    stack.callback(setattr, viewport, "updates_enabled", True)
+                    viewport.updates_enabled = False
             for i, c in enumerate(cameras):
                 views = range(args.envs) if args.camera == "tiled" else [i]
                 c.set_world_poses_from_view(

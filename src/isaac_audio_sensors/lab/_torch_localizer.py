@@ -19,6 +19,25 @@ from isaac_audio_sensors.core.plugins.multisource import (
 )
 
 
+class _SideStream:
+    """Fork independent reads and join their stream before consuming results."""
+
+    def __init__(self, device):
+        self.stream = torch.cuda.Stream(device=device)
+
+    def submit(self, fn, *args, **kwargs):
+        main = torch.cuda.current_stream(self.stream.device)
+        self.stream.wait_stream(main)
+        with torch.cuda.stream(self.stream):
+            value = fn(*args, **kwargs)
+
+        def join():
+            main.wait_stream(self.stream)
+            return value
+
+        return join
+
+
 def paired_response(spectrum, steering, weight):
     """Compute raw and reweighted steered powers with one complex projection."""
     # The same real weight applies to all microphones in a time-frequency
@@ -211,6 +230,7 @@ class TorchEventLocalizer:
         self._solver_graph = None
         self._planar_solve = None
         self._transfer_grid = None
+        self.side = None
         self.planar_projection = None
         if self.window.is_cuda:
             self._initialize_solver_graph()
@@ -256,6 +276,7 @@ class TorchEventLocalizer:
 
             solve(*self._solver_inputs)
             self._planar_solve = solve
+            self.side = _SideStream(self.window.device)
             self.planar_projection = plane_waves
             if self.low_count:
                 self._transfer_grid = _TransferGrid(self.steering[: self.low_count] / 2)
@@ -673,6 +694,11 @@ class TorchEventLocalizer:
             smooth = torch.where(fallback, scores, smooth)
             strength, index = smooth.max(-1)
             anchor = index
+            # Changing-transfer evidence needs the primary but does not
+            # depend on the secondary votes or their peak suppression.
+            pending = None
+            if self.side is not None and self.low_count:
+                pending = self.side.submit(self._independent_peak, anchor, evidence)
             centers = (histogram * self.centroid[index]) @ self.vectors
             directions[:, 0] = torch.nn.functional.normalize(centers, eps=1e-20)
             occupied[:, 0] = strength >= PEAK_THRESHOLD
@@ -731,7 +757,9 @@ class TorchEventLocalizer:
             eligible &= ~self.exclusion[index] & present[:, None]
             slot += 1
         if evidence is not None and self.low_count:
-            wave, independent = self._independent_peak(anchor, evidence)
+            wave, independent = (
+                pending() if pending else self._independent_peak(anchor, evidence)
+            )
             for candidate, valid in (
                 (wave, independent & current.any(-1)),
                 self._residual_peak(anchor, evidence, agreement, rising, transverse),

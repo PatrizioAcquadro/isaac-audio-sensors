@@ -315,6 +315,12 @@ Use `--yaw-compensation --trace-poses` in the loaded benchmark.
   bin. Apply the squared weight to the beam and input powers before
   summing over frequency. This avoids steering the same signals twice.
   The scalar reference still projects the weighted signals independently.
+- The captured Triton path uses a second CUDA stream. The yaw check
+  overlaps the spatial fit. Once the primary is known, the independent
+  transfer test can run alongside secondary peak selection. The short
+  and long partner checks can also run together. Each branch waits for
+  its inputs and rejoins before any result is consumed or overwritten.
+  This trades additional temporary GPU memory for lower latency.
 - History, activity, reset and public observation buffers remain outside the
   adaptive graph. Stateless initialization warms FFTs and solvers without
   advancing clocks. Budget memory and report setup time separately.
@@ -361,6 +367,12 @@ apply to every view and the last RGB-D images are saved after timing.
 Use `--probe varied` to cycle continuously through three noise bands,
 amplitude modulation, a chirp and a harmonic mixture. The same
 localization criteria apply throughout the cycle.
+
+In a headless Kit process, `--disable-viewport` suspends updates to the
+implicit viewport while the requested camera products continue rendering.
+Use this only when nothing consumes the viewport. Keep Kit's synchronous
+render settings and the final device fence. The runner restores the
+viewport setting when the trial ends.
 
 ## Reference Binding
 

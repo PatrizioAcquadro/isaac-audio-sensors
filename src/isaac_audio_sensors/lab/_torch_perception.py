@@ -257,6 +257,13 @@ class TorchPerception:
                 self._capture_adaptive()
 
     def _adaptive_directions(self, samples, yaw=None):
+        side = self.localizer.side
+        tone_args = samples, yaw, self.localizer, self.short_window
+        pending = (
+            side.submit(_rotating_tone, *tone_args)
+            if side and yaw is not None
+            else None
+        )
         # Both the motion quiet check and adaptive refinement use the last
         # four Hann slices on exactly the same frequency and bearing grid.
         recent_responses = None
@@ -272,6 +279,9 @@ class TorchPerception:
             samples[:, :, -self.localizer.context_samples :],
             recent_power=recent_responses[2] if recent_responses is not None else None,
         )
+        tone = None
+        if yaw is not None:
+            tone = pending() if pending else _rotating_tone(*tone_args)
         vectors, mask, confidence = recent.refine(
             torch,
             samples.double(),
@@ -285,11 +295,8 @@ class TorchPerception:
             project=self.localizer.planar_projection,
             recent_responses=recent_responses,
             field=self.field,
-            compensated_tone=(
-                _rotating_tone(samples, yaw, self.localizer, self.short_window)
-                if yaw is not None
-                else None
-            ),
+            compensated_tone=tone,
+            submit=side.submit if side else None,
         )
         return vectors.float(), mask, confidence
 

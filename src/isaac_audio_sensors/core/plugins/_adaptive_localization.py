@@ -399,6 +399,7 @@ def refine(
     compensated_tone=None,
     project=None,
     recent_responses=None,
+    submit=None,
 ):
     """Qualify the long-window fit and recover a missing recent primary."""
     if recent_responses is None:
@@ -464,6 +465,12 @@ def refine(
         supported |= stable
     mask &= supported[:, None]
     if not three_d and m == 4:
+        # Both secondary tests read the same primary. Finish both before
+        # updating the first event or its mask.
+        args = xp, samples, grid, vectors, vote_window, found[:, 0]
+        pending = (
+            submit(_independent_partner, *args, project=project) if submit else None
+        )
         anchor, other, ok = _partner(
             xp,
             samples[:, :, -3200:],
@@ -481,8 +488,8 @@ def refine(
             & supported
             & ((count == 0) | ((anchor * found[:, 0]).sum(-1) > np.cos(np.deg2rad(30))))
         )
-        partner, independent = _independent_partner(
-            xp, samples, grid, vectors, vote_window, found[:, 0], project=project
+        partner, independent = (
+            pending() if pending else _independent_partner(*args, project=project)
         )
         extra = ~add & independent & (mask.sum(1) == 1)
         other = xp.where(extra[:, None], partner, other)

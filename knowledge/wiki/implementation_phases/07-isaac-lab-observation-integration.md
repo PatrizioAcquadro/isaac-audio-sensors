@@ -133,6 +133,9 @@ within a read and split the 72-direction search into two unpadded tiles.
 Dense CUDA comparisons covered weighted and unweighted powers, zero
 weights, silence and residual scans at the azimuth wrap. Each listener
 still computes its own motion decisions and secondary-source evidence.
+The next optimization overlapped independent checks inside the same
+graph. Validation included chunk reuse across 35 arrays, partial resets,
+native geometry effects and acquisition faults.
 
 ## Artifacts
 

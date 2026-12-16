@@ -568,12 +568,20 @@ isaaclab -p "$runner" --native --envs 4 --workers 4 --out build/room4 --isolate 
 
 Set `IAS_STEAM_LIBRARY` and `IAS_PRA_LIBRARY` to the verified libraries for
 `--native`. Use `--camera each` for separate RGB-D products looking at the same
-physics scene, `--camera off` to keep physics only, `--camera-hz 15` to halve
+physics scene or `--camera tiled` to batch the same viewpoints into one Lab
+camera. Both modes check each 640 × 480 view separately. In headless Kit,
+`--disable-viewport` suspends the unused viewport while keeping sensor cameras
+active. Use `--camera off` for physics only, `--camera-hz 15` to halve
 the view rate and `--record` for one synchronous float WAV per array with
 exact readback. Compare `--sources 2` and `--mics 2` separately. Stereo reports
 coverage by the ambiguous pair. Only the planar quad uses receiver yaw.
 `--hz 10` changes the observation rate while acquisition remains at 60 Hz.
 On Linux, `--cpus` accepts a space-separated set for the calling thread.
+
+For longer runs, `--probe varied` loops a seeded 24-second sequence of
+three noise bands, amplitude modulation, a chirp over noise and a harmonic
+mixture. The source stays active. This exercises changes in spectrum and
+level while retaining the same onset, gap and complete-set checks.
 
 Use `--workers N` for persistent CPU propagation workers with CUDA perception.
 Omit it to run the same configuration serially. One room always runs in the

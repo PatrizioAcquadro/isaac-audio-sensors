@@ -251,3 +251,7 @@ scan in the Lab guide and Phase 7.
 
 Added the tiled camera configuration, frame checks and continuous
 development probe to the Lab guide.
+
+## 2026-12-16 — update: Concurrent CUDA checks and viewport cost
+
+Recorded the stream dependencies and the headless viewport option.
