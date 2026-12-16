@@ -69,8 +69,7 @@ def scalar_onset(detector, localizer, samples, positions):
     return bool(arrival_support(np, samples[None], steering, _WINDOW)[0])
 
 
-def _spectral_motion(xp, spectrum, phase, steering, rows, path, gain):
-    """Check the phase-only path against a switch between fixed sources."""
+def _spectral_weight(xp, spectrum):
     power = (xp.abs(spectrum) ** 2).mean(1, keepdims=True)
     # Downweight bins near the slice's spectral floor. Both backends use
     # the same middle bin because the spectrum has an odd number of bins.
@@ -79,8 +78,11 @@ def _spectral_motion(xp, spectrum, phase, steering, rows, path, gain):
         if xp is np
         else power.median(dim=-1, keepdim=True).values
     )
-    weight = power / (power + 4 * floor + 1e-16)
-    spatial = _response(xp, phase * weight, steering)
+    return power / (power + 4 * floor + 1e-16)
+
+
+def _spectral_motion(xp, spatial, rows, path, gain):
+    """Check the phase-only path against a switch between fixed sources."""
     support = spatial.reshape(len(rows), -1)[rows[:, None], path]
     static = xp.amax(spatial.mean(1), 1)
     improvement = support.mean(1) - static
@@ -98,7 +100,18 @@ def _spectral_motion(xp, spectrum, phase, steering, rows, path, gain):
     )
 
 
-def refine(xp, samples, steering, vectors, anchor, window, paths):
+def refine(
+    xp,
+    samples,
+    steering,
+    vectors,
+    anchor,
+    window,
+    paths,
+    *,
+    raw=None,
+    paired_response=None,
+):
     """Return quiet flags, supported motion flags and last-slice directions.
 
     Use the same array operations on NumPy (Core) and device tensors (Lab).
@@ -114,15 +127,22 @@ def refine(xp, samples, steering, vectors, anchor, window, paths):
     # a steady, spatially diffuse floor throughout the latest 100 ms.
     recent = power[:, -4:]
     peak = xp.amax(recent, 1)
+    if raw is None:
+        raw = _response(xp, spectrum[:, :, -4:], steering)
     quiet = (
         (peak * 4 <= xp.amax(power[:, :4], 1))
         & (peak <= 1.5 * xp.amin(recent, 1))
-        & (xp.amax(_response(xp, spectrum[:, :, -4:], steering), (1, 2)) < 0.375)
+        & (xp.amax(raw, (1, 2)) < 0.375)
     )
 
     # SRP-PHAT: phase normalization limits the influence of a loud old slice.
     phase = _phase(xp, spectrum)
-    spatial = _response(xp, phase, steering)
+    weight = _spectral_weight(xp, spectrum)
+    if paired_response is None:
+        spatial = _response(xp, phase, steering)
+        weighted = _response(xp, phase * weight, steering)
+    else:
+        spatial, weighted = paired_response(phase, steering, weight)
     support = spatial.reshape(len(samples), -1)[:, paths]
     scores = support.mean(-1)
     best = scores.argmax(-1)
@@ -139,7 +159,7 @@ def refine(xp, samples, steering, vectors, anchor, window, paths):
     static = xp.amax(spatial.mean(1), 1)
     strong = (strength >= static + 0.02) & (minimum >= 0.4)
     corroborated = (strength >= 0.4) & _spectral_motion(
-        xp, spectrum, phase, steering, rows, paths[best], strength - static
+        xp, weighted, rows, paths[best], strength - static
     )
     moving = (
         (strong | corroborated)

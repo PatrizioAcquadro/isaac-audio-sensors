@@ -19,6 +19,38 @@ from isaac_audio_sensors.core.plugins.multisource import (
 )
 
 
+def paired_response(spectrum, steering, weight):
+    """Compute raw and reweighted steered powers with one complex projection."""
+    # The same real weight applies to all microphones in a time-frequency
+    # cell. It commutes with steering, and enters both powers squared.
+    beam = torch.einsum("fmg,bmtf->btfg", steering.conj(), spectrum)
+    level = beam.real.square() + beam.imag.square()
+    energy = 4 * spectrum.abs().square().sum(1)
+    scale = weight[:, 0].square()
+    raw = level.sum(2) / energy.sum(2, keepdim=True).clamp_min(1e-20)
+    weighted = (level * scale[..., None]).sum(2)
+    return raw, weighted / (energy * scale).sum(2, keepdim=True).clamp_min(1e-20)
+
+
+class _TransferGrid:
+    """Static double-precision terms for a four-channel residual beam scan."""
+
+    def __init__(self, unit):
+        # s^H C s is the real inner product of C with s s^H. Cache the
+        # steering outer products once, never the listener's covariance.
+        atoms = unit[:, :, None] * unit[:, None].conj()
+        self.atoms = torch.view_as_real(atoms).movedim(-1, 3).flatten(1, 3).contiguous()
+        norm = 1 - (unit.mH @ unit).abs().square()
+        self.scale = (
+            torch.where(norm > 1e-12, norm.reciprocal(), 0).transpose(0, 1).contiguous()
+        )
+
+    def __call__(self, peak, covariance, energy):
+        x = torch.view_as_real(covariance).flatten(2).transpose(0, 1)
+        fit = torch.bmm(x, self.atoms).transpose(0, 1) * self.scale[peak]
+        return fit.clamp_min(0).minimum(energy[..., None]).sum(1)
+
+
 def dereverberate(samples: torch.Tensor) -> torch.Tensor:
     """NARA WPE with independent floors and rank-aware weighted least squares."""
     try:
@@ -178,6 +210,7 @@ class TorchEventLocalizer:
         )
         self._solver_graph = None
         self._planar_solve = None
+        self._transfer_grid = None
         self.planar_projection = None
         if self.window.is_cuda:
             self._initialize_solver_graph()
@@ -224,8 +257,12 @@ class TorchEventLocalizer:
             solve(*self._solver_inputs)
             self._planar_solve = solve
             self.planar_projection = plane_waves
+            if self.low_count:
+                self._transfer_grid = _TransferGrid(self.steering[: self.low_count] / 2)
 
-    def localize(self, samples: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+    def localize(
+        self, samples: torch.Tensor, *, recent_power=None
+    ) -> tuple[torch.Tensor, torch.Tensor]:
         if samples.shape[-1] < self.context_samples:
             raise ValueError("Insufficient localization context.")
         samples = samples[..., -self.context_samples :]
@@ -262,6 +299,10 @@ class TorchEventLocalizer:
                     self.vectors,
                     directions[:, 0],
                     *self.dynamic_tables,
+                    raw=recent_power,
+                    paired_response=paired_response
+                    if recent_power is not None
+                    else None,
                 )
                 update = moving & (mask.sum(-1) == 1)
                 directions[:, 0] = torch.where(update[:, None], end, directions[:, 0])
@@ -591,14 +632,18 @@ class TorchEventLocalizer:
 
         # Project steering vectors off the primary, bounding the 3D workspace.
         covariance = residual @ residual.mH
-        scores = []
-        for steering in unit.split(64, dim=-1):
-            overlap = (anchor.conj().unsqueeze(2) @ steering).squeeze(2)
-            norm = 1 - overlap.abs().square()
-            fit = (steering.conj() * (covariance @ steering)).sum(2).real
-            fit = torch.where(norm > 1e-12, fit / norm.clamp_min(1e-12), 0)
-            scores.append(fit.clamp_min(0).minimum(energy[..., None]).sum(1))
-        strength, index = torch.cat(scores, dim=-1).max(-1)
+        if self._transfer_grid is not None:
+            scores = self._transfer_grid(peak, covariance, energy)
+        else:
+            chunks = []
+            for steering in unit.split(64, dim=-1):
+                overlap = (anchor.conj().unsqueeze(2) @ steering).squeeze(2)
+                norm = 1 - overlap.abs().square()
+                fit = (steering.conj() * (covariance @ steering)).sum(2).real
+                fit = torch.where(norm > 1e-12, fit / norm.clamp_min(1e-12), 0)
+                chunks.append(fit.clamp_min(0).minimum(energy[..., None]).sum(1))
+            scores = torch.cat(chunks, dim=-1)
+        strength, index = scores.max(-1)
         candidate = unit.permute(2, 0, 1)[index]
         copy = self._delayed_copy(x, anchor, primary, candidate)
         return self.vectors[index], significant & broad & (

@@ -241,3 +241,8 @@ check, waveform and localization comparisons, and retained failures.
 Checked 58 wiki pages, 613 links, index coverage and code references.
 Matched the published timing tables to the CSV records and verified
 clock and localization results from a restored 15-room trace.
+
+## 2026-12-16 — update: Planar CUDA beam calculations
+
+Documented shared power maps, fixed steering terms and the two-tile
+scan in the Lab guide and Phase 7.

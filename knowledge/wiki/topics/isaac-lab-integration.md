@@ -297,6 +297,10 @@ Use `--yaw-compensation --trace-poses` in the loaded benchmark.
   per iteration handle group shrinkage and convergence. The planar
   projection computes all 72 double-precision beam powers per frequency
   and time slice and stores just the maximum and first winning index.
+  Tiles of 64 and eight directions avoid padding the scan to 128.
+  The secondary transfer fit caches the outer products and pairwise
+  overlap of the steering vectors. Covariances still come from each
+  listener's current residual.
   The same calculation supports the short and medium secondary-direction
   checks. Each residual has its own steering grid. The short check also
   computes the primary ray directly for comparison with the winning ray.
@@ -305,6 +309,12 @@ Use `--yaw-compensation --trace-poses` in the loaded benchmark.
   rules of the eager solver. PyTorch performs
   the matrix operations and provides the CUDA path without Triton. Reduction
   order can differ. Compare masks and directions as well as fit tolerances.
+- In four-channel planar adaptive CUDA mode, motion and refinement
+  use the same four raw 25 ms beam maps within a read. Whitening and
+  spectral weighting scale all microphones equally in each frequency
+  bin. Apply the squared weight to the beam and input powers before
+  summing over frequency. This avoids steering the same signals twice.
+  The scalar reference still projects the weighted signals independently.
 - History, activity, reset and public observation buffers remain outside the
   adaptive graph. Stateless initialization warms FFTs and solvers without
   advancing clocks. Budget memory and report setup time separately.
@@ -385,6 +395,8 @@ for the original validation scope.
 
 ## Version Notes
 
+- December 16, 2026. Reused beam powers and fixed steering terms for
+  four-channel planar CUDA localization.
 - December 15, 2026. Added opt-in parallel native room processing.
 - December 15, 2026. Added optional owned PCM history and independent readers.
 

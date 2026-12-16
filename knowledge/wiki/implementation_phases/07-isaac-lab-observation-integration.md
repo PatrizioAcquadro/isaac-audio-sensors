@@ -128,6 +128,12 @@ grids, silence, ties and partially filled tiles. A December 16 follow-up
 moved full collection of startup objects to worker initialization after
 traces showed coincident collection pauses in independent rooms.
 
+A second December 16 update [reused CUDA steering calculations](../topics/isaac-lab-integration.md#cuda-execution)
+within a read and split the 72-direction search into two unpadded tiles.
+Dense CUDA comparisons covered weighted and unweighted powers, zero
+weights, silence and residual scans at the azimuth wrap. Each listener
+still computes its own motion decisions and secondary-source evidence.
+
 ## Artifacts
 
 The [36-recording reference](../experiments/lab-perception-runtime.md)

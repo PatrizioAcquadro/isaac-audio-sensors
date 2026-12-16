@@ -46,7 +46,7 @@ def stereo_tables(positions):
     return grid, np.degrees(rays) % 360, np.hanning(400), diffuse
 
 
-def responses(xp, samples, grid, window):
+def responses(xp, samples, grid, window, *, paired_response=None):
     """Pool 25 ms steered powers by RMS and excess over diffuse response."""
     m = samples.shape[1]
     # The last four slices define current support. Only stereo can also
@@ -56,14 +56,17 @@ def responses(xp, samples, grid, window):
     power = (xp.abs(spectrum) ** 2).mean(1, keepdims=True)
     # Soft whitening retains evidence in broadband transients without giving
     # empty bins the same weight as the few occupied bins of a narrow tone.
-    white = spectrum / xp.sqrt(power + 0.1 * power.mean(-1, keepdims=True) + 1e-15)
+    scale = xp.sqrt(power + 0.1 * power.mean(-1, keepdims=True) + 1e-15)
 
     def beam(x):
         y = xp.einsum("fmg,bmtf->btfg", grid.conj(), x)
         energy = m * (xp.abs(x) ** 2).sum((1, 3))
         return (xp.abs(y) ** 2).sum(2) / xp.clip(energy[..., None], 1e-20, None)
 
-    raw, broad = beam(spectrum), beam(white)
+    if paired_response is None:
+        raw, broad = beam(spectrum), beam(spectrum / scale)
+    else:
+        raw, broad = paired_response(spectrum, grid, 1 / scale)
     excess = xp.clip((m * xp.amax(raw, -1) - 1) / (m - 1), 0, 1)
     weight = xp.sqrt(xp.amax((frames**2).mean(-1), 1)) * excess**2
 
@@ -395,9 +398,12 @@ def refine(
     field=None,
     compensated_tone=None,
     project=None,
+    recent_responses=None,
 ):
     """Qualify the long-window fit and recover a missing recent primary."""
-    raw, broad, slices, spectrum = responses(xp, samples[:, :, -1600:], grid, window)
+    if recent_responses is None:
+        recent_responses = responses(xp, samples[:, :, -1600:], grid, window)
+    raw, broad, slices, spectrum = recent_responses
     m = samples.shape[1]
     power = (samples[:, :, -1600:].reshape(-1, m, 4, 400) ** 2).mean(-1)
     changing = xp.amax(power, (1, 2)) > 4 * xp.amin(xp.amax(power, 1), 1)

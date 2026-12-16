@@ -144,6 +144,34 @@ def select_peaks(scores, eligible, exclusion, centers, allowed, separated):
 
 
 @triton.jit
+def _scan(
+    waves,
+    steering,
+    row,
+    freq,
+    grid,
+    t,
+    ray,
+    bands: tl.constexpr,
+    times: tl.constexpr,
+    rays: tl.constexpr,
+):
+    re = tl.full((4, rays), 0.0, tl.float64)
+    im = tl.full((4, rays), 0.0, tl.float64)
+    for mic in tl.static_range(4):
+        i = (((row // bands * 4 + mic) * bands + freq) * times + t) * 2
+        j = ((grid * 4 + mic) * 72 + ray) * 2
+        a = tl.load(waves + i, t < times, 0.0)
+        b = tl.load(waves + i + 1, t < times, 0.0)
+        c = tl.load(steering + j)
+        d = tl.load(steering + j + 1)
+        re += a[:, None] * c[None, :] + b[:, None] * d[None, :]
+        im += b[:, None] * c[None, :] - a[:, None] * d[None, :]
+    energy = re * re + im * im
+    return tl.max(energy, 1, return_indices=True)
+
+
+@triton.jit
 def _project(
     waves,
     steering,
@@ -157,22 +185,18 @@ def _project(
     # inner products in registers and return only the first maximizing ray.
     row = tl.program_id(0)
     freq = row % bands
-    ray = tl.arange(0, 128)
     t = tl.program_id(1) * 4 + tl.arange(0, 4)
     grid = row if per_row else freq
-    re = tl.full((4, 128), 0.0, tl.float64)
-    im = tl.full((4, 128), 0.0, tl.float64)
-    for mic in tl.static_range(4):
-        i = (((row // bands * 4 + mic) * bands + freq) * times + t) * 2
-        j = ((grid * 4 + mic) * 72 + ray) * 2
-        a = tl.load(waves + i, t < times, 0.0)
-        b = tl.load(waves + i + 1, t < times, 0.0)
-        c = tl.load(steering + j, ray < 72, 0.0)
-        d = tl.load(steering + j + 1, ray < 72, 0.0)
-        re += a[:, None] * c[None, :] + b[:, None] * d[None, :]
-        im += b[:, None] * c[None, :] - a[:, None] * d[None, :]
-    energy = re * re + im * im
-    peak, index = tl.max(energy, 1, return_indices=True)
+    # Two exact tiles avoid evaluating 56 padded directions. Retain the
+    # earlier tile on ties, including silence.
+    peak, index = _scan(
+        waves, steering, row, freq, grid, t, tl.arange(0, 64), bands, times, 64
+    )
+    tail, last = _scan(
+        waves, steering, row, freq, grid, t, 64 + tl.arange(0, 8), bands, times, 8
+    )
+    index = tl.where(tail > peak, 64 + last, index)
+    peak = tl.maximum(peak, tail)
     tl.store(power + row * times + t, peak, t < times)
     tl.store(winner + row * times + t, index, t < times)
 
@@ -192,6 +216,6 @@ def plane_waves(spectrum, steering):
         bands,
         times,
         steering.ndim == 4,
-        num_warps=4,
+        num_warps=2,
     )
     return power, winner

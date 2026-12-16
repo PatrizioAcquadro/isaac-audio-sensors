@@ -7,7 +7,10 @@ import torch
 
 from isaac_audio_sensors.core.plugins import _adaptive_localization as recent
 from isaac_audio_sensors.core.plugins import _dynamic_localization as dynamic_doa
-from isaac_audio_sensors.lab._torch_localizer import TorchEventLocalizer
+from isaac_audio_sensors.lab._torch_localizer import (
+    TorchEventLocalizer,
+    paired_response,
+)
 from isaac_audio_sensors.lab.audio_array_sensor_data import AudioArraySensorData
 
 _TONE_SAMPLES = 8000  # 20 consecutive 25 ms slices at 16 kHz.
@@ -254,8 +257,20 @@ class TorchPerception:
                 self._capture_adaptive()
 
     def _adaptive_directions(self, samples, yaw=None):
+        # Both the motion quiet check and adaptive refinement use the last
+        # four Hann slices on exactly the same frequency and bearing grid.
+        recent_responses = None
+        if self.localizer.dynamic and samples.is_cuda:
+            recent_responses = recent.responses(
+                torch,
+                samples[:, :, -1600:].double(),
+                self.localizer.steering[::2],
+                self.short_window,
+                paired_response=paired_response,
+            )
         vectors, mask = self.localizer.localize(
-            samples[:, :, -self.localizer.context_samples :]
+            samples[:, :, -self.localizer.context_samples :],
+            recent_power=recent_responses[2] if recent_responses is not None else None,
         )
         vectors, mask, confidence = recent.refine(
             torch,
@@ -268,6 +283,7 @@ class TorchPerception:
             three_d=self.localizer.three_d,
             vote_window=self.vote_window,
             project=self.localizer.planar_projection,
+            recent_responses=recent_responses,
             field=self.field,
             compensated_tone=(
                 _rotating_tone(samples, yaw, self.localizer, self.short_window)

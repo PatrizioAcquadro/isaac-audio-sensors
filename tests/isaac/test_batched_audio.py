@@ -1229,3 +1229,46 @@ def test_planar_projection_matches_dense_power_and_first_peak(cuda):
         reference, expected = response.abs().square().max(dim=-2)
         torch.testing.assert_close(power, reference, atol=1e-9, rtol=1e-12)
         assert torch.equal(winner, expected)
+
+
+def test_cached_planar_power_matches_independent_dense_scans(cuda):
+    from isaac_audio_sensors.lab._torch_localizer import _TransferGrid, paired_response
+
+    localizer = TorchEventLocalizer(
+        np.array(LAYOUTS[1]),
+        device=cuda,
+        context_duration_s=0.2,
+        dereverberation_enabled=False,
+        spatial_coherence_threshold=0.98,
+        peak_contrast=True,
+        dynamic=True,
+    )
+    rng = np.random.default_rng(72)
+    grid = localizer.steering[::2]
+    shape = (3, 4, 6, len(grid))
+    x = torch.tensor(rng.normal(size=shape) + 1j * rng.normal(size=shape), device=cuda)
+    x[0].zero_()
+    weights = torch.tensor(rng.random((3, 1, 6, len(grid))), device=cuda)
+    weights[1, :, ::2] = 0
+    for y, actual in zip(
+        (x, x * weights), paired_response(x, grid, weights), strict=True
+    ):
+        beam = torch.einsum("fmg,bmtf->btfg", grid.conj(), y)
+        power = 4 * y.abs().square().sum((1, 3))
+        expected = beam.abs().square().sum(2) / power[..., None].clamp_min(1e-20)
+        torch.testing.assert_close(actual, expected, atol=1e-12, rtol=1e-12)
+
+    # Residual projections must suppress the anchor itself, including a
+    # silent row and anchors on either side of the circular grid boundary.
+    unit = grid * 0.5
+    peaks = torch.tensor([0, 71, 21], device=cuda)
+    anchor = unit.permute(2, 0, 1)[peaks]
+    waves = x.permute(0, 3, 1, 2)
+    covariance = waves @ waves.mH
+    energy = waves.abs().square().sum((2, 3))
+    norm = 1 - (anchor.conj().unsqueeze(2) @ unit).squeeze(2).abs().square()
+    fit = (unit.conj() * (covariance @ unit)).sum(2).real
+    fit = torch.where(norm > 1e-12, fit / norm.clamp_min(1e-12), 0)
+    expected = fit.clamp_min(0).minimum(energy[..., None]).sum(1)
+    actual = _TransferGrid(unit)(peaks, covariance, energy)
+    torch.testing.assert_close(actual, expected, atol=1e-9, rtol=1e-12)
