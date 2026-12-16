@@ -50,14 +50,12 @@ class Pose3D:
             as_vector3(self.position_m, "Pose3D.position_m"),
         )
         if self.orientation_xyzw is not None:
-            object.__setattr__(
-                self,
-                "orientation_xyzw",
-                as_quaternion_xyzw(
-                    self.orientation_xyzw,
-                    "Pose3D.orientation_xyzw",
-                ),
-            )
+            # Re-normalizing an already unit-length trace can change its last
+            # bit and make a canonical recording fail exact round-trip checks.
+            raw = tuple(float(x) for x in self.orientation_xyzw)
+            normalized = as_quaternion_xyzw(raw, "Pose3D.orientation_xyzw")
+            unit = abs(math.hypot(*raw) - 1.0) <= 4 * math.ulp(1.0)
+            object.__setattr__(self, "orientation_xyzw", raw if unit else normalized)
 
     @classmethod
     def from_array(cls, array: MicrophoneArraySpec) -> Pose3D:

@@ -243,3 +243,14 @@ def test_confidence_availability_survives_json(confidence):
     payload["schema_version"] = "ias.audio_sensor_frame.v3"
     with pytest.raises(ValueError, match="schema_version"):
         frame_from_trace_dict(payload)
+
+
+def test_moving_mount_pose_survives_exact_trace_round_trip():
+    # A float32 yaw from the Lab mount at the first 30 Hz read.
+    pose = Pose3D(
+        position_m=(0.1, 0.0, 0.15),
+        orientation_xyzw=(0, 0, 0.010903547517955303, 0.9999405741691589),
+    )
+    frame = replace(_contract_frame(), array_pose=pose)
+    payload = frame_to_trace_dict(frame)
+    assert frame_to_trace_dict(frame_from_trace_dict(payload)) == payload

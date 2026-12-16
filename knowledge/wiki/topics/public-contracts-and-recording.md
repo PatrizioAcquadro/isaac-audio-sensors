@@ -247,7 +247,10 @@ The frame's `array_pose` is the mounted receiver pose at the last acquisition
 update in world meters and XYZW. The `lab` diagnostics retain the sensor episode,
 half-open sample range, truncation counts and episode physics time
 `acquisition_time_s`. That time can lead the sample endpoint by a fraction of
-one sample. Neither the pose nor physics time enters the policy projection. Unavailable scores stay absent. Lab exposes ambiguity as
+one sample. Neither the pose nor physics time enters the policy projection.
+`Pose3D` preserves quaternions already at unit length within four binary64
+units of rounding at one. This prevents last-bit changes during canonical
+trace replay. Other valid rotations are normalized as before. Unavailable scores stay absent. Lab exposes ambiguity as
 a Boolean, so the frame records only generic ambiguity. With electronics
 enabled, clipping over the whole interval is unknown. The latest acquisition
 flag alone cannot describe a multi-tick interval. Pass labels separately to

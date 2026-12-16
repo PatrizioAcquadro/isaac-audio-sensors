@@ -165,3 +165,8 @@ in the recording contract and the Phase 05 and 06 version notes.
 
 Updated the entity and recording guides and Phase 07 with the tested Lab 3
 quaternion convention, initialization order and acquisition pose.
+
+## 2026-12-15 — update: Preserve canonical rotating poses
+
+Documented the last-bit quaternion round-trip defect exposed by the rover.
+A regression reproduces the original rejection and checks exact frame equality.
