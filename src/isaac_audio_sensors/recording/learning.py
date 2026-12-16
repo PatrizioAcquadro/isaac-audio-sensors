@@ -16,6 +16,7 @@ from isaac_audio_sensors.recording.loader import (
     DatasetLayoutError,
     LoadedFrame,
     SessionDataset,
+    _float_pcm,
 )
 from isaac_audio_sensors.recording.splits import DatasetSplitError, SplitKind
 from isaac_audio_sensors.recording.truth import AnnotationRecord, FrameTruth
@@ -184,12 +185,7 @@ class LearningDataset:
 
 
 def _learning_audio(dataset: SessionDataset, record: LoadedFrame) -> np.ndarray:
-    audio = dataset.read_frame_audio(record)
-    if audio.dtype == np.int16:
-        audio = audio.astype(np.float32) / np.float32(32768)
-    elif audio.dtype == np.int32:
-        # The loader returns left-aligned PCM24 in int32 containers.
-        audio = audio.astype(np.float32) / np.float32(2147483648)
+    audio = _float_pcm(dataset.read_frame_audio(record))
     if not np.isfinite(audio).all():
         raise DatasetLayoutError(
             f"dataset {dataset.manifest.dataset_id} frame "

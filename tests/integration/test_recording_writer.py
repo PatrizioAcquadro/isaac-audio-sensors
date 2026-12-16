@@ -93,6 +93,7 @@ def test_cancel_publishes_only_verified_shards(tmp_path):
         ("time_window", "time_window"),
         ("microphones", "microphone_ids"),
         ("validity", "channel_validity"),
+        ("signal", "signal diagnostics"),
     ),
 )
 def test_recorder_rejects_signal_block_mismatches_and_accounts_drop(
@@ -104,7 +105,9 @@ def test_recorder_rejects_signal_block_mismatches_and_accounts_drop(
     recorder.begin_episode("scene", "env", "scene")
     frame = recording_frame(0, 0)
     block = signal_block_for_frame(frame, frame_audio(0))
-    if mismatch == "array":
+    if mismatch == "signal":
+        frame = replace(frame, diagnostics={"signal": {}})
+    elif mismatch == "array":
         block = replace(block, array_id="other")
     elif mismatch == "producer":
         block = replace(block, producer_id="other")
@@ -296,3 +299,13 @@ def test_replaced_published_audio_with_updated_marker(tmp_path, cancel):
     with pytest.raises(SessionRecorderError, match="published shard inventory"):
         writer.cancel() if cancel else writer.finalize()
     assert not (root / "manifest.json").exists()
+
+
+def test_missing_signal_metadata_does_not_invent_geometry():
+    from isaac_audio_sensors.recording import DatasetLayoutError
+
+    dataset = SessionDataset.open("tests/fixtures/recording/session")
+    record = next(dataset.iter_records())
+    with pytest.raises(DatasetLayoutError, match="signal metadata"):
+        dataset.read_signal_block(record)
+    assert dataset.read_frame_audio(record).shape == (4, 400)

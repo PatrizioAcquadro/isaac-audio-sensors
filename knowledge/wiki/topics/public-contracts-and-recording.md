@@ -203,6 +203,22 @@ integer output of `SessionDataset.read_frame_audio()` to float and divide
 by 32,768 first. Check the manifest dtype before applying any scaling.
 For learning, use the dataset API's normalized waveforms.
 
+### Reusing a recording for perception
+
+Use `dataset = SessionDataset.open(path)` and pass each record from
+`dataset.iter_records()` to `dataset.read_signal_block(record)`. This restores
+one immutable float32 mixture in manifest order. It uses the original frame
+window and provenance, local geometry, validity, clipping, sample clock and
+discontinuity. Integer FLAC uses the same unit conversion as learning samples.
+Reconstruction excludes observations, poses, acquisition diagnostics, truth
+and annotations. Reset stateful estimators at episode starts and explicit
+reset markers as well as signal breaks.
+
+Both fixed and measured writers now retain the block's signal metadata and
+reject conflicts. For older records without it, missing PCM or incompatible
+metadata, reconstruction raises `DatasetLayoutError`. Use `read_frame_audio`
+for raw samples and supply independently verified geometry if needed.
+
 ### Recording from Isaac Lab
 
 Enable the [entity waveform history](isaac-lab-integration.md#received-audio-on-cuda)

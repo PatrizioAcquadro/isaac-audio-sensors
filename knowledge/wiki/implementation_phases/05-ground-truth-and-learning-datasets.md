@@ -53,6 +53,9 @@ Historical schema versions are not parallel runtime formats. See the current con
 The December 15, 2026 follow-up adds [measured intervals](../topics/public-contracts-and-recording.md#measured-intervals)
 and exposes the episode sample range separately from the packed shard range.
 
+The later paper 4E work [restores observed blocks](../topics/public-contracts-and-recording.md#reusing-a-recording-for-perception)
+from sessions and checks fixed-window signal metadata on write. No schema changed.
+
 ## Artifacts
 
 Recording/replay, supervision alignment, split/leakage and loader tests passed. [[topics/public-contracts-and-recording|Public Contracts and Recording]] owns schemas, learning samples and validation semantics.

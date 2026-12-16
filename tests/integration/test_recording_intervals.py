@@ -100,7 +100,9 @@ def test_measured_gaps_and_invalid_joins(tmp_path):
     assert session.append_frame(*interval(2, 50, 119)).accepted
     session.end_episode()
     session.finalize()
-    frames = list(SessionDataset.open(path).iter_records())
+    dataset = SessionDataset.open(path)
+    frames = list(dataset.iter_records())
+    assert dataset.read_signal_block(frames[1]).discontinuity
     assert frames[1].audio_start_sample == 31
     assert frames[1].episode_sample_range == (32, 50)
     assert frames[2].audio_end_sample == 118
@@ -112,7 +114,8 @@ def test_measured_gaps_and_invalid_joins(tmp_path):
     assert validate_dataset(path).error_count
 
 
-def test_variable_flac(tmp_path):
+@pytest.mark.parametrize("dtype", ["int16", "int24"])
+def test_variable_flac(tmp_path, dtype):
     pytest.importorskip("soundfile")
     path = tmp_path / "session"
     session = SessionRecorder(path, interval_config(), **recorder_kwargs())
@@ -123,7 +126,14 @@ def test_variable_flac(tmp_path):
         ).accepted
     session.end_episode()
     session.finalize()
-    output = export_session_flac(path, tmp_path / "flac", dataset_id="converted")
+    output = export_session_flac(
+        path, tmp_path / "flac", dataset_id="converted", dtype=dtype
+    )
+    dataset = SessionDataset.open(output)
+    for item in dataset.iter_records():
+        a, b = item.episode_sample_range
+        restored = dataset.read_signal_block(item)
+        np.testing.assert_array_equal(restored.samples, interval(0, a, b)[1].samples)
     assert not validate_dataset(output).error_count
     for a, b in zip(
         LearningDataset.open([path]).iter_samples(),

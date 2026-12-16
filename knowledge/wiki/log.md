@@ -155,3 +155,8 @@ recovery and limits of the long-run result.
 Verified page indexing, wiki links, headings, cited symbols, benchmark
 options, phase notes, results and whitespace. Confirmed the source package
 matches the final wheel revision. The raw tree is unchanged.
+
+## 2026-12-15 — update: Restore observed signal blocks from recordings
+
+Documented manifest ordering, signal metadata checks and standalone replay
+in the recording contract and the Phase 05 and 06 version notes.

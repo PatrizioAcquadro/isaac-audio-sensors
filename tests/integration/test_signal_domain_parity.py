@@ -15,7 +15,6 @@ from isaac_audio_sensors.core.plugins.standard_doa import MaintainedDoaEstimator
 from isaac_audio_sensors.core.types import (
     AudioSceneSnapshot,
     AudioTimeWindow,
-    MicrophoneSignalBlock,
 )
 from isaac_audio_sensors.recording import (
     CreationProvenance,
@@ -154,29 +153,12 @@ def test_producer_parity_and_recorded_fault_replay(layout, rate, tmp_path, movin
         actual = frame_to_trace_dict(item.frame)
         assert actual["observations"] == expected["observations"]
         assert actual["diagnostics"] == expected["diagnostics"]
-        audio = dataset.read_frame_audio(item)
-        np.testing.assert_array_equal(audio, original.samples)
-        metadata = item.frame.diagnostics["signal"]
-        replayed = MicrophoneSignalBlock(
-            samples=audio,
-            microphone_ids=ids,
-            microphone_positions_m=tuple(
-                metadata["microphone_positions_m"][m] for m in ids
-            ),
-            array_id=item.frame.array_id,
-            sample_rate_hz=rate,
-            time_window=AudioTimeWindow(
-                start_time_s=item.frame.start_time_s,
-                end_time_s=item.frame.end_time_s,
-                frame_index=item.frame.frame_index,
-            ),
-            clock_domain=metadata["clock_domain"],
-            discontinuity=metadata["discontinuity"],
-            channel_validity=tuple(item.frame.channel_validity[m] for m in ids),
-            channel_clipping=tuple(metadata["channel_clipping"][m] for m in ids),
-            producer_id=item.frame.producer_id,
-            provenance=item.frame.provenance,
-        )
+        replayed = dataset.read_signal_block(item)
+        np.testing.assert_array_equal(replayed.samples, original.samples)
+        assert replayed.time_window == original.time_window
+        assert replayed.signal_diagnostics() == original.signal_diagnostics()
+        assert replayed.channel_validity == original.channel_validity
+        assert not replayed.samples.flags.writeable
         frame = replay_pipeline.process(replayed, array, frame_id=item.frame.frame_id)
         assert frame_to_trace_dict(frame)["observations"] == expected["observations"]
     resets = [e for e in replay_session(tmp_path / "session") if e.kind == "reset"]

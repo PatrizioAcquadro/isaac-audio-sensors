@@ -525,11 +525,11 @@ class SessionRecorder:
                     raise ValueError(
                         "signal_block.channel_validity disagrees with frame"
                     )
+                signal = _serialize(signal_block.signal_diagnostics())
+                diagnostics = payload["diagnostics"]
+                if diagnostics.setdefault("signal", signal) != signal:
+                    raise ValueError("signal diagnostics disagree with the block")
                 if self._variable:
-                    signal = _serialize(signal_block.signal_diagnostics())
-                    diagnostics = payload["diagnostics"]
-                    if diagnostics.setdefault("signal", signal) != signal:
-                        raise ValueError("signal diagnostics disagree with the block")
                     sample_range(
                         payload, self._interval_end, signal_block.samples.shape[1]
                     )

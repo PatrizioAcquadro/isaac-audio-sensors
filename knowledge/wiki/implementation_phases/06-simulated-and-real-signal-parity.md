@@ -61,3 +61,7 @@ Strong-source directions are broadly consistent; weak-level activity differs mat
 2026-12-14. The later [[experiments/sdk-paper-acoustics|systems paper study]]
 adds standalone paired WAV replay and capture checks. It leaves the original
 signal contract, raw recordings and device configuration unchanged.
+
+2026-12-15. The producer parity test now uses the public
+[signal reader](../topics/public-contracts-and-recording.md#reusing-a-recording-for-perception)
+for simulated and external PCM, including clipping and stream breaks.

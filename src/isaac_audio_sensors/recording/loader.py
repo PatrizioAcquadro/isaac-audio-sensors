@@ -21,7 +21,11 @@ import numpy as np
 
 from isaac_audio_sensors.core.exceptions import OptionalDependencyUnavailable
 from isaac_audio_sensors.core.io.traces import frame_from_trace_dict
-from isaac_audio_sensors.core.types import AudioSensorFrame
+from isaac_audio_sensors.core.types import (
+    AudioSensorFrame,
+    AudioTimeWindow,
+    MicrophoneSignalBlock,
+)
 from isaac_audio_sensors.recording import _shards
 from isaac_audio_sensors.recording._intervals import sample_range, variable_intervals
 from isaac_audio_sensors.recording._records import (
@@ -258,6 +262,46 @@ class SessionDataset:
         return self.read_shard_audio(
             item.shard_id, item.audio_start_sample, item.audio_end_sample
         )
+
+    def read_signal_block(self, item: LoadedFrame) -> MicrophoneSignalBlock:
+        """Restore the observed mixture in manifest order, without supervision.
+
+        Use a record from this session. Respect episode boundaries and reset
+        markers separately from the producer's signal discontinuity flag.
+        Older frames without signal metadata remain readable as raw audio.
+        """
+        samples = _float_pcm(self.read_frame_audio(item))
+        frame = item.frame
+        ids = self.manifest.channel_order
+        try:
+            signal = frame.diagnostics["signal"]
+            if signal["amplitude_reference"] != 1.0:
+                raise ValueError("Expected unit amplitude reference.")
+            positions = signal["microphone_positions_m"]
+            clipping = signal["channel_clipping"]
+            return MicrophoneSignalBlock(
+                samples=samples,
+                microphone_ids=ids,
+                microphone_positions_m=tuple(positions[m] for m in ids),
+                channel_validity=tuple(frame.channel_validity[m] for m in ids),
+                channel_clipping=tuple(clipping[m] for m in ids),
+                array_id=frame.array_id,
+                sample_rate_hz=frame.sample_rate_hz,
+                time_window=AudioTimeWindow(
+                    start_time_s=frame.start_time_s,
+                    end_time_s=frame.end_time_s,
+                    frame_index=frame.frame_index,
+                ),
+                clock_domain=signal["clock_domain"],
+                discontinuity=signal["discontinuity"],
+                producer_id=frame.producer_id,
+                provenance=frame.provenance,
+            )
+        except (KeyError, TypeError, ValueError) as exc:
+            raise DatasetLayoutError(
+                f"Frame {item.dataset_frame_index} lacks usable signal metadata "
+                f"or PCM ({exc}). Use read_frame_audio for raw samples."
+            ) from exc
 
     def read_shard_audio(
         self, shard_id: str, start_sample: int, end_sample: int
@@ -568,6 +612,15 @@ class SessionDataset:
         marker = verified.marker
         self._verified_markers[shard.shard_id] = marker
         return marker
+
+
+def _float_pcm(audio: np.ndarray) -> np.ndarray:
+    if audio.dtype == np.int16:
+        audio = audio.astype(np.float32) / np.float32(32768)
+    elif audio.dtype == np.int32:
+        # The loader returns left-aligned PCM24 in int32 containers.
+        audio = audio.astype(np.float32) / np.float32(2147483648)
+    return audio
 
 
 def _decoded_audio_dtype(declared_dtype: str) -> np.dtype[Any]:
