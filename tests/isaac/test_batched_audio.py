@@ -1083,6 +1083,12 @@ def test_rotating_tone_uses_only_relative_yaw_and_continuous_pcm(cuda):
     p.reset(ids[:1])
     assert estimate()[1].tolist() == [False, True]
     assert torch.isnan(p.yaw_history[0]).all()
+    # One 60 Hz tilted block can fit entirely between two 25 ms centers.
+    # It must still break the track after the receiver returns to level.
+    saved = p.yaw_history[1, -534:-267].clone()
+    p.yaw_history[1, -534:-267] = torch.nan
+    assert not estimate()[1].any()
+    p.yaw_history[1, -534:-267] = saved
     # A tilted receiver interrupts the level-array fit.
     q[1] = torch.tensor([1.0, 0.0, 0.0, 0.0], device=cuda)
     p.ingest(ids, tone, counts, array_quats_xyzw=q)

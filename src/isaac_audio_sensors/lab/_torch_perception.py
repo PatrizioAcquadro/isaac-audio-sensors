@@ -28,7 +28,8 @@ def _rotating_tone(samples, yaw, localizer, window):
     valid = (energy > 0.25 * power.sum(2)) & (
         energy > 0.05 * energy.amax(1, keepdim=True)
     )
-    valid &= torch.isfinite(delta)
+    # A tilted acquisition can fall between slice centers at 60 Hz.
+    valid &= torch.isfinite(yaw.reshape(len(samples), -1, 400)).all(-1)
     keep = valid.flip(1).cumprod(1).flip(1)
     scores = (wave @ localizer.steering[::2][band].conj()).abs().square()
     rays = localizer.vectors[scores.argmax(2)]
