@@ -2,8 +2,11 @@
 
 ## Runtime Initialization
 
-You can import `isaac_audio_sensors.lab` before starting Isaac. Initialize
-`AppLauncher` before resolving Lab classes. `AudioArraySensorCfg` and
+You can import `isaac_audio_sensors.lab` before starting Isaac. Start the
+simulation before resolving the sensor classes. The [moving robot
+example](../../../examples/isaac_lab/robot_audio.md) uses Lab 3
+`launch_simulation` and captures three environments with a shared camera.
+`AudioArraySensorCfg` and
 `AudioArraySensor` inherit from `SensorBaseCfg` and `SensorBase`.
 
 Choose `bind_entities` for live poses and CUDA perception. Choose

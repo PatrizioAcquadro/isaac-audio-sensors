@@ -12,7 +12,15 @@ from isaac_audio_sensors.recording import (
 )
 
 
-def open_session(path, sensor, *, background=False, shard_frames=10):
+def open_session(
+    path,
+    sensor,
+    *,
+    background=False,
+    shard_frames=10,
+    tool_name="live_waveform",
+    session_id=None,
+):
     audio = sensor.read_audio(1)
     width = audio.sample_rate_hz * sensor.cfg.update_period
     timing = (
@@ -24,8 +32,8 @@ def open_session(path, sensor, *, background=False, shard_frames=10):
     return recorder(
         path,
         dict(
-            dataset_id=path.name,
-            session_id=path.name,
+            dataset_id=session_id or path.name,
+            session_id=session_id or path.name,
             backend_id=sensor.cfg.backend,
             runtime_profile="waveform_fidelity",
             sample_rate_hz=audio.sample_rate_hz,
@@ -38,7 +46,7 @@ def open_session(path, sensor, *, background=False, shard_frames=10):
             split_grouping_key="scene_id",
         ),
         creation=CreationProvenance(
-            tool_name="live_waveform",
+            tool_name=tool_name,
             tool_version=__version__,
             backend_id=sensor.cfg.backend,
             estimator_id="lab",

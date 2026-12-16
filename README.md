@@ -104,6 +104,10 @@ RMS and 10 Hz bearings on CUDA. Record into a new directory and replay with
 the core interpreter. The [recording guide](knowledge/wiki/topics/public-contracts-and-recording.md#recording-from-isaac-lab)
 explains intervals, reset and recovery.
 
+To bring your own estimator, follow the [moving rover and stereo head guide](examples/isaac_lab/robot_audio.md).
+Use a matching development wheel to compare two providers, stream CUDA audio,
+record synchronized images and replay the same microphone samples outside Isaac.
+
 On main, the [streaming example](examples/isaac_lab/streaming_session.py)
 records 60 Hz intervals at 16 kHz with an independent 20 Hz reader.
 It resets one of two environments during sound. Use the same development

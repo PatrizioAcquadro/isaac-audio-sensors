@@ -13,6 +13,11 @@ install that covers your experiment.
 | Kit UI | [Extracted Linux archive](validation-and-release.md#offline-kit-archive), Kit with Python 3.12, NumPy and typing extensions | Enable the extension and open its window |
 | Prepared USD Geometry | [Separate qualified builds](geometry-acoustics.md#build-the-qualified-providers) and a USD runtime | Verify both provider paths before loading a scene |
 
+For a working robot example on main, use the [moving rover and stereo head
+guide](../../../examples/isaac_lab/robot_audio.md). It covers a matching local
+wheel, live and offline model inputs, selective resets, synchronized images
+and a provider swap. Use the development build for both capture and replay.
+
 ## Check dependencies
 
 Run `python -m isaac_audio_sensors capabilities` in the interpreter that will

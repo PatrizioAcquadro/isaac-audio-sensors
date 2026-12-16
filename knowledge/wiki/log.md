@@ -170,3 +170,9 @@ quaternion convention, initialization order and acquisition pose.
 
 Documented the last-bit quaternion round-trip defect exposed by the rover.
 A regression reproduces the original rejection and checks exact frame equality.
+
+## 2026-12-15 — update: Attach, record and replay two robot mounts
+
+Linked the runnable rover and stereo head from both setup guides. The examples
+use the installed SDK for synchronized acquisition, external inference, matched
+provider comparisons and selective resets.

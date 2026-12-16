@@ -35,3 +35,22 @@ def test_public_example_runs_against_installed_package(relative_path):
         result = ast.literal_eval(completed.stdout.strip())
         assert result["estimated_bearing_deg"] is None
         assert result["candidate_bearing_deg"] == (0.0, 180.0)
+
+
+def test_replacement_scan_preserves_stereo_ambiguity(monkeypatch):
+    import numpy as np
+
+    monkeypatch.syspath_prepend(str(REPOSITORY_ROOT / "examples" / "isaac_lab"))
+    from beam_scan import BeamScan, EnergyGate
+
+    pair = ((0, -0.08, 0), (0, 0.08, 0))
+    scan = BeamScan(pair, 16000)
+    probe = np.random.default_rng(42).normal(0, 0.1, scan.width)
+    samples = np.stack([probe, probe])
+    assert not EnergyGate().detect(np.zeros_like(samples), 16000).active
+    assert not scan.localize(samples[:, :-1], pair, 16000)[0]
+    assert not scan.localize(samples[:1], pair[:1], 16000)[0]
+    (event,), _ = scan.localize(samples, pair, 16000)
+    assert event.estimated_bearing_deg is None
+    assert event.bearing_confidence is None
+    assert set(event.candidate_bearing_deg) == {0, 180}
