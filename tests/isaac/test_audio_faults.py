@@ -192,9 +192,9 @@ def test_large_jump_is_a_gap_and_not_a_large_padded_block(audio, monkeypatch):
     widths = []
     ingest = backend.perception.ingest
 
-    def capture(ids, values, counts):
+    def capture(ids, values, counts, **kwargs):
         widths.append(values.shape[-1])
-        return ingest(ids, values, counts)
+        return ingest(ids, values, counts, **kwargs)
 
     monkeypatch.setattr(backend.perception, "ingest", capture)
     times = torch.tensor([10.0, 0.05], dtype=torch.float64, device="cuda:0")

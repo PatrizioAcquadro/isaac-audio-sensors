@@ -222,9 +222,18 @@ def test_cfg_and_data_contract_are_minimal_and_fixed_shape():
         AudioArraySensor._require_history(disabled)
     scalar = SimpleNamespace(
         is_initialized=False,
-        cfg=SimpleNamespace(energy_threshold_dbfs=-60, audio_history_samples=1600),
+        cfg=AudioArraySensorCfg(
+            prim_path="/World/Audio",
+            energy_threshold_dbfs=-60,
+            audio_history_samples=1600,
+        ),
     )
     with pytest.raises(ValueError, match="bind_entities"):
+        AudioArraySensor.bind_reference(scalar, [], [])
+    assert cfg.localization_yaw_compensation is False
+    scalar.cfg.audio_history_samples = 0
+    scalar.cfg.localization_yaw_compensation = True
+    with pytest.raises(ValueError, match="Yaw compensation requires bind_entities"):
         AudioArraySensor.bind_reference(scalar, [], [])
     assert cfg.doa_enabled is False
     assert cfg.localization_context_s == 0.75
