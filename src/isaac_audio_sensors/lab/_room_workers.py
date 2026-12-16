@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import gc
 import multiprocessing
 from contextlib import ExitStack, suppress
 from dataclasses import dataclass, replace
@@ -68,6 +69,13 @@ def _serve(pipe, objects, options, layout, provider_type):
                 )
                 stack.callback(producer.close)
                 rooms[slot] = producer
+            # In this private process, dependencies and the room owners
+            # live until shutdown. Keep them out of full cyclic scans,
+            # which otherwise stall simultaneous listeners. New streams
+            # and per-update objects remain subject to ordinary collection.
+            gc.collect()
+            gc.freeze()
+            stack.callback(gc.unfreeze)
             pipe.send(None)
             while (request := pipe.recv()) is not None:
                 resets, jobs = request

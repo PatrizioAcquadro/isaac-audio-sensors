@@ -231,6 +231,10 @@ Start the application under `if __name__ == "__main__":` in an importable
 script. Keep Kit startup and scene construction inside that guard.
 Allow host RAM for separate Python runtimes and native providers. Limit
 OpenMP and OpenBLAS to one thread per process when comparing worker counts.
+Before reporting readiness, each private process collects startup garbage
+and freezes the remaining startup objects for its lifetime. Cyclic collection
+remains active for streams and later updates. This avoids scanning imported
+modules on the audio deadline. The Lab process keeps its own GC settings.
 A selective reset clears only the requested streams. A failed worker or
 interrupted exchange closes the pool and raises. Reinitialize the sensor
 before continuing. Sensor shutdown joins its workers. The application

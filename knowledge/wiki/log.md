@@ -224,3 +224,8 @@ shutdown, and corrected cache invalidation after obstacle removal.
 
 Extended the planar projection to short and medium secondary-direction
 checks and documented the separate steering grids for residuals.
+
+## 2026-12-16 — update: Worker startup and collection pauses
+
+Recorded the separation between long-lived worker objects and streaming
+allocations. The Lab interpreter keeps its normal collection policy.

@@ -124,7 +124,9 @@ PCM against Core, partial reset, invalid poses, obstacle insertion and
 removal in one room, and worker shutdown. Propagation remains on CPU.
 The follow-up CUDA optimization applies the same planar projection to
 secondary-direction votes. Dense controls cover shared and row-specific
-grids, silence, ties and partially filled tiles.
+grids, silence, ties and partially filled tiles. A December 16 follow-up
+moved full collection of startup objects to worker initialization after
+traces showed coincident collection pauses in independent rooms.
 
 ## Artifacts
 
