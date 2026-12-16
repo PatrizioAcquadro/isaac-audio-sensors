@@ -7,14 +7,13 @@ from contextlib import ExitStack, suppress
 from dataclasses import dataclass, replace
 
 from isaac_audio_sensors.core.backends._analytic.signals import waveform_batch
+from isaac_audio_sensors.core.backends.base import get_backend
 from isaac_audio_sensors.core.types import (
     AcousticEnvironmentSpec,
     AudioSceneSnapshot,
     AudioSourceSpec,
     MicrophoneArraySpec,
 )
-from isaac_audio_sensors.isaac.acoustic_scene.propagation import GeometryAcoustics
-from isaac_audio_sensors.isaac.acoustic_scene.steam import SteamScene
 
 
 @dataclass(frozen=True)
@@ -56,15 +55,17 @@ class _PreparedRoom:
             self._synced = self.objects
 
 
-def _serve(pipe, objects, options, layout):
+def _serve(pipe, objects, options, layout, provider_type):
     with pipe, ExitStack() as stack:
         try:
             rooms = {}
             for slot, geometry in objects.items():
-                provider = SteamScene(options["geometry_config"].library_path)
+                provider = provider_type(options["geometry_config"].library_path)
                 stack.callback(provider.close)
                 room = _PreparedRoom(provider, geometry)
-                producer = GeometryAcoustics(acoustic_scene=room, **options)
+                producer = get_backend(
+                    "geometry_acoustics", acoustic_scene=room, **options
+                )
                 stack.callback(producer.close)
                 rooms[slot] = producer
             pipe.send(None)
@@ -111,7 +112,7 @@ class RoomWorkers:
                 with child:
                     worker = ctx.Process(
                         target=_serve,
-                        args=(child, objects, options, layout),
+                        args=(child, objects, options, layout, type(first.provider)),
                         daemon=True,
                     )
                     worker.start()
