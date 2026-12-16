@@ -498,3 +498,183 @@ This supports sustained real-time throughput on the measured system.
 Leave margin for individual misses, rendering variability, storage stalls,
 full collections and shutdown. A p99 within one tick for SDK readiness
 does not guarantee a deadline for every downstream consumer.
+
+## Before Phase 3E
+
+December 15, 2026. The development follow-up is in
+`build/validation/sdk-pre3e-20261215/`. See `REPORT.md`, `TABLES.md`,
+`COMMANDS.md` and `hashes.txt`. Preserve `attempts.csv` including launch
+failures. The raw reports, interval traces, session directories and
+standalone audits support the aggregate cost, deadline and quality tables.
+The predecessor is the streaming wheel from `df95c9b`. The first candidate used
+`b7a3e28` and the final candidate used `58f4b96`. All are 3.0.0.
+
+### What changed on the same machine
+
+A 4090 ran the same scripted motion, 64 bodies, four 16 kHz channels,
+third-order native Geometry, −65 dBFS noise, 60 Hz observations, two public
+readers, ten-frame background shards and 30 Hz shared 640 × 480 RGB-D.
+Both arms used CPU 4 on this i9-14900KF for measurement and spooled
+temporary traces before recording submission. The order was A, B, B, A. B includes the [receiver yaw input](sdk-adaptive-localization.md#simultaneous-rotation-translation-and-source-motion).
+The two 16-second repeats share speech, motion and seeds. Each excludes
+60 startup ticks for timing and 750 ms for quality.
+
+| Wheel | Active sets | Scheduled p95 / p99 (ms) | Late / 900 | Full tick p95 / p99 (ms) | Late / 900 | Close (ms) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| A | 383/470 | 15.82 / 20.86 | 27 | 17.23 / 22.10 | 88 | 521 |
+| B | 435/470 | 15.18 / 20.47 | 19 | 16.65 / 21.63 | 44 | 53 |
+| B retry | 435/470 | 14.87 / 16.72 | 10 | 16.16 / 18.90 | 30 | 53 |
+| A | 383/470 | 16.56 / 23.87 | 42 | 17.81 / 24.99 | 144 | 521 |
+
+All four trials passed scheduled p95. Both B trials also passed full-tick
+p95 including consumers. Full-tick p99 remained outside budget. A separate
+early control with the default scheduler reached 77.02 ms scheduled p95.
+Do not infer a typical speedup from this outlier. One attempted B launch
+failed during initialization with an illegal CUDA address, RTX errors
+and a failed cuFFT warmup. The initiating kernel is unknown. Standalone
+Compute Sanitizer reported zero errors on one- and four-row initialization,
+selective reset, inference and graph replay. This does not explain or
+exclude an intermittent failure in Kit.
+
+* In a separate graph profile, peak selection took 1.903 ms median and
+  the sparse iterations took 0.728 ms. Batched centroids with fused
+  sequential selection reduced peak selection to 1.096 ms and the full
+  captured graph from 5.219 to 4.413 ms. CUDA event measurements here
+  exclude the simulator and camera.
+* Batching native delays and eliminating padded copies reduced moving
+  acquisition work. The new geometry path agreed sample for sample with
+  the earlier path in both the combined and turn controls. The receiver
+  correction changes observation directions. Rerunning CUDA perception
+  from PCM, fixed array geometry and recorded acquisition quaternions
+  reproduced 960 observations after changing hidden references.
+* Finalization checks the hashes, header, original markers and tiling of
+  already validated shards. Standalone validation and recovery keep full
+  record parsing. A substitute WAV with an updated hash failed both close
+  and cancellation. The [background recorder contract](../topics/public-contracts-and-recording.md)
+  still distinguishes accepted, written and committed data.
+* The [measurement runner](../../../examples/isaac_lab/indoor_benchmark.md#longer-measurements-on-hybrid-cpus)
+  can spool parity captures to temporary files and constrain the measuring
+  thread to a set of allowed CPUs. This trades live retention for measured
+  per-tick IO and offline reconstruction. Host memory remains proportional
+  to duration when assembling complete reports.
+
+The installed turn at 30 Hz RGB-D had 921/941 complete sets, 44/44 timely
+cues and scheduled p95 of 15.02 ms. A 31-tick burst affected p99. During
+that burst median simulation and recording preparation times rose from
+about 1.8 and 0.6 ms to 3.1 and 1.0 ms respectively. No full collection
+or capacity wait occurred. The 15 Hz camera trial also delivered 44/44
+cues but had 33 late deliveries among 1,860 steady reads. Rendering,
+placement and other host activity affect the tails. Measure the entire
+path when qualifying a downstream workload.
+
+### Timing tails, replay and numerical controls
+
+Allowing migration within seven performance cores in a further 32-second
+turn trial gave 14.23 / 15.43 ms scheduled p95 / p99, 15.59 / 17.04 ms
+full-tick p95 / p99 and at most five consecutive late deliveries. Core
+placement is a workload choice. These short repetitions cannot establish
+a guaranteed improvement. During a 32-second combined-motion check the
+camera output call alone reached 68.2 ms. Spikes remain possible even
+when the recording queue stays below capacity.
+
+The combined-motion fixture itself failed its original 2 × 10⁻⁶ pose
+tolerance on 26/1,920 ticks, first at tick 1,120. The float32 time argument
+had insufficient phase resolution. After computing phase in float64 and
+retaining float32 public poses, all 1,920 ticks passed. The corrected
+loaded run gave 877/941 complete sets and 44/44 cues by offset. Compare
+samples within one motion-driver revision. Keep the failed trace separate.
+
+Two matched four-row CUDA runs, one per wheel, were identical across
+29,520 observations on 369 development signals. Comparing four-row and
+larger eager batches instead changed 552 bearing values and six elevations.
+Maximum differences were 0.00003052° and 0.00000906° respectively.
+Discrete fields, activity, support and event counts agreed. Simultaneous
+three-environment native recording with two selective resets on the third
+row reopened outside Isaac with all 450 frames verified. An interrupted
+write stopped after 117 bytes with eight jobs queued. Only 20 frames were
+committed. Replaying the known input suffix reproduced all 290 files of
+the 1,920-frame control. Future live audio cannot be reconstructed from
+a queue lost at process termination.
+
+### Final candidate after the long-run diagnosis
+
+The [first long trial](sdk-adaptive-localization.md#when-the-first-correction-failed)
+revealed long errors on a sustained alarm. It also had three external
+GPU samples from a remote desktop process. Keep its correctness results
+separate from clean timing. The final wheel C changed the supported
+bearing fit and rejected tilt between slice centers. Import origins and
+build digests are in `final/build.log`, `final/hashes.txt` and each
+`report.json`. On C the installed Isaac suite passed 307 tests, 130
+recording tests passed, all 450 selective reset frames reopened and
+the interrupted write recovered 290 byte-identical files again.
+
+On the same 16-second workload as A/B, two later C trials gave 441/470
+complete sets, a longest error of 117 ms and 22/22 cues delivered each.
+Scheduled p95 was 15.09 and 14.91 ms. Full p95 was 16.41 and 16.32 ms.
+There were 17 and 16 late scheduled observations, 33 and 30 late whole
+ticks and at most five consecutive misses. The two trials matched across
+3,199,220 values. Their order was outside the original A/B comparison.
+
+On seven separate eight-second C runs at 30 Hz RGB-D, disabled, enabled,
+publicly read and recorded configurations were identical across 1,852,180
+values each. Each had 221/233 complete sets. Steady counts exclude 60
+startup ticks. The synchronous and asynchronous arms reversed order
+between the two shard sizes.
+
+| Writer / frames | Producer p50 / p95 / p99 / max (ms) | Scheduled p95 (ms) | Late / 420 |
+| --- | ---: | ---: | ---: |
+| Sync 10 | 1.42 / 22.58 / 23.26 / 25.69 | 31.01 | 178 |
+| Async 10 | 0.58 / 0.66 / 0.81 / 1.39 | 14.66 | 0 |
+| Async 20 | 0.59 / 0.63 / 0.72 / 0.83 | 14.64 | 1 |
+| Sync 20 | 1.41 / 2.42 / 22.59 / 23.43 | 26.54 | 75 |
+
+Native 10, 20 and 30 Hz and analytic 60 Hz all recorded 128,000 samples
+per channel in eight seconds. They delivered 5, 9, 9 and 11 of 11 cues
+by offset. Short cues can finish before a slower read. The 30 Hz
+observation case had a 16.81 ms full physics tick p95. The analytic
+60 Hz control gave 14.42 ms scheduled p95, with zero steady misses.
+A previous analytic trial on CPU 4 gave 35.58 ms and 50 consecutive misses.
+Preserve both results when considering variability.
+
+### Ten minutes of combined motion at 30 Hz RGB-D
+
+C ran on the same 4090 with the seven-core allowance. All 1,108 monitor
+samples passed. The single shared camera returned 18,000 valid frames.
+All 36,000 observations, 9,600,000 samples per channel, 1,800 shards
+and the 180-frame reset matched independent capture in standalone Python.
+Throughput was 59.9986 Hz. Final backlog was zero after a peak of four
+ticks. Last minus first steady scheduled delay was +6.76 ms.
+
+| Measured path | Mean / p50 ms | p95 / p99 ms | Maximum ms | Late / 35,940 | Longest |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Scheduled readiness | 11.18 / 12.65 | 14.72 / 15.55 | 73.27 | 189 | 11 |
+| Full scheduled tick | 12.33 / 13.76 | 16.03 / 16.99 | 74.69 | 558 | 11 |
+| Work from wakeup | 12.21 / 13.64 | 15.95 / 16.75 | 74.64 | 400 | 1 |
+| Producer | 0.58 / 0.58 | 0.64 / 0.75 | 1.95 | 0 | 0 |
+
+The camera output call took 67.37 ms on the worst tick, with a 1.02 ms
+audio CUDA interval. Camera reads coincided with 139/189 late deliveries.
+Across the ten one-minute segments, scheduled p99 stayed below 15.86 ms.
+Full p99 ranged from 16.73 to 17.39 ms. Two frames after the nominal
+shard boundary, 187/1,797 whole ticks ran late, versus 311/16,173 other
+camera ticks. Work in that phase included slower acquisition and host
+readback. Other fixed schedules also repeat. This association cannot
+isolate the cause. There is no hard real-time guarantee.
+
+All frames committed, three jobs were pending at peak and there were no
+queue waits or drops. Promotion took 21.08 ms median in the worker.
+Drain took 0.15 ms and close took 0.601 s. Sampled live host memory grew
+16.08 MiB and Torch allocation grew 3.57 MiB, remaining flat from 5 to
+595 seconds. Export and reconstruction brought peak process RSS to
+9,233 MiB. Repeatedly constructing sensors in another diagnostic also
+retained cuBLAS workspaces across streams. Reuse the sensor and reset
+rows. The earlier 15 Hz camera turn used a different motion and recorder
+build. Keep the original results separate.
+
+After the [onset correction](sdk-adaptive-localization.md#when-the-first-correction-failed),
+16,479/17,705 active sets were complete. The longest error was 450 ms,
+down from 617 ms. The maximum onset delay was 50 ms. All 825 cues
+matched by audio endpoint and 815 arrived by wall offset. Ten knocks
+arrived 0.32 to 1.26 ms late. The independent 32-second speed change
+still failed the half-second rule. Report the repeated conditions and
+the use of development data when citing these numbers.

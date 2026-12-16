@@ -276,6 +276,28 @@ unbounded sessions. Include setup, shutdown and both collection costs
 when budgeting repeated episodes. See the
 [streaming study](../../knowledge/wiki/experiments/sdk-paper-runtime.md#streaming-at-60-hz).
 
+### Simultaneous receiver and source motion
+
+For the optional [receiver yaw correction](../../knowledge/wiki/topics/isaac-lab-integration.md#compensating-for-array-rotation),
+keep the four-microphone horizontal profile and use the following options
+with the paced indoor command. These replace the timing and motion options
+above. Keep a separate audio-only control without `--yaw-compensation`.
+
+```bash
+--audio-mode full --pcm-access public --observation-hz 60 \
+  --camera-hz 30 --camera-depth --overlap-camera --session-shard-frames 20 \
+  --motion combined --head-speed-deg-s 300 --translation-speed-m-s 1 \
+  --source-speed-m-s 1 --distance-m 2.25 --trace-poses --spool-capture \
+  --peak-contrast --dynamic-localization --adaptive-localization \
+  --spatial-coherence 0.98 --yaw-compensation
+```
+
+The new input is the array orientation at acquisition. Keep the pose
+trace if you plan to rerun inference from the mixture. Dataset replay
+uses the stored observations. Check sustained errors as well as average
+accuracy. One of the [speed variations](../../knowledge/wiki/experiments/sdk-adaptive-localization.md#when-the-first-correction-failed)
+exceeded 90% complete sets but had a half-second error.
+
 ### Longer measurements on hybrid CPUs
 
 For long combined-motion runs, keep `--trace-poses` enabled. The driver

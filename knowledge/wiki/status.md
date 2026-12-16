@@ -3,10 +3,11 @@
 Updated: 2026-12-15. Package version: `3.0.0`.
 
 Isaac Audio Sensors simulates what each microphone receives and derives activity
-and direction from the combined audio. **A ten-minute simulated turn
-sustained 60 Hz perception and recording with 15 Hz RGB-D on one RTX 4090.**
-Some individual deadlines still slipped. Weak overlapping voices, combined
-source and receiver motion and transfer to physical microphones remain open.
+and direction from the combined audio. **A ten-minute [combined-motion trial](experiments/sdk-paper-runtime.md#ten-minutes-of-combined-motion-at-30-hz-rgb-d)
+sustained 60 Hz perception and recording with 30 Hz RGB-D on one RTX 4090.**
+Scheduled p99 was 15.55 ms. Full-tick p99 was 16.99 ms. Individual
+deadlines, weak overlapping voices, transfer to new motion and physical
+microphone behavior remain open.
 
 [Run the first example](topics/getting-started.md) · [Inspect the indoor benchmark](../../examples/isaac_lab/indoor_benchmark.md) · [Review the ONR films](topics/onr-video-production.md) · [Browse the wiki](index.md)
 
@@ -39,7 +40,9 @@ guided development and use different inputs and denominators.
   recovered the weak voice on 26/28 overlaps in one room, with 59/64 complete
   sets. The gain varied with microphone noise. On 72 simulated phrase pairs at
   −18 dB, [adaptive localization](experiments/sdk-adaptive-localization.md#waveform-separation-and-conservative-secondary-bearings)
-  produced only 153/813 complete sets. Filtering improved the target-to-competitor
+  originally produced 153/813 complete sets. A
+  [stricter arrival check](experiments/sdk-adaptive-localization.md#rising-speech-under-a-stronger-talker)
+  recovered two more. Filtering improved the target-to-competitor
   ratio on 739/813 reads, but the target was louder on only 263.
 - **Motion and latency.** The [motion study](experiments/sdk-paper-motion.md)
   found stale bearings and late cues. Adaptive localization recovered 790/830
@@ -61,6 +64,15 @@ guided development and use different inputs and denominators.
   readiness p95 was 14.19 ms, with 149/35,940 steady deliveries over one
   tick. All 825 repeated cues arrived before offset. The separate combined
   source and receiver motion case failed set accuracy at 383/470.
+- **Combined motion.** With [receiver yaw](topics/isaac-lab-integration.md#compensating-for-array-rotation),
+  the matched result reached 441/470. Changing rotation, translation and
+  orbit speeds gave 450/470. A [further speed change](experiments/sdk-adaptive-localization.md#when-the-first-correction-failed)
+  failed the half-second rule. Both installed
+  [short trials](experiments/sdk-paper-runtime.md#before-phase-3e) with
+  30 Hz RGB-D met scheduled and full-tick p95. Full-tick p99 still exceeded
+  16.67 ms. Over ten minutes 16,479/17,705 active sets were complete
+  and 815/825 repeated cues arrived before offset. The camera readout
+  dominated the largest stall. The audio-only profile remains available.
 
 ## Open issues
 
@@ -82,6 +94,12 @@ guided development and use different inputs and denominators.
    and the criteria for narrowing claims.
 
 ## Distribution
+
+- **Pre-3E candidate.** The local build from `58f4b96` passed the
+  [installed controls](experiments/sdk-paper-runtime.md#before-phase-3e)
+  in clean Python 3.12 and the prepared Isaac Lab runtime. Use the wheel
+  digest in `build/validation/sdk-pre3e-20261215/final/hashes.txt` to
+  distinguish it from other 3.0.0 builds. It remains unpublished.
 
 - **Streaming candidate.** The local wheel from `df95c9b` passed the
   [installed streaming controls](experiments/sdk-paper-runtime.md#installed-controls-and-the-final-wheel)

@@ -225,11 +225,18 @@ references never enter the bearing correction.
 
 For a sustained tone the sensor steers the current spectral line over
 consecutive 25 ms slices, up to 500 ms. Each local ray rotates into
-the current array frame before the circular mean. The bearing can change
-only for a singleton, with at least 100 ms of continuous support, at least
-5° of rotation and a concentrated mean. A tilt, invalid pose, gap or
-reset breaks the track. A fast source change on the same frequency can
-still bias it. Translations and source motion are not compensated.
+the current array frame. A correction requires a singleton, at least
+100 ms of continuous support and at least 5° of rotation. A tilt, invalid
+pose, gap or reset breaks the track, even between slice centers.
+
+When the leading 6 ms support a clear wavefront and its timing agrees
+with the start of that line to within one slice, the estimator prefers
+the rotated arrival direction. Otherwise it requires a concentrated
+circular mean. Contributions scale with the angle traversed between
+slices, with a one-degree floor so slow movement still contributes.
+Near a reversal this reduces repeated votes from the same reflected
+field. Source motion and receiver translation can still bias either
+estimate, especially during rapid changes on the same frequency.
 
 The setting appears in `processing_status` and in each recorded frame's
 Lab diagnostics when enabled. Replay reads stored observations. For a new

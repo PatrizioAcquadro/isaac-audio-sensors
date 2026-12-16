@@ -99,7 +99,10 @@ for the separate camera scheduling experiment.
 Entity bindings can optionally use the [array yaw](../topics/isaac-lab-integration.md#compensating-for-array-rotation)
 to align recent tonal bearings. The correction keeps the event count,
 channel order, audio clock and policy tensor shapes. CUDA tests cover
-wraparound, frame changes, a tilted interval and selective reset.
+wraparound, frame changes, selective reset, tilt between slice centers
+and a sharp arrival preceding a stronger reflection. The [development
+experiment](../experiments/sdk-adaptive-localization.md#simultaneous-rotation-translation-and-source-motion)
+separates the initial circular mean from the later onset correction.
 
 ## Artifacts
 

@@ -179,6 +179,14 @@ quality together. The live runner checks the selected SDK import, usable RGB-D
 frames and the process in GPU samples. Its report separates startup, paced
 capture, file export and reset. Check the report even when Kit exits normally.
 
+For the [pre-3E measurements](../experiments/sdk-paper-runtime.md#before-phase-3e),
+report the motion-driver revision, yaw input, thread affinity, temporary
+spool and garbage collection schedule along with the actual import path.
+Use identical driver precision in both arms. Keep failed launches in the
+attempt count and distinguish full tick, completed SDK delivery and
+submission costs. Check pose tolerances before scoring. For compensated
+inference retain the receiver quaternion trace and compare like batch sizes.
+
 After the native reference pass, use `indoor_runtime_quality.py --replay` with
 the saved directory and the SDK's `room` extra. Replay verifies the recorded
 clocks, mixture, planar masks and deterministic reset prefix before comparing

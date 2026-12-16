@@ -140,3 +140,18 @@ run. The new evidence covers a single development system.
 Verified wiki structure, page indexing, internal links and headings,
 example paths, phase notes and Markdown whitespace. Checked the operating
 limits against installed replay and timing evidence. Raw inputs are unchanged.
+
+## 2026-12-15 — update: Document rotation, timing tails and recording before Phase 3E
+
+Updated the Lab and recording contracts, phase 07, geometry and inference
+guidance, validation, status, roadmap and index. Recorded the
+[combined-motion study](experiments/sdk-adaptive-localization.md#simultaneous-rotation-translation-and-source-motion)
+and [loaded runs](experiments/sdk-paper-runtime.md#before-phase-3e),
+including the failed launch, contaminated run, further speed failure,
+recovery and limits of the long-run result.
+
+## 2026-12-15 — lint: Check pre-3E evidence and documentation
+
+Verified page indexing, wiki links, headings, cited symbols, benchmark
+options, phase notes, results and whitespace. Confirmed the source package
+matches the final wheel revision. The raw tree is unchanged.

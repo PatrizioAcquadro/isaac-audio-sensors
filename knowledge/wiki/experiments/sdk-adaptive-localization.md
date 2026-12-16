@@ -610,3 +610,76 @@ The product test pass covered 218 scalar, integration and contract tests
 and 61 selected CUDA tests. On 42 mixed examples, 3,360 Core comparisons
 and 3,360 matching channel and geometry permutations had no disagreement
 outside the declared tolerances.
+
+## Simultaneous rotation, translation and source motion
+
+December 15, 2026. See [the installed timing comparison](sdk-paper-runtime.md#before-phase-3e)
+and `build/validation/sdk-pre3e-20261215/`. The motion experiment varies a
+single development source in the selected reflective room. The receiver
+rotates and translates while the emitter follows its own trajectory.
+Shortening the fit to the latest 25 ms lost 53 previously correct readings
+and recovered 41. A fit to recent phase gradients alone also fell short.
+Reflections distorted the apparent direction of sustained tones. Averaging
+over a rotating microphone frame compounded the problem.
+
+[Optional receiver yaw](../topics/isaac-lab-integration.md#compensating-for-array-rotation)
+lets Lab register consecutive tonal bearings in the current array frame.
+This changes the information available to the estimator. Preserve the
+receiver quaternion for rerunning perception. Source position and the
+scoring trajectory remain outside inference. Compare at 20° after the
+original 750 ms startup, retaining all ambiguous, missed and extra outputs
+in the evidence. These are repeated development signals.
+
+| Native trajectory | Original | First correction | Final correction | Final cue delivery |
+| --- | ---: | ---: | ---: | ---: |
+| Combined, 30 Hz RGB-D | 383/470 | 435/470 | 441/470 | 22/22 |
+| Changed rates of translation, rotation and orbit, 15 Hz RGB-D | 407/470 | 446/470 | 450/470 | 22/22 |
+| Turn with fixed emitter, 30 Hz RGB-D | 897/941 | 921/941 | 921/941 | 44/44 |
+
+Two installed trials per version reproduced the first row. The first
+corrected trial reduced active extras from 79 to 27 and the longest joint
+error from 250 to 183 ms. The input PCM and output masks were unchanged.
+The estimate can still lag a changing emitter. The method is limited to
+level, four-microphone planar arrays and a supported singleton. It cannot
+separate simultaneous emitters at the same frequency or correct general
+source and translation effects.
+
+### When the first correction failed
+
+Extending combined motion to 600 seconds revealed five errors of at
+least half a second during a sustained alarm. The initial mean gave a
+biased direction when reflections dominated or the receiver reversed.
+Timing for that attempt was contaminated by desktop activity. The saved
+signal and pose trace became development inputs.
+
+The final correction gives priority to a clear early wavefront that
+coincides with the start of the current tonal line. The fallback weights
+the circular mean by angular coverage. In both 16-second repetitions it
+reduced active extras to 21 and angular p95 to 17.42° from 44.25° in the
+control. The matched turn preserved accuracy. On a separate 30 Hz
+combined trial the final correction lost three complete sets relative
+to the initial correction, from 116/120 to 113/120.
+
+A further 32-second test used 270°/s peak yaw speed, 0.8 m/s lateral
+speed and 1.1 m/s orbit speed. It reached 856/942 active sets and all
+44 cues by offset, but **failed** the continuous-error criterion. For
+30 ticks starting at tick 580 one bearing remained available yet wrong.
+The signed error changed from about −37° to +32° during the alarm.
+The improved matched result does not qualify arbitrary motion.
+
+### Rising speech under a stronger talker
+
+The broader onset detector recovered 35 weak overlaps in screening but
+proposed extra bearings on 84 solo and 338 delayed-copy reads. Reject it.
+Requiring recent, persistent energy above the preceding primary in several
+bins gave a smaller improvement. Replaying 792 development variants on
+CUDA added two complete sets at −18 dB and five at the other gains. The
+single-voice and delayed-copy controls gained no additional directions.
+Multiple bearings persisted on 176/21,024 delayed-copy reads. Activity,
+event counts and bearings were unchanged on the original 29,520 reads
+across 369 development signals.
+
+At −18 dB only 155/813 overlaps (19.1%) were complete. Both new successes
+came from the first two groups. The remaining four groups showed no gain
+at this setting. This is insufficient evidence for robust weak-voice
+localization. Additional speech and rooms require separate evaluation.

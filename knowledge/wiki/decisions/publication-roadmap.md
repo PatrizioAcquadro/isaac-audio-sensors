@@ -132,6 +132,19 @@ The [3A baseline and early 4A/4C checks](../experiments/sdk-paper-runtime.md)
 cover short development runs on one workstation. Keep the original measurements
 separate from the reruns after the clock corrections.
 
+The [pre-3E campaign](../experiments/sdk-paper-runtime.md#before-phase-3e)
+improved combined-motion set accuracy from 383 to 441 of 470 and met
+scheduled and full-tick p95 in both short installed candidate trials at
+30 Hz RGB-D. It used receiver yaw, a bounded parity spool and explicit
+thread placement. One further speed combination failed the half-second
+criterion. In [ten minutes](../experiments/sdk-paper-runtime.md#ten-minutes-of-combined-motion-at-30-hz-rgb-d)
+scheduled p99 was 15.55 ms, with 189 late deliveries and ten short cues
+after offset. Full-tick p99, launch reliability, weak speech and transfer
+remain open. Carry these controls and the corrected motion clock into 3E
+and 3F.
+Always distinguish the audio-only and yaw-assisted profiles. No scaling
+claim follows from the three-row reset check.
+
 | Step | Development work and decision |
 | --- | --- |
 | 3A · Profile | Compare audio off, acquisition only, full perception and recording enabled on the [same workload](../experiments/consumer-audio-runtime-performance.md). Measure propagation, copies, localization, rendering and writing. Count valid camera frames. |

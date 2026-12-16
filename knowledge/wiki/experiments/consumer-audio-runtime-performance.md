@@ -6,8 +6,9 @@ accuracy on the same samples. The [[experiments/consumer-audio-indoor-quality|wi
 covers competing voices and the limitations of the selected profile.
 
 For higher observation rates and synchronized recording, see the
-[60 Hz SDK study](sdk-paper-runtime.md#streaming-at-60-hz). That workload
-uses a controlled moving array and rigid bodies. The articulated robot
+[60 Hz SDK study](sdk-paper-runtime.md#streaming-at-60-hz) and its
+[30 Hz RGB-D follow-up](sdk-paper-runtime.md#before-phase-3e). These
+workloads use a controlled moving array and rigid bodies. The articulated robot
 results below retain their original timing and accuracy criteria.
 
 ## Combined indoor qualification — 2026-10-14
