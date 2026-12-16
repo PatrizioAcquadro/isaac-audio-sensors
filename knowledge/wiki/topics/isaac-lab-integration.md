@@ -183,7 +183,18 @@ for changes to earlier tensor fields.
 
 ## Entity Binding
 
-`bind_entities(scene, cfg)` resolves official `root_state_w` or `body_state_w` tensors through `scene[name]`. The binding supplies a CUDA free-field PCM producer; perception derives the observation tensors from the mixture. Source state never becomes policy observations directly.
+Create the robot and speaker assets **before** constructing the sensor.
+Call `bind_entities(scene, cfg)` before the first simulation reset. For
+uninitialized assets the binding resolves at physics initialization, after
+Lab creates the pose buffers. With an interactive scene, build the sensor
+path from `scene.env_regex_ns` and the robot path.
+
+Set `state_quat_order="xyzw"` for Lab 3. The binding reads the Torch views
+of `root_link_pose_w` or `body_link_pose_w` for named bodies. The source and
+receiver must share the convention. Older `root_state_w` and `body_state_w`
+tensors still work and default to WXYZ. Relative rotations always use XYZW.
+Choose `array_mount_body_name` from `scene[name].body_names` for an articulated
+link. Omitting it mounts the array on the root.
 
 `EntityBindingCfg` retains explicit `AcousticEnvironmentSpec`, array mount, microphone layout or `MicrophoneSpec` tuple, origins and quaternion order. It adds `sample_rate_hz=16000`; other entity rates fail explicitly. `SourceEntityCfg` adds `audio_asset_path` and `loop_count` (zero, a positive repeat count, or `-1` for indefinite repetition). Analytic entity acquisition requires an explicit audio file per source, using Core's checkout-relative asset loader, mono conversion and resampling. Analytic assets load once and remain on the device. Geometry reuses the Core file/generated-content scheduler and a bounded host decode cache. The existing source start/duration/gain/directivity and microphone gains/directivity apply in propagation.
 

@@ -104,6 +104,13 @@ and a sharp arrival preceding a stronger reflection. The [development
 experiment](../experiments/sdk-adaptive-localization.md#simultaneous-rotation-translation-and-source-motion)
 separates the initial circular mean from the later onset correction.
 
+#### Paper 4G follow-up
+
+The December 15 [entity binding update](../topics/isaac-lab-integration.md#entity-binding)
+supports deferred Lab asset initialization and Lab 3 pose views. Recorded
+frames retain the mounted pose at acquisition and episode physics time.
+The observation tensors remain unchanged.
+
 ## Artifacts
 
 The [36-recording reference](../experiments/lab-perception-runtime.md)

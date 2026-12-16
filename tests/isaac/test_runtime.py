@@ -352,6 +352,29 @@ def test_entity_binding_applies_env_origin_body_mount_and_wxyz_conversion():
     )
 
 
+def test_lab_link_pose_views_require_xyzw_and_follow_live_updates():
+    pose = torch.tensor([[1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0]], device="cuda:0")
+    scene = {
+        "robot": SimpleNamespace(
+            body_names=["mast"], body_link_pose_w=SimpleNamespace(torch=pose[:, None])
+        ),
+        "speaker": SimpleNamespace(root_link_pose_w=SimpleNamespace(torch=pose)),
+    }
+    options = dict(
+        environment=free_field_environment(environment_id="views"),
+        array_mount_body_name="mast",
+        source_entities=(SourceEntityCfg(entity_name="speaker"),),
+    )
+    with pytest.raises(ValueError, match="xyzw"):
+        EntityBinding(scene, EntityBindingCfg(**options))
+    binding = EntityBinding(scene, EntityBindingCfg(**options, state_quat_order="xyzw"))
+    pose[:, 0] = 2
+    batch = binding.pose_batch(torch.tensor([0], device="cuda:0"), device="cuda:0")
+    torch.testing.assert_close(batch.array_positions, pose[:, :3])
+    torch.testing.assert_close(batch.array_quats_xyzw, pose[:, 3:])
+    torch.testing.assert_close(batch.source_positions[:, 0], pose[:, :3])
+
+
 def test_reference_path_projects_scalar_observations(monkeypatch):
     backend_id = "analytic_acoustics"
     env_ids = torch.tensor([0])

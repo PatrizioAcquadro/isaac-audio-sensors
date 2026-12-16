@@ -29,6 +29,7 @@ class AudioArraySensor(SensorBase):
         self._history: _AudioHistory | None = None
         self._data: AudioArraySensorData | None = None
         self._entity_binding: EntityBinding | None = None
+        self._deferred_binding: tuple[object, EntityBindingCfg] | None = None
         self._entity_backend = None
         self._acoustic_scenes = None
         self._reference_backend: ReferenceBackend | None = None
@@ -108,7 +109,14 @@ class AudioArraySensor(SensorBase):
             )
         if self.cfg.energy_threshold_dbfs is None:
             raise ValueError("energy_threshold_dbfs is required by the entity binding.")
-        self._entity_binding = EntityBinding(scene, cfg)
+        # Lab assets create their state views at physics initialization.
+        # Already available tensor scenes still receive immediate validation.
+        names = [cfg.robot_entity_name, *(s.entity_name for s in cfg.source_entities)]
+        defer = any(
+            getattr(scene[name], "is_initialized", True) is False for name in names
+        )
+        self._deferred_binding = (scene, cfg) if defer else None
+        self._entity_binding = None if defer else EntityBinding(scene, cfg)
         self._acoustic_scenes = acoustic_scenes
         self._reference_backend = None
         self._validate_bound_runtime()
@@ -157,6 +165,7 @@ class AudioArraySensor(SensorBase):
             array_ids=array_ids,
         )
         self._entity_binding = None
+        self._deferred_binding = None
         self._entity_backend = None
         self._validate_bound_runtime()
         return self
@@ -196,6 +205,8 @@ class AudioArraySensor(SensorBase):
 
     def _initialize_impl(self) -> None:
         super()._initialize_impl()
+        if self._deferred_binding is not None:
+            self._entity_binding = EntityBinding(*self._deferred_binding)
         self._validate_bound_runtime(runtime_ready=True)
         self._data = AudioArraySensorData.allocate(
             num_envs=self._num_envs,

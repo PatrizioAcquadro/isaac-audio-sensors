@@ -51,7 +51,7 @@ class EntityAudioBackend:
             self.axis.expand(binding.num_mics, -1),
             binding.static.mic_relative_quats_xyzw,
         )
-        self.distance, self.gain, self.invalid_pose = self._geometry(self.ids)
+        self.distance, self.gain, self.invalid_pose, _ = self._geometry(self.ids)
         if self.invalid_pose.any():
             raise ValueError(
                 "Initial poses require finite distinct positions and orientations."
@@ -59,7 +59,6 @@ class EntityAudioBackend:
 
     def _geometry(self, ids):
         pose = self.binding.pose_batch(ids, device=self.device)
-        self._array_quats = pose.array_quats_xyzw
         b = len(ids)
         meta = pose.static
         m = len(meta.mic_offsets_local)
@@ -86,14 +85,16 @@ class EntityAudioBackend:
         invalid = (
             ~torch.isfinite(gain) | ~torch.isfinite(distance) | (distance <= 1e-9)
         ).any((1, 2))
-        return distance, gain, invalid
+        return distance, gain, invalid, pose
 
     def reset(self, ids):
         self.cursor[ids] = 0
         self.discontinuity_count[ids] = 0
         self.time[ids] = 0
         self.fault[ids] = 0
-        self.distance[ids], self.gain[ids], self.invalid_pose[ids] = self._geometry(ids)
+        self.distance[ids], self.gain[ids], self.invalid_pose[ids], _ = self._geometry(
+            ids
+        )
         self.perception.reset(ids)
 
     def acquire(self, end_times):
@@ -103,7 +104,7 @@ class EntityAudioBackend:
         if (counts < 0).any():
             raise ValueError("Entity audio time moved backwards without reset.")
         with torch.profiler.record_function("audio.geometry"):
-            distances, gains, invalid = self._geometry(self.ids)
+            distances, gains, invalid, pose = self._geometry(self.ids)
         # Interpolation needs two good endpoints. Count a continuous outage once.
         bad_pose = invalid | self.invalid_pose
         self.invalid_pose = invalid
@@ -128,6 +129,9 @@ class EntityAudioBackend:
         self.perception.discontinuity.copy_(missing)
         max_count = int(counts.max().item())
         if max_count:
+            # Only acquisition advances the recorded pose, never a neighbor reset.
+            self._array_positions = pose.array_positions
+            self._array_quats = pose.array_quats_xyzw
             with torch.profiler.record_function("audio.propagation"):
                 # Bound temporary PCM independently from persistent environment state.
                 for ids in self.ids.split(256):

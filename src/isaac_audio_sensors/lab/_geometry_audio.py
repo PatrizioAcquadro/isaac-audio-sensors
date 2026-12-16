@@ -54,6 +54,7 @@ class GeometryEntityAudio:
 
     def snapshots(self):
         pose = self.binding.pose_batch(self.ids, device=self.device)
+        self._array_positions = pose.array_positions
         self._array_quats = pose.array_quats_xyzw
         ap, aq, sp, sq = [
             v.detach().cpu().numpy()

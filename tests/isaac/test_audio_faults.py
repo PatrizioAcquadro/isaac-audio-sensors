@@ -241,6 +241,14 @@ def test_recording_requires_current_contiguous_retained_window(audio):
     frame, block = sensor.recording_frame(0, frame_index=0, expected_start_sample=0)
     np.testing.assert_array_equal(block.samples, sensor.read_audio().samples[0].cpu())
     assert frame.diagnostics["lab"]["end_sample"] == 1600
+    assert frame.diagnostics["lab"]["acquisition_time_s"] == 0.1
+    assert frame.array_pose.position_m == (0, 0, 0)
+    assert frame.array_pose.orientation_xyzw == (0, 0, 0, 1)
+    # The pose belongs to acquisition, even if the scene moves before recording.
+    backend.binding._robot.root_state_w[:, 0] = 0.25
+    backend.reset(backend.ids[1:])
+    again, _ = sensor.recording_frame(0, frame_index=0, expected_start_sample=0)
+    assert again.array_pose == frame.array_pose
     assert not frame.observations  # The 200 ms localizer is still warming up.
     with pytest.raises(ValueError, match="Expected sample"):
         sensor.recording_frame(0, frame_index=1, expected_start_sample=1600)

@@ -160,3 +160,8 @@ matches the final wheel revision. The raw tree is unchanged.
 
 Documented manifest ordering, signal metadata checks and standalone replay
 in the recording contract and the Phase 05 and 06 version notes.
+
+## 2026-12-15 — update: Bind Lab assets after their pose views initialize
+
+Updated the entity and recording guides and Phase 07 with the tested Lab 3
+quaternion convention, initialization order and acquisition pose.

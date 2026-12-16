@@ -12,6 +12,7 @@ from isaac_audio_sensors.core.types import (
     DoaEstimate,
     MicrophoneSignalBlock,
     ObservationOrigin,
+    Pose3D,
 )
 
 
@@ -104,6 +105,10 @@ def recording_frame(sensor, env_id, frame_index, expected_start_sample):
         frame_id=f"lab-{env_id}-{episode}-{start}",
         producer_id=block.producer_id,
         array_id=block.array_id,
+        array_pose=Pose3D(
+            position_m=backend._array_positions[env_id].tolist(),
+            orientation_xyzw=backend._array_quats[env_id].tolist(),
+        ),
         sample_rate_hz=block.sample_rate_hz,
         channel_validity=dict(zip(ids, valid, strict=True)),
         start_time_s=window.start_time_s,
@@ -121,6 +126,7 @@ def recording_frame(sensor, env_id, frame_index, expected_start_sample):
             "signal": block.signal_diagnostics(),
             "lab": {
                 "episode_id": episode,
+                "acquisition_time_s": float(backend.time[env_id]),
                 **(
                     {"yaw_compensation": True}
                     if perception.yaw_history is not None

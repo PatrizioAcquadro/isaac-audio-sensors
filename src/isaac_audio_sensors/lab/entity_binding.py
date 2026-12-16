@@ -277,15 +277,22 @@ def _entity_pose(
     validate_quaternion: bool,
 ) -> tuple[torch.Tensor, torch.Tensor]:
     data = getattr(entity, "data", entity)
-    if body_name is None:
-        state = getattr(data, "root_state_w", None)
-        expected_rank = 2
-    else:
-        state = getattr(data, "body_state_w", None)
-        expected_rank = 3
+    prefix = "root" if body_name is None else "body"
+    expected_rank = 2 if body_name is None else 3
+    field = f"{prefix}_link_pose_w"
+    state = getattr(data, field, None)
+    if state is None:
+        field = f"{prefix}_state_w"
+        state = getattr(data, field, None)
+    if not isinstance(state, torch.Tensor) and hasattr(state, "torch"):
+        if quat_order != "xyzw":
+            raise ValueError("Isaac Lab 3 pose arrays require state_quat_order='xyzw'.")
+        state = state.torch
     if not isinstance(state, torch.Tensor):
-        field = "root_state_w" if body_name is None else "body_state_w"
-        raise ValueError(f"Entity {label!r} must expose tensor {field}.")
+        raise ValueError(
+            f"Entity {label!r} must expose tensor {field}. "
+            "Create the Lab assets before the audio sensor."
+        )
     if state.dtype != torch.float32:
         raise TypeError(f"Entity {label!r} pose tensor must use float32.")
     if state.ndim != expected_rank or state.shape[-1] < 7:
@@ -322,6 +329,7 @@ def _env_origins(
     origins = cfg.env_origins
     if origins is None:
         origins = getattr(scene, "env_origins", None)
+    origins = getattr(origins, "torch", origins)
     if not isinstance(origins, torch.Tensor):
         raise ValueError("state_position_frame='env' requires tensor env_origins.")
     _validate_tensor(origins, reference, "env_origins", shape=(reference.shape[0], 3))
