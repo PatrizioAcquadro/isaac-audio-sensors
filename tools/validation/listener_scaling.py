@@ -77,6 +77,7 @@ def listener(sim_utils, args, paths, stack, root, count):
         options.update(
             backend="geometry_acoustics",
             geometry_config=config,
+            geometry_workers=args.workers,
             effects=INDOOR_TEST_NOISE,
         )
     microphones = NOMINAL_SQUARE[: args.mics]
@@ -335,6 +336,21 @@ def read_cameras(cameras, hz, stats):
         )
 
 
+def worker_usage(sensor):
+    """Linux process CPU seconds and summed per-worker RSS high-water marks."""
+    pool = getattr(sensor._entity_backend, "workers", None)
+    ticks = peak_kib = 0
+    if pool is None:
+        return 0, 0, 0
+    for child in pool.processes:
+        proc = Path("/proc") / str(child.pid)
+        stat = (proc / "stat").read_text().rsplit(")", 1)[1].split()
+        ticks += int(stat[11]) + int(stat[12])
+        status = (proc / "status").read_text()
+        peak_kib += int(status.split("VmHWM:")[1].split()[0])
+    return len(pool.processes), ticks / os.sysconf("SC_CLK_TCK"), peak_kib / 1024
+
+
 def run(args, sim, cameras, group, monitor, directory, paced):
     from collections import defaultdict
 
@@ -359,6 +375,7 @@ def run(args, sim, cameras, group, monitor, directory, paced):
                 cleanup.callback(writer.writer.close)
                 writers.append(writer)
         torch.cuda.synchronize()
+        _, worker_start, _ = worker_usage(sensor)
         cpu = time.process_time()
         step = sim.get_physics_step_count()
         start = CLOCK()
@@ -392,6 +409,7 @@ def run(args, sim, cameras, group, monitor, directory, paced):
             rows.append((wake, moved, acquired, ready, copied, done, deadline))
         wall = CLOCK() - start
         cpu = time.process_time() - cpu
+        workers, worker_end, worker_rss = worker_usage(sensor)
         if sim.get_physics_step_count() - step != ticks:
             raise RuntimeError("Unexpected physics step count")
     close_ms = (CLOCK() - start - wall) * 1000
@@ -491,6 +509,9 @@ def run(args, sim, cameras, group, monitor, directory, paced):
         gpu=usage,
         sm=dist(sm),
         cpu_cores=cpu / wall,
+        worker_count=workers,
+        worker_cpu_cores=(worker_end - worker_start) / wall,
+        worker_peak_mib=worker_rss,
         peak_mib=rss,
         torch_mb=peak,
         close_ms=close_ms,
@@ -522,6 +543,7 @@ def main():
     p.add_argument("--camera-hz", type=int, choices=(15, 30), default=30)
     p.add_argument("--camera", choices=("shared", "each", "off"), default="shared")
     p.add_argument("--native", action="store_true")
+    p.add_argument("--workers", type=int, default=0)
     p.add_argument("--mics", type=int, choices=(2, 4), default=4)
     p.add_argument("--sources", type=int, choices=(1, 2), default=1)
     p.add_argument("--record", action="store_true")
@@ -530,9 +552,13 @@ def main():
     p.add_argument("--paced", type=int, default=0)
     p.add_argument("--unpaced", type=int, default=0)
     p.add_argument("--cpus", type=int, nargs="+")
+    p.add_argument("--worker-cpus", type=int, nargs="+")
     args = p.parse_args()
     if (
         args.envs < 1
+        or args.workers < 0
+        or (args.workers and not args.native)
+        or (args.worker_cpus and (not args.workers or args.envs < 2))
         or args.seconds < 3
         or min(args.paced, args.unpaced) < 0
         or not (args.paced or args.unpaced or args.isolate or args.profile)
@@ -603,6 +629,9 @@ def main():
             for c in cameras:
                 c.update(3.0)
                 _ = c.data.output
+            if args.worker_cpus:
+                for child in group[0]._entity_backend.workers.processes:
+                    os.sched_setaffinity(child.pid, args.worker_cpus)
             if args.cpus:
                 original = os.sched_getaffinity(0)
                 stack.callback(os.sched_setaffinity, 0, original)

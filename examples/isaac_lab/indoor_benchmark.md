@@ -562,6 +562,8 @@ The acoustic rooms are independent of the visual workload.
 runner=tools/validation/listener_scaling.py
 isaaclab -p "$runner" --envs 16 --out build/free16 --isolate --seconds 30 --unpaced 3
 isaaclab -p "$runner" --envs 2 --native --out build/room2 --isolate --seconds 60 --paced 1
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
+isaaclab -p "$runner" --native --envs 4 --workers 4 --out build/room4 --isolate --seconds 60 --paced 1
 ```
 
 Set `IAS_STEAM_LIBRARY` and `IAS_PRA_LIBRARY` to the verified libraries for
@@ -572,6 +574,13 @@ exact readback. Compare `--sources 2` and `--mics 2` separately. Stereo reports
 coverage by the ambiguous pair. Only the planar quad uses receiver yaw.
 `--hz 10` changes the observation rate while acquisition remains at 60 Hz.
 On Linux, `--cpus` accepts a space-separated set for the calling thread.
+
+Use `--workers N` for persistent CPU propagation workers with CUDA perception.
+Omit it to run the same configuration serially. One room always runs in the
+Lab process. The Linux option `--worker-cpus` sets a common affinity mask for
+the worker main threads. `cpu_cores` and `peak_mib` describe the Lab process.
+Add `worker_cpu_cores` for total average core use. `worker_peak_mib` sums
+worker high-water marks, including shared pages and peaks at different times.
 
 Run isolation for each new sensor configuration before increasing the load.
 Inspect `isolation.json` and each trial's `result.json`, `ticks.csv` (milliseconds)
