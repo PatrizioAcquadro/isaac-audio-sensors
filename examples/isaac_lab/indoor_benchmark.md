@@ -548,3 +548,37 @@ A gap with no whole quiet bin provides no quiet-output test. Report
 reverberation-only reads separately. Null recovery with zero eligible reads
 means there was no direct reference. Null recovery with eligible reads means
 the response was missing through the end of that segment.
+
+## Independent listeners
+
+Use the same CUDA launcher and native library environment as above. Run one
+job at a time on an idle GPU. Choose a new output directory inside the checkout.
+The following development checks generate continuous band-limited noise and
+scripted entity poses. They use the public reader and adaptive observations at
+60 Hz, one shared 640 × 480 RGB-D view at 30 Hz and 64 moving bodies in total.
+The acoustic rooms are independent of the visual workload.
+
+```bash
+runner=tools/validation/listener_scaling.py
+isaaclab -p "$runner" --envs 16 --out build/free16 --isolate --seconds 30 --unpaced 3
+isaaclab -p "$runner" --envs 2 --native --out build/room2 --isolate --seconds 60 --paced 1
+```
+
+Set `IAS_STEAM_LIBRARY` and `IAS_PRA_LIBRARY` to the verified libraries for
+`--native`. Use `--camera each` for separate RGB-D products looking at the same
+physics scene, `--camera off` to keep physics only, `--camera-hz 15` to halve
+the view rate and `--record` for one synchronous float WAV per array with
+exact readback. Compare `--sources 2` and `--mics 2` separately. Stereo reports
+coverage by the ambiguous pair. Only the planar quad uses receiver yaw.
+`--hz 10` changes the observation rate while acquisition remains at 60 Hz.
+On Linux, `--cpus` accepts a space-separated set for the calling thread.
+
+Run isolation for each new sensor configuration before increasing the load.
+Inspect `isolation.json` and each trial's `result.json`, `ticks.csv` (milliseconds)
+and `trace.npz`. Trace PCM has one padded block per physics tick. Use
+`valid_samples` to remove padding. The observation fence includes due cameras.
+The full tick includes public PCM reads, host copies and optional writing.
+Unpaced throughput includes these consumers. Finalization, verification and
+trace export are separate. Budget about 350 KiB per simulated second per
+listener for the four-channel trace, plus 250 KiB for WAV. Use short probes
+before longer runs because the launcher retains the trace in host memory.
