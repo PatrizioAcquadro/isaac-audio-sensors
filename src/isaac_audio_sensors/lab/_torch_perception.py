@@ -29,25 +29,44 @@ def _rotating_tone(samples, yaw, localizer, window):
         energy > 0.05 * energy.amax(1, keepdim=True)
     )
     # A tilted acquisition can fall between slice centers at 60 Hz.
-    valid &= torch.isfinite(yaw.reshape(len(samples), -1, 400)).all(-1)
+    level = torch.isfinite(yaw.reshape(len(samples), -1, 400)).all(-1)
+    valid &= level
     keep = valid.flip(1).cumprod(1).flip(1)
     scores = (wave @ localizer.steering[::2][band].conj()).abs().square()
     rays = localizer.vectors[scores.argmax(2)]
-    # Give each slice one vote. A loud room mode can dominate raw power.
-    c, s = delta.nan_to_num().double().cos(), delta.nan_to_num().double().sin()
+    # Near a reversal many adjacent slices see the same reflected field.
+    # Weight by angular coverage with a one-degree floor for slow motion.
+    angle = delta.nan_to_num().double()
+    c, s = angle.cos(), angle.sin()
+    arc = (c.diff().square() + s.diff().square()).sqrt()
+    arc = torch.cat((arc[:, :1], arc), 1)
+    weight = (arc + np.deg2rad(1)) * keep
     x, y = rays[..., 0], rays[..., 1]
-    u = ((c * x - s * y) * keep).sum(1)
-    v = ((s * x + c * y) * keep).sum(1)
+    u = ((c * x - s * y) * weight).sum(1)
+    v = ((s * x + c * y) * weight).sum(1)
     length = torch.sqrt(u.square() + v.square())
-    count = keep.sum(1)
-    # At least 100 ms of evidence, one grid step of rotation, and a
-    # concentrated circular mean. Keep the audio-only fit otherwise.
-    use = (count >= 4) & (length > np.cos(np.pi / 6) * count)
-    use &= ((1 - c) * keep).amax(1) >= 1 - np.cos(np.pi / 36)
     direction = torch.stack((u, v, torch.zeros_like(u)), 1) / length[:, None].clamp_min(
         1e-12
     )
-    return direction, use
+    count = keep.sum(1)
+    rotating = (count >= 4) & (((1 - c) * keep).amax(1) >= 1 - np.cos(np.pi / 36))
+    concentrated = length > np.cos(np.pi / 6) * weight.sum(1)
+
+    # Prefer the leading wavefront before room reflections build up, only
+    # when its time agrees with the start of this same continuous line.
+    node, clear, first = recent._arrival(
+        torch, samples[:, :, -_TONE_SAMPLES:].double(), localizer.steering[::2]
+    )
+    age = _TONE_SAMPLES - first
+    clear &= (age - count * 400).abs() <= 400
+    clear &= age <= 400 * level.flip(1).cumprod(1).sum(1)
+    turn = (yaw[rows, first] - yaw[:, -1]).double().nan_to_num()
+    c, s = turn.cos(), turn.sin()
+    x, y, z = localizer.vectors[node].unbind(1)
+    onset = torch.stack((c * x - s * y, s * x + c * y, z), 1)
+    return torch.where(clear[:, None], onset, direction), rotating & (
+        clear | concentrated
+    )
 
 
 def activity(

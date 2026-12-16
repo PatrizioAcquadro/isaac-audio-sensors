@@ -130,7 +130,7 @@ def _arrival(xp, samples, grid):
         # vertical arrival. The onset must favor an actual traveling wave.
         uniform = (xp.abs(spectrum.sum(1)) ** 2).sum(1)
         clear &= xp.amax(fit, 1) * energy > uniform
-    return fit.argmax(1), clear
+    return fit.argmax(1), clear, first
 
 
 def _history(xp, samples, size):
@@ -349,7 +349,7 @@ def stereo(xp, samples, grid, rays, window, diffuse):
     sustained, stable = _sustained(xp, samples, grid)
     samples = samples[:, :, -4000:]
     raw, delay, _, spectrum = responses(xp, samples, grid, window)
-    node, clear = _arrival(xp, samples, grid)
+    node, clear, _ = _arrival(xp, samples, grid)
     line = _concentrated(xp, spectrum[:, :, -4:])
     selected = xp.where(
         clear & line, node, _delay(xp, delay, spectrum, diffuse, grid, raw)
@@ -440,7 +440,7 @@ def refine(
             found[:, 0],
         )
         # Direct energy at a sharp onset can precede the reflected field.
-        node, clear = _arrival(xp, samples[:, :, -3200:], grid)
+        node, clear, _ = _arrival(xp, samples[:, :, -3200:], grid)
         line = _concentrated(xp, spectrum) & (count <= 1)
         recover = line & clear & (xp.amax(raw, 1) < 0.95)
         found[:, 0] = xp.where(recover[:, None], vectors[node], found[:, 0])
@@ -496,7 +496,7 @@ def refine(
         tip = samples[:, :, -96:]
         floor = (samples[:, :, -1600:-96] ** 2).mean((1, 2))
         rising = (tip**2).mean((1, 2)) > 20 * (floor + 1e-15)
-        onset, clear = _arrival(xp, samples[:, :, -224:], grid)
+        onset, clear, _ = _arrival(xp, samples[:, :, -224:], grid)
         conflict = (found[:, 0] * vectors[onset]).sum(1) < np.cos(np.deg2rad(30))
         update = rising & clear & conflict & (mask.sum(1) == 1)
         found[:, 0] = xp.where(update[:, None], vectors[onset], found[:, 0])

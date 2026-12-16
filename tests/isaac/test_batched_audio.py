@@ -1094,6 +1094,24 @@ def test_rotating_tone_uses_only_relative_yaw_and_continuous_pcm(cuda):
     p.ingest(ids, tone, counts, array_quats_xyzw=q)
     assert not estimate()[1].any()
 
+    # A sharp direct onset precedes a stronger reflected line. Only the
+    # level receiver may use that onset, rotated into its current frame.
+    p.reset(ids)
+    for i in range(20):
+        az = np.deg2rad(95 - 5 * i)
+        q[:, 2], q[:, 3] = np.sin(-az / 2), np.cos(-az / 2)
+        delay = (offsets[:, 0] * np.cos(az) + offsets[:, 1] * np.sin(az)) / 343
+        direct = (2 * np.pi * 800 * (times + delay[:, None])).sin()
+        echo = (offsets[:, 0] * np.cos(az + 1) + offsets[:, 1] * np.sin(az + 1)) / 343
+        reflected = (2 * np.pi * 800 * (times + echo[:, None])).sin()
+        block = 1e-4 * reflected if i < 4 else direct
+        if i > 4:
+            block = block + 3 * reflected
+        p.ingest(ids, block.expand(2, -1, -1), counts, array_quats_xyzw=q)
+    ray, valid = estimate()
+    assert valid.tolist() == [True, False]
+    assert ray[0, 0] > np.cos(np.deg2rad(6))
+
 
 def test_captured_planar_peak_order_matches_eager(cuda):
     localizer = TorchEventLocalizer(
