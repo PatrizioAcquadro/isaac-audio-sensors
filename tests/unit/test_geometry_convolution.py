@@ -49,3 +49,34 @@ def test_retargeting_an_active_transition_retains_current_gain():
     np.testing.assert_allclose(stream.process([1.0, 1.0]), [[1.25, 1.5]], atol=1e-7)
     stream.update([np.array([0.0])])
     np.testing.assert_allclose(stream.process([1.0, 1.0]), [[1.125, 0.75]], atol=1e-7)
+
+
+def test_reused_spectrum_matches_full_convolution_across_block_sizes():
+    from scipy.signal import fftconvolve
+
+    def render(response, extended, size):
+        n = response.shape[1] - 1
+        return fftconvolve(extended[None, -(size + n) :], response, axes=-1)[
+            :, n : n + size
+        ]
+
+    rng = np.random.default_rng(11706)
+    stream = ConvolutionStream(4, 1024, 32)
+    history = np.zeros(1024, np.float32)
+    previous = None
+    for length in (79, 79, 904, 1):
+        impulse = rng.normal(size=(4, length)).astype(np.float32)
+        stream.update(impulse)
+        for index, size in enumerate((266, 267, 267, 1600)):
+            signal = rng.standard_normal(size).astype(np.float32)
+            extended = np.concatenate((history, signal))
+
+            expected = render(impulse, extended, size)
+            if index == 0 and previous is not None:
+                weight = np.minimum(1, np.arange(1, size + 1) / 32)
+                expected = (
+                    (1 - weight) * render(previous, extended, size) + weight * expected
+                ).astype(np.float32)
+            np.testing.assert_array_equal(stream.process(signal), expected)
+            history = extended[-1024:]
+        previous = impulse

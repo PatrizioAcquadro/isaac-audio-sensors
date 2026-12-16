@@ -5,6 +5,7 @@ from dataclasses import replace
 import numpy as np
 import torch
 
+from isaac_audio_sensors.core.backends._analytic.signals import waveform_batch
 from isaac_audio_sensors.core.backends.base import get_backend
 from isaac_audio_sensors.core.microphone_array import create_microphone_array
 from isaac_audio_sensors.core.types import (
@@ -99,6 +100,7 @@ class GeometryEntityAudio:
             )
         return result
 
+    @waveform_batch()
     def acquire(self, end_times):
         end = torch.floor(end_times * self.rate + 1e-7).long()
         counts = end - self.cursor

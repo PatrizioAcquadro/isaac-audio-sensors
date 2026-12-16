@@ -398,7 +398,10 @@ class GeometryAcoustics:
             emission = _scheduled_window_signal(
                 source, time_window=time_window, sample_rate_hz=rate
             ).signal
-            emission = np.pad(emission[:count], (0, max(0, count - len(emission))))
+            if len(emission) < count:
+                emission = np.pad(emission, (0, count - len(emission)))
+            else:
+                emission = emission[:count]
             emissions[source.source_id] = emission
             output += stream["convolvers"][source.source_id].process(emission)
         if stream["nlos"]:

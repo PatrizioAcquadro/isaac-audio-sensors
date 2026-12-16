@@ -31,6 +31,11 @@ Native controls and live Sim and Lab checks covered motion, door changes,
 continuity, source-stop tails, reset and isolation. See the
 [[experiments/geometry-acoustics-admission|results by contribution]].
 
+The December 15 paper follow-up reused [response transforms and decoded
+files](../topics/geometry-acoustics.md) for moving native arrays. Tests compare
+variable block lengths against full convolution and independent file clocks
+through a batch boundary.
+
 #### Key Decisions
 
 Retain Analytic and the working direct/specular defaults. Extended NLOS/diffuse

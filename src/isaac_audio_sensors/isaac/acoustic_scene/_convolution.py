@@ -12,6 +12,7 @@ class ConvolutionStream:
         self.transition_samples = transition_samples
         self.current = None
         self.previous = None
+        self._spectrum = None
         self.transition = transition_samples
 
     def update(self, responses):
@@ -38,7 +39,7 @@ class ConvolutionStream:
         self.transition = 0 if self.previous is not None else self.transition_samples
 
     def process(self, samples):
-        from scipy.signal import fftconvolve
+        from scipy.fft import irfft, next_fast_len, rfft
 
         values = np.asarray(samples, dtype=np.float32)
         if self.current is None:
@@ -50,20 +51,31 @@ class ConvolutionStream:
 
         def render(impulse):
             length = impulse.shape[1]
-            input_values = extended[len(self.history) - length + 1 :]
-            return fftconvolve(input_values[None], impulse, mode="full", axes=-1)[
+            if length == 1:
+                return impulse * values
+            # Use the same real FFT length as full fftconvolve. Reuse the
+            # last immutable response on static reads and during crossfades.
+            size = next_fast_len(count + 2 * length - 2, real=True)
+            cached = self._spectrum
+            if cached is None or cached[0] is not impulse or cached[1] != size:
+                self._spectrum = (impulse, size, rfft(impulse, size))
+            signal = rfft(extended[None, -(count + length - 1) :], size)
+            return irfft(signal * self._spectrum[2], size)[
                 :, length - 1 : length - 1 + count
             ]
 
-        output = render(self.current)
         if self.previous is not None and self.transition < self.transition_samples:
             weight = np.minimum(
                 1.0,
                 (self.transition + np.arange(1, count + 1)) / self.transition_samples,
             )
-            output = (1 - weight)[None] * render(self.previous) + weight[None] * output
+            output = (1 - weight)[None] * render(self.previous) + weight[None] * render(
+                self.current
+            )
             self.transition += count
             if self.transition >= self.transition_samples:
                 self.previous = None
+        else:
+            output = render(self.current)
         self.history[:] = extended[-len(self.history) :]
         return output.astype(np.float32)

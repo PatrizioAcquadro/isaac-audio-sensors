@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import hashlib
 import math
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
@@ -80,6 +82,21 @@ class _ScheduledSignal:
     emission_rms: float
 
 
+_batch_loader = ContextVar("batch_waveform_loader", default=None)
+
+
+@contextmanager
+def waveform_batch():
+    """Resolve each file once per acquisition, including clocks at different offsets."""
+    # Only the immutable decoded waveform is shared. Recheck paths and file
+    # changes on the next tick, and keep concurrent acquisitions independent.
+    token = _batch_loader.set(lru_cache(maxsize=16)(_load_public_waveform))
+    try:
+        yield
+    finally:
+        _batch_loader.reset(token)
+
+
 def _scheduled_window_signal(
     source: AudioSourceSpec,
     *,
@@ -118,7 +135,8 @@ def _scheduled_window_signal(
     if source.audio_asset_path and not source.audio_asset_path.startswith(
         "generated://"
     ):
-        base, mode = _load_public_waveform(
+        load = _batch_loader.get() or _load_public_waveform
+        base, mode = load(
             Path(source.audio_asset_path),
             sample_rate_hz=sample_rate_hz,
         )

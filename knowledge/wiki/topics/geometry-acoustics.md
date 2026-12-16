@@ -80,8 +80,15 @@ material synthesis. Steam frequency-dependent EQ renders internally at >=48 kHz 
 resamples with impulse-area preservation to avoid its unstable 16 kHz Nyquist term;
 flat direct/transmission gain uses the native frequency-independent one-tap path.
 
-Receiver-clock convolution retains source/filter history; RIR changes crossfade
-without restarting on fragmented reads. This intermediate quasi-static motion
+Receiver-clock convolution retains source and filter history. RIR changes
+crossfade without restarting on fragmented reads. Each stream reuses the
+last real FFT of its impulse response only with the same response and FFT
+length. This also covers the old side of a crossfade. Lab resolves a
+shared file once per acquisition while it remains in the 16-entry cache.
+Every room schedules its own emission interval and owns its propagation,
+convolution and effects state. Later acquisitions check the file again.
+
+This intermediate quasi-static motion
 model is not general retarded moving-scene transport. Gaps/reconfiguration reset
 context, rewind requires reset, provider replacement resets streams, and array
 cursors remain independent. A failed render discards all stream/native-field state

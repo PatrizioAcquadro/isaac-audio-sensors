@@ -192,3 +192,8 @@ targets, navigation and allowed directories. No issues found.
 
 Documented the reusable capture workspace, selective reads and padding cost
 in the Lab integration guide. The live scaling tool records every row.
+
+## 2026-12-15 — update: Independent room convolution and source clocks
+
+Recorded the per-stream response transform and per-acquisition file reuse,
+including the lifetime of shared inputs and the checks against full convolution.
