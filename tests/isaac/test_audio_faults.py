@@ -69,6 +69,8 @@ def audio(tmp_path, monkeypatch, request):
     if not LIBRARY.exists() or not SPECULAR_LIBRARY.exists():
         pytest.skip("Native providers unavailable")
     cfg.backend = "geometry_acoustics"
+    if request.param == "parallel":
+        cfg.geometry_workers = 2
     cfg.geometry_config = GeometryAcousticsConfig(
         library_path=str(LIBRARY),
         specular_library_path=str(SPECULAR_LIBRARY),
@@ -97,7 +99,7 @@ def advance(backend, time):
     backend.acquire(torch.full((2,), time, dtype=torch.float64, device="cuda:0"))
 
 
-@pytest.mark.parametrize("audio", ["analytic", "native"], indirect=True)
+@pytest.mark.parametrize("audio", ["analytic", "native", "parallel"], indirect=True)
 def test_bad_pose_does_not_stop_neighbor(audio):
     backend, source = audio
     h = _AudioHistory(backend, 1600)
@@ -118,6 +120,38 @@ def test_bad_pose_does_not_stop_neighbor(audio):
     assert backend.perception.samples[1] == 9600
     assert backend.perception.samples[0] >= 3200
     assert backend.observations(backend.ids).bearing_deg_mask.all()
+
+
+@pytest.mark.parametrize("audio", ["native", "parallel"], indirect=True)
+def test_scene_update_is_local_and_shutdown_joins_workers(audio):
+    from pxr import UsdGeom
+
+    backend, _ = audio
+    workers = []
+    if backend.workers:
+        workers = list(backend.workers.processes)
+        assert len(workers) == 2 and all(w.is_alive() for w in workers)
+    advance(backend, 0.1)
+    before = backend.perception.history[:, :, -1600:].clone()
+    torch.testing.assert_close(before[0], before[1], rtol=0, atol=0)
+
+    # Move an opaque obstacle into just one direct path, then remove it.
+    stage = backend.producers[0].session.stage
+    wall = UsdGeom.Cube.Define(stage, "/Wall")
+    wall.GetSizeAttr().Set(1.0)
+    wall.AddTranslateOp().Set((0.75, 0, 0))
+    wall.AddScaleOp().Set((0.1, 1, 1))
+    advance(backend, 0.2)
+    history = backend.perception.history
+    assert history[0, :, -800:].abs().max() < 1e-7
+    assert history[1, :, -800:].abs().max() > 1e-5
+    stage.RemovePrim("/Wall")
+    advance(backend, 0.3)
+    torch.testing.assert_close(
+        history[0, :, -800:], history[1, :, -800:], rtol=0, atol=0
+    )
+    backend.close()
+    assert not any(w.is_alive() for w in workers)
 
 
 @pytest.mark.parametrize("audio", ["native"], indirect=True)

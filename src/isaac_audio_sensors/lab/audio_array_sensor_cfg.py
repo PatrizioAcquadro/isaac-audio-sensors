@@ -40,6 +40,7 @@ class AudioArraySensorCfg(SensorBaseCfg):
     localization_adaptive: bool = False
     audio_history_samples: int = 0
     localization_yaw_compensation: bool = False
+    geometry_workers: int = 0
 
     def validate_config(self) -> None:
         if not str(self.prim_path).strip():
@@ -48,6 +49,9 @@ class AudioArraySensorCfg(SensorBaseCfg):
             raise ValueError("update_period must be finite and non-negative.")
         if self.backend not in registered_backend_ids():
             raise ValueError(f"Unknown backend {self.backend!r}.")
+        _validate_capacity(self.geometry_workers, "geometry_workers")
+        if self.geometry_workers and self.backend != "geometry_acoustics":
+            raise ValueError("geometry_workers requires geometry_acoustics.")
         _validate_capacity(self.max_observations, "max_observations")
         _validate_capacity(self.max_doa_candidates, "max_doa_candidates")
         _validate_capacity(self.audio_history_samples, "audio_history_samples")

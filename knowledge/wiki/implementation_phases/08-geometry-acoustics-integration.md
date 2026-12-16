@@ -34,7 +34,10 @@ continuity, source-stop tails, reset and isolation. See the
 The December 15 paper follow-up reused [response transforms and decoded
 files](../topics/geometry-acoustics.md) for moving native arrays. Tests compare
 variable block lengths against full convolution and independent file clocks
-through a batch boundary.
+through a batch boundary. A later static-pose test exposed stale direct
+sound after removing a wall. Response invalidation now includes the number
+of provider entries. Both serial and parallel tests restore the clear path
+and compare it with the untouched room.
 
 #### Key Decisions
 

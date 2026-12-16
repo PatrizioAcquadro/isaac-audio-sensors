@@ -387,6 +387,8 @@ class GeometryAcoustics:
             ),
             self.provider.builds,
             self.provider.updates,
+            # Removing an obstacle changes paths without a build or transform.
+            len(self.provider.entries),
         )
         if pose != stream["pose"]:
             self._responses(stream, scene, array, positions)

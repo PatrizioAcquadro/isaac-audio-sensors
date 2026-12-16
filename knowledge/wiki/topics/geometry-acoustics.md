@@ -84,7 +84,10 @@ Receiver-clock convolution retains source and filter history. RIR changes
 crossfade without restarting on fragmented reads. Each stream reuses the
 last real FFT of its impulse response only with the same response and FFT
 length. This also covers the old side of a crossfade. Lab resolves a
-shared file once per acquisition while it remains in the 16-entry cache.
+shared file once per process and acquisition while it remains in the
+16-entry cache. The response cache includes provider entry count so that
+removing an obstacle invalidates paths even at a fixed pose with no new
+mesh builds or transform updates.
 Every room schedules its own emission interval and owns its propagation,
 convolution and effects state. Later acquisitions check the file again.
 

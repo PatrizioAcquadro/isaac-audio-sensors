@@ -24,7 +24,10 @@ from isaac_audio_sensors.lab.entity_binding import (
 from tests.isaac.geometry_helpers import LIBRARY, SPECULAR_LIBRARY, stage
 
 
-def test_geometry_entity_noise_matches_core_and_partial_reset(tmp_path, monkeypatch):
+@pytest.mark.parametrize("workers", [0, 2])
+def test_geometry_entity_noise_matches_core_and_partial_reset(
+    tmp_path, monkeypatch, workers
+):
     from scipy.io.wavfile import write
 
     from isaac_audio_sensors.isaac.acoustic_scene import (
@@ -54,6 +57,7 @@ def test_geometry_entity_noise_matches_core_and_partial_reset(tmp_path, monkeypa
         update_period=0.1,
         energy_threshold_dbfs=-60.0,
         effects=effects,
+        geometry_workers=workers,
         geometry_config=GeometryAcousticsConfig(
             library_path=str(LIBRARY),
             specular_library_path=str(SPECULAR_LIBRARY),

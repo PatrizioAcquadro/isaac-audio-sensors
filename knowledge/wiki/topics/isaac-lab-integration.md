@@ -218,6 +218,24 @@ against Core PCM exactly and preserves the neighbor on partial reset.
 [[experiments/geometry-acoustics-admission#Operational intermediate|08.2 intermediate domain]],
 not completion of general geometric acoustic coverage.
 
+For multiple independent rooms, set `AudioArraySensorCfg.geometry_workers`
+to a positive integer. Zero (default) and a single room use the serial path.
+The Lab process owns USD, checks geometry, samples poses and runs CUDA.
+Up to one spawned CPU process per room handles native propagation, with
+permanent round-robin assignment when there are fewer workers. Each room
+retains its own provider, filters, clocks and seeded effects. Prepared
+geometry is resent after scene refresh. Only poses and time windows change
+on ordinary ticks. A batch waits for all its results before ingestion.
+
+Start the application under `if __name__ == "__main__":` in an importable
+script. Keep Kit startup and scene construction inside that guard.
+Allow host RAM for separate Python runtimes and native providers. Limit
+OpenMP and OpenBLAS to one thread per process when comparing worker counts.
+A selective reset clears only the requested streams. A failed worker or
+interrupted exchange closes the pool and raises. Reinitialize the sensor
+before continuing. Sensor shutdown joins its workers. The application
+continues to own and close the input sessions.
+
 Every `update(dt)` acquires elapsed microphone PCM, including when observation reads are deferred. Static fractional delays, signed polar gains, distance attenuation, emission schedules and file loops agree with Core. For moving geometry, receiver-time distances and gains interpolate between observed physics poses; this is a quasi-static approximation, not Core's retarded-source trajectory solver. A physics interval longer than 100 ms lacks the required pose history: it clears acoustic context, advances the acquisition cursor without fabricating the missing audio, and exposes a discontinuity. Subsequent contiguous updates warm up again. Physics intervals at or below 100 ms and observation cadence are separate settings.
 
 By default CUDA perception uses only mixtures and microphone geometry. Its bounded PCM history retains the configured localizer context (750 ms by default) plus sufficient detector history for the configured observation period. By default the detector replays the maintained 50 ms analysis / 100 ms minimum activity / 100 ms tolerated silence rule, including partial analysis frames. Deferred reads return the latest observation window; earlier observations are not queued for policy replay. Both input context and detector state remain independent per environment.
@@ -360,6 +378,7 @@ for the original validation scope.
 
 ## Version Notes
 
+- December 15, 2026. Added opt-in parallel native room processing.
 - December 15, 2026. Added optional owned PCM history and independent readers.
 
 - December 2026. One pose gap counts once across recovery. CUDA grid exclusion

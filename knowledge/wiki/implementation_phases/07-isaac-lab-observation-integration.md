@@ -118,6 +118,11 @@ to groups of independent listeners. Tests exercise multi-group reuse with
 partial resets, dense projection parity and tied directions. Acquisition,
 activity, masks and episode clocks stay outside the captured localization.
 
+A subsequent [Lab update](../topics/isaac-lab-integration.md#cuda-execution)
+added persistent native room workers. CUDA checks covered exact seeded
+PCM against Core, partial reset, invalid poses, obstacle insertion and
+removal in one room, and worker shutdown. Propagation remains on CPU.
+
 ## Artifacts
 
 The [36-recording reference](../experiments/lab-perception-runtime.md)

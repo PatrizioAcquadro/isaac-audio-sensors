@@ -214,3 +214,8 @@ throughput, timing failures, two-source limits and replay commands.
 Checked all 58 wiki pages and 603 local links, index coverage, source
 references, phase boundaries and whitespace. Reconciled the tables with
 the retained trials and verified a restored two-room recording.
+
+## 2026-12-15 — update: Independent native room workers
+
+Documented Lab worker ownership, selective resets, process startup and
+shutdown, and corrected cache invalidation after obstacle removal.
