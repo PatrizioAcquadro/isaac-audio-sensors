@@ -140,10 +140,14 @@ thread placement. One further speed combination failed the half-second
 criterion. In [ten minutes](../experiments/sdk-paper-runtime.md#ten-minutes-of-combined-motion-at-30-hz-rgb-d)
 scheduled p99 was 15.55 ms, with 189 late deliveries and ten short cues
 after offset. Full-tick p99, launch reliability, weak speech and transfer
-remain open. Carry these controls and the corrected motion clock into 3E
-and 3F.
-Always distinguish the audio-only and yaw-assisted profiles. No scaling
-claim follows from the three-row reset check.
+remain open.
+
+The [3E and 3F development study](../experiments/sdk-paper-scaling.md)
+measured up to 128 independent free-field listeners and 32 native rooms
+on one GPU. With a shared 30 Hz RGB-D camera, six free-field listeners or
+two native rooms met the scheduled 60 Hz criteria for one minute. The
+quad used receiver yaw. The continuous probe, repeated timing controls
+and single-workstation measurements remain separate from Phase 5.
 
 | Step | Development work and decision |
 | --- | --- |

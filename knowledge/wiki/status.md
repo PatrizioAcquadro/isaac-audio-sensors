@@ -36,6 +36,13 @@ The [direction profiles](topics/direction-estimation.md) are opt-in. Changes aft
 the [release](#distribution) require a matching checkout or a build from it. The following measurements
 guided development and use different inputs and denominators.
 
+- **Independent listeners.** With one shared 30 Hz RGB-D camera,
+  [one-minute trials](experiments/sdk-paper-scaling.md) on one RTX 4090
+  supported six free-field arrays or two reflective rooms at 60 Hz.
+  Including host copies in the same p95 budget reduced the free-field
+  count to five. Separate views missed the budget at two listeners.
+  The loads used scripted poses and one continuous probe per listener.
+  Two sources in reflective rooms reached only 72.54% complete sets.
 - **Robot portability.** The [moving rover and stereo head](experiments/sdk-paper-portability.md)
   ran with analytic and native propagation on one RTX 4090. The custom CUDA
   scan reproduced all 1,440 intervals in standalone replay. Built-in
@@ -90,8 +97,9 @@ guided development and use different inputs and denominators.
    [directional lag](experiments/consumer-audio-dynamic-quality.md) and
    [array and room transfer](experiments/sdk-paper-transfer.md). A uniform 100 ms
    response, source identity and general speech separation remain unsupported.
-3. **Delivery and scale.** Measure sustained delivery across rooms and batch sizes,
-   camera exposure timing and independent native installation. Test portability on another workstation. [Consumer trials](implementation_phases/squadbot-audio-runtime-readiness.md)
+3. **Delivery and scale.** Repeat near-capacity trials with varied rooms,
+   independently rendered robots, intermittent speech and longer recordings.
+   Check exposure timing and native installation on another workstation. [Consumer trials](implementation_phases/squadbot-audio-runtime-readiness.md)
    leave optimizer throughput, learned behavior and physical success open.
 4. **Evaluation.** Keep development inputs separate from reserved comparisons.
    The [publication roadmap](decisions/publication-roadmap.md) targets a first

@@ -202,3 +202,15 @@ including the lifetime of shared inputs and the checks against full convolution.
 
 Recorded the CUDA projection reduction, first-maximum rule and batch tests
 in the Lab reference and Phase 07 history.
+
+## 2026-12-15 — experiment: Independent listening capacity on one GPU
+
+Recorded Phase 3E and 3F results, including the 60 Hz capacity with shared
+and separate cameras, solo and reset controls, native and free-field
+throughput, timing failures, two-source limits and replay commands.
+
+## 2026-12-15 — lint: Listener scaling study and evidence
+
+Checked all 58 wiki pages and 603 local links, index coverage, source
+references, phase boundaries and whitespace. Reconciled the tables with
+the retained trials and verified a restored two-room recording.
