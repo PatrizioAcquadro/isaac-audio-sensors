@@ -141,3 +141,46 @@ def select_peaks(scores, eligible, exclusion, centers, allowed, separated):
     )
     values = centers.gather(1, chosen.clamp_max(71)[..., None].expand(-1, -1, 3))
     return torch.where((chosen < 72)[..., None], values, 0.0), accepted
+
+
+@triton.jit
+def _project(waves, steering, power, winner, bands: tl.constexpr, times: tl.constexpr):
+    # Four simultaneous snapshots at one frequency. Keep the 72 complex
+    # inner products in registers and return only the first maximizing ray.
+    row = tl.program_id(0)
+    freq = row % bands
+    ray = tl.arange(0, 128)
+    t = tl.program_id(1) * 4 + tl.arange(0, 4)
+    re = tl.full((4, 128), 0.0, tl.float64)
+    im = tl.full((4, 128), 0.0, tl.float64)
+    for mic in tl.static_range(4):
+        i = (((row // bands * 4 + mic) * bands + freq) * times + t) * 2
+        j = ((freq * 4 + mic) * 72 + ray) * 2
+        a = tl.load(waves + i, t < times, 0.0)
+        b = tl.load(waves + i + 1, t < times, 0.0)
+        c = tl.load(steering + j, ray < 72, 0.0)
+        d = tl.load(steering + j + 1, ray < 72, 0.0)
+        re += a[:, None] * c[None, :] + b[:, None] * d[None, :]
+        im += b[:, None] * c[None, :] - a[:, None] * d[None, :]
+    energy = re * re + im * im
+    peak, index = tl.max(energy, 1, return_indices=True)
+    tl.store(power + row * times + t, peak, t < times)
+    tl.store(winner + row * times + t, index, t < times)
+
+
+def plane_waves(spectrum, steering):
+    batch, mics, bands, times = spectrum.shape
+    if mics != 4 or steering.shape != (bands, 4, 72):
+        raise ValueError("Expected four-channel planar spectra and 72 directions.")
+    power = spectrum.real.new_empty((batch, bands, times))
+    winner = torch.empty_like(power, dtype=torch.long)
+    _project[(batch * bands, triton.cdiv(times, 4))](
+        torch.view_as_real(spectrum.contiguous()),
+        torch.view_as_real(steering.contiguous()),
+        power,
+        winner,
+        bands,
+        times,
+        num_warps=4,
+    )
+    return power, winner

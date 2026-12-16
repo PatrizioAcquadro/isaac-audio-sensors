@@ -197,3 +197,8 @@ in the Lab integration guide. The live scaling tool records every row.
 
 Recorded the per-stream response transform and per-acquisition file reuse,
 including the lifetime of shared inputs and the checks against full convolution.
+
+## 2026-12-15 — update: Planar beam projection
+
+Recorded the CUDA projection reduction, first-maximum rule and batch tests
+in the Lab reference and Phase 07 history.

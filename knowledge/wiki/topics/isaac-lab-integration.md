@@ -272,8 +272,10 @@ Use `--yaw-compensation --trace-poses` in the loaded benchmark.
   larger batch reuses one workspace in stream order. Only occupied rows
   reach the outputs. A sparse read still pays for the padded group.
   With Triton and compute capability 8.0 or newer, two kernels
-  per iteration handle group shrinkage and convergence. A separate kernel
-  selects planar peaks in score order after computing candidate centroids
+  per iteration handle group shrinkage and convergence. The planar
+  projection computes all 72 double-precision beam powers per frequency
+  and time slice and stores just the maximum and first winning index.
+  A separate kernel selects planar peaks in score order after computing candidate centroids
   in parallel. It retains the grid exclusion, angular separation and tie
   rules of the eager solver. PyTorch performs
   the matrix operations and provides the CUDA path without Triton. Reduction

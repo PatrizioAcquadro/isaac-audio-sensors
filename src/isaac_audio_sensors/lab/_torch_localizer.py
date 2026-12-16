@@ -284,21 +284,28 @@ class TorchEventLocalizer:
 
     def _plane_waves(self, spectrum):
         total = spectrum.abs().square().sum(dim=1)
-        projection = torch.zeros_like(total)
-        winner = (
-            torch.zeros_like(total, dtype=torch.long) if self.peak_contrast else None
-        )
-        for chunk, steering in enumerate(self.steering.split(64, dim=-1)):
-            response = steering.conj().transpose(-1, -2)[None] @ spectrum.transpose(
-                1, 2
+        if self._planar_solve is not None and self.peak_contrast:
+            from isaac_audio_sensors.lab._planar_solver import plane_waves
+
+            projection, winner = plane_waves(spectrum, self.steering)
+        else:
+            projection = torch.zeros_like(total)
+            winner = (
+                torch.zeros_like(total, dtype=torch.long)
+                if self.peak_contrast
+                else None
             )
-            squared = response.abs().square()
-            if self.peak_contrast:
-                best, index = squared.max(dim=-2)
-                winner = torch.where(best > projection, index + chunk * 64, winner)
-            else:
-                best = squared.amax(dim=-2)
-            projection = projection.maximum(best)
+            for chunk, steering in enumerate(self.steering.split(64, dim=-1)):
+                response = steering.conj().transpose(-1, -2)[None] @ spectrum.transpose(
+                    1, 2
+                )
+                squared = response.abs().square()
+                if self.peak_contrast:
+                    best, index = squared.max(dim=-2)
+                    winner = torch.where(best > projection, index + chunk * 64, winner)
+                else:
+                    best = squared.amax(dim=-2)
+                projection = projection.maximum(best)
         coherent = projection / (spectrum.shape[1] * total).clamp_min(1e-20)
         energetic = total > (
             total.amax(dim=(-2, -1), keepdim=True) * ENERGY_FLOOR

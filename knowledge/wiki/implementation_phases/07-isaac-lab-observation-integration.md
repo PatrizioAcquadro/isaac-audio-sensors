@@ -111,6 +111,13 @@ supports deferred Lab asset initialization and Lab 3 pose views. Recorded
 frames retain the mounted pose at acquisition and episode physics time.
 The observation tensors remain unchanged.
 
+#### Paper 3E and 3F follow-up
+
+The December 15 scaling changes extended the [adaptive CUDA path](../topics/isaac-lab-integration.md#cuda-execution)
+to groups of independent listeners. Tests exercise multi-group reuse with
+partial resets, dense projection parity and tied directions. Acquisition,
+activity, masks and episode clocks stay outside the captured localization.
+
 ## Artifacts
 
 The [36-recording reference](../experiments/lab-perception-runtime.md)

@@ -1187,3 +1187,34 @@ def test_adaptive_cuda_reuses_workspace_across_partial_chunks(cuda):
             torch.testing.assert_close(
                 getattr(result, key)[-1:], getattr(reference, key)
             )
+
+
+def test_planar_projection_matches_dense_power_and_first_peak(cuda):
+    from isaac_audio_sensors.lab._torch_localizer import TorchEventLocalizer
+
+    localizer = TorchEventLocalizer(
+        np.array(LAYOUTS[1]),
+        device=cuda,
+        context_duration_s=0.2,
+        dereverberation_enabled=False,
+        spatial_coherence_threshold=0.98,
+        peak_contrast=True,
+        dynamic=True,
+    )
+    localizer.prepare_adaptive_capture()
+    if localizer._planar_solve is None:
+        pytest.skip("Triton planar solver unavailable")
+    from isaac_audio_sensors.lab._planar_solver import plane_waves
+
+    x = torch.tensor(np.random.default_rng(81).normal(size=(3, 4, 3200)), device=cuda)
+    x[0].zero_()
+    spectrum = localizer._spectrum(x)[0]
+    steering = localizer.steering
+    # Include exact ties for nonzero waves, across both old steering chunks.
+    tied = steering[:, :, :1].expand(-1, -1, 72)
+    for grid in (steering, tied):
+        power, winner = plane_waves(spectrum, grid)
+        response = grid.conj().transpose(-1, -2)[None] @ spectrum.transpose(1, 2)
+        reference, expected = response.abs().square().max(dim=-2)
+        torch.testing.assert_close(power, reference, atol=1e-9, rtol=1e-12)
+        assert torch.equal(winner, expected)
