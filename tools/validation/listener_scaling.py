@@ -610,6 +610,11 @@ def main():
     p.add_argument("--paced", type=int, default=0)
     p.add_argument("--unpaced", type=int, default=0)
     p.add_argument("--cpus", type=int, nargs="+")
+    p.add_argument(
+        "--kit-threads",
+        type=int,
+        help="Set SimulationApp limit_cpu_threads at launch. Defaults to Kit's value.",
+    )
     p.add_argument("--worker-cpus", type=int, nargs="+")
     p.add_argument(
         "--pin-workers",
@@ -617,11 +622,14 @@ def main():
         help="Assign each worker one logical CPU from --worker-cpus, in order.",
     )
     args = p.parse_args()
+    if args.kit_threads is not None and args.kit_threads < 1:
+        p.error("--kit-threads must be positive.")
+    if args.disable_viewport and args.camera == "off":
+        p.error("--disable-viewport requires a camera workload.")
     if args.pin_workers and len(args.worker_cpus or ()) < min(args.envs, args.workers):
         p.error("Provide at least one CPU id per worker in --worker-cpus.")
     if (
         args.envs < 1
-        or (args.disable_viewport and args.camera == "off")
         or args.workers < 0
         or (args.workers and not args.native)
         or (args.pin_workers and not args.worker_cpus)
@@ -638,12 +646,16 @@ def main():
     from isaaclab.app import AppLauncher
 
     root = os.getenv("ISAAC_SHARED_KIT_ROOT")
+    options = (
+        {} if args.kit_threads is None else {"limit_cpu_threads": args.kit_threads}
+    )
     app = AppLauncher(
         headless=True,
         width=640,
         height=480,
         kit_args=f"--portable-root {root}" if root else "",
         enable_cameras=args.camera != "off",
+        **options,
     ).app
     status = 1
     monitor = bench.GpuMonitor()

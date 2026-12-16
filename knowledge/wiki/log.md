@@ -255,3 +255,8 @@ development probe to the Lab guide.
 ## 2026-12-16 — update: Concurrent CUDA checks and viewport cost
 
 Recorded the stream dependencies and the headless viewport option.
+
+## 2026-12-16 — update: Kit thread limits in the listener benchmark
+
+Documented how to set Kit thread limits separately from native room
+worker counts and CPU affinity.

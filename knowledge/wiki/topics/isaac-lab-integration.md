@@ -373,6 +373,10 @@ implicit viewport while the requested camera products continue rendering.
 Use this only when nothing consumes the viewport. Keep Kit's synchronous
 render settings and the final device fence. The runner restores the
 viewport setting when the trial ends.
+Set `--kit-threads` to compare Kit's `limit_cpu_threads` settings
+without changing the native room worker count. Kit also sets numerical
+library thread limits during startup. Leave the option unset to reproduce
+the launcher default.
 
 ## Reference Binding
 

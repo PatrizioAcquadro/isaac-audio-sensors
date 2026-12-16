@@ -577,6 +577,9 @@ exact readback. Compare `--sources 2` and `--mics 2` separately. Stereo reports
 coverage by the ambiguous pair. Only the planar quad uses receiver yaw.
 `--hz 10` changes the observation rate while acquisition remains at 60 Hz.
 On Linux, `--cpus` accepts a space-separated set for the calling thread.
+Use `--kit-threads 4` to pass `limit_cpu_threads=4` to the Lab launcher.
+This limits Kit's thread pools independently of `--workers`. Without the
+option Kit uses its own default. Measure several placements on your host.
 
 For longer runs, `--probe varied` loops a seeded 24-second sequence of
 three noise bands, amplitude modulation, a chirp over noise and a harmonic
