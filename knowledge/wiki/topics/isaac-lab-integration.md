@@ -267,11 +267,11 @@ Use `--yaw-compensation --trace-poses` in the loaded benchmark.
 - Single-array fitting captures the ADMM iterations on CUDA. Converged
   rows freeze within the 100-iteration limit. Fixed buffers belong to one
   localizer and require ordered calls.
-- Adaptive four-channel planar CUDA sensors with one to four environments
-  capture localization at setup. Each invocation packs the ready environments
-  into independent solver rows. Only those rows reach the public outputs.
-  The cap bounds persistent workspace and unused work during partial reads.
-  Larger batches retain eager localization. With Triton and compute capability 8.0 or newer, two kernels
+- Adaptive four-channel planar CUDA sensors capture localization at setup.
+  Each invocation packs ready environments into groups of up to 32. A
+  larger batch reuses one workspace in stream order. Only occupied rows
+  reach the outputs. A sparse read still pays for the padded group.
+  With Triton and compute capability 8.0 or newer, two kernels
   per iteration handle group shrinkage and convergence. A separate kernel
   selects planar peaks in score order after computing candidate centroids
   in parallel. It retains the grid exclusion, angular separation and tie

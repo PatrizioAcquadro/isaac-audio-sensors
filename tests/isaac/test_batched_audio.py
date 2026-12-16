@@ -1138,3 +1138,52 @@ def test_captured_planar_peak_order_matches_eager(cuda):
     graph.replay()
     assert torch.equal(found, mask)
     torch.testing.assert_close(actual[mask], expected[mask], rtol=1e-12, atol=1e-12)
+
+
+def test_adaptive_cuda_reuses_workspace_across_partial_chunks(cuda):
+    from isaac_audio_sensors.lab._torch_perception import TorchPerception
+
+    settings = dict(
+        positions=LAYOUTS[1],
+        threshold_dbfs=-60,
+        doa_enabled=True,
+        max_observations=2,
+        max_doa_candidates=2,
+        device=cuda,
+        window_samples=267,
+        localization_context_s=0.2,
+        localization_dereverberation=False,
+        localization_spatial_coherence=0.98,
+        localization_peak_contrast=True,
+        localization_dynamic=True,
+        localization_adaptive=True,
+        localization_yaw_compensation=True,
+    )
+    batch = TorchPerception(num_envs=35, **settings)
+    solo = TorchPerception(num_envs=1, **settings)
+    assert batch._adaptive_graph is not None and len(batch._adaptive_input) < 35
+    ids = torch.arange(35, device=cuda)
+    audio = torch.tensor(mixture(LAYOUTS[1], 1)[:, :4000], device=cuda)
+    audio = audio.expand(35, -1, -1).clone()
+    audio[-1] = audio[-1].flip(0)
+    audio[3] = 0
+    q = torch.tensor([0.0, 0.0, 0.0, 1.0], device=cuda).expand(35, -1)
+    for group, values in ((batch, audio), (solo, audio[-1:])):
+        group.ingest(
+            ids[: len(values)],
+            values,
+            torch.full((len(values),), 4000, device=cuda),
+            array_quats_xyzw=q[: len(values)],
+        )
+    reference = solo.observations(ids[:1])
+    assert reference.observation_mask.any()
+    for reset in (ids[:0], ids[:20]):
+        if len(reset):
+            batch.reset(reset)
+        result = batch.observations(ids)
+        assert not result.observation_mask[3].any()
+        assert not result.observation_mask[reset].any()
+        for key in result.__dataclass_fields__:
+            torch.testing.assert_close(
+                getattr(result, key)[-1:], getattr(reference, key)
+            )

@@ -187,3 +187,8 @@ screen failure. Updated status, navigation and the publication roadmap.
 
 Checked 57 wiki pages and 589 local links, including page titles, section
 targets, navigation and allowed directories. No issues found.
+
+## 2026-12-15 — update: Bounded CUDA localization for larger listener batches
+
+Documented the reusable capture workspace, selective reads and padding cost
+in the Lab integration guide. The live scaling tool records every row.

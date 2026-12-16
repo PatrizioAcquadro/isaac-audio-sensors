@@ -189,6 +189,7 @@ class TorchPerception:
         self.discontinuity = torch.zeros_like(self.active)
         self.yaw_history = None
         self._graph_yaw = None
+        self._adaptive_graph = None
         if localization_yaw_compensation:
             if (
                 not localization_adaptive
@@ -242,10 +243,8 @@ class TorchPerception:
             if self.adaptive and self.localizer is not None and self.localizer.three_d
             else None
         )
-        self._adaptive_graph = None
         if (
-            # Bound persistent workspace and unused rows on sparse reads.
-            num_envs <= 4
+            num_envs > 0
             and self.adaptive
             and self.history.is_cuda
             and self.localizer is not None
@@ -282,11 +281,15 @@ class TorchPerception:
         # Capture only the fixed-shape, stateless part. History, readiness,
         # reset and public output storage remain outside the graph.
         self.localizer.prepare_adaptive_capture()
+        # Reuse one fixed workspace across chunks, including partial reads.
+        # A larger capture grows the dense beam and sparse fit temporaries
+        # even when only a single listener is active.
+        rows = min(len(self.history), 32)
         self._adaptive_input = self.history.new_zeros(
-            (*self.history.shape[:2], recent.PARTNER_SAMPLES)
+            (rows, self.history.shape[1], recent.PARTNER_SAMPLES)
         )
         if self.yaw_history is not None:
-            self._graph_yaw = torch.full_like(self.yaw_history, torch.nan)
+            self._graph_yaw = torch.full_like(self.yaw_history[:rows], torch.nan)
         stream = torch.cuda.Stream(device=self.history.device)
         stream.wait_stream(torch.cuda.current_stream())
         with torch.cuda.stream(stream):
@@ -442,8 +445,8 @@ class TorchPerception:
         ready = active & (counts >= self.localizer.context_samples)
         ready &= self.channel_validity[env_ids].all(1)
         rows = torch.nonzero(ready).flatten()
-        # Chunking bounds solver workspaces without changing environment semantics.
-        for chunk in rows.split(128):
+        width = len(self._adaptive_input) if self._adaptive_graph is not None else 128
+        for chunk in rows.split(width):
             if len(chunk) == 0:
                 continue
             size = self.localizer.context_samples
