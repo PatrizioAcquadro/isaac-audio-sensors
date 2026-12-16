@@ -267,6 +267,7 @@ class TorchPerception:
             mask,
             three_d=self.localizer.three_d,
             vote_window=self.vote_window,
+            project=self.localizer.planar_projection,
             field=self.field,
             compensated_tone=(
                 _rotating_tone(samples, yaw, self.localizer, self.short_window)

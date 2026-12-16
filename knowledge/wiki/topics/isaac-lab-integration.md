@@ -293,6 +293,9 @@ Use `--yaw-compensation --trace-poses` in the loaded benchmark.
   per iteration handle group shrinkage and convergence. The planar
   projection computes all 72 double-precision beam powers per frequency
   and time slice and stores just the maximum and first winning index.
+  The same calculation supports the short and medium secondary-direction
+  checks. Each residual has its own steering grid. The short check also
+  computes the primary ray directly for comparison with the winning ray.
   A separate kernel selects planar peaks in score order after computing candidate centroids
   in parallel. It retains the grid exclusion, angular separation and tie
   rules of the eager solver. PyTorch performs

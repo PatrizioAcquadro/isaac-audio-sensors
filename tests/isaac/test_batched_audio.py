@@ -1218,3 +1218,14 @@ def test_planar_projection_matches_dense_power_and_first_peak(cuda):
         reference, expected = response.abs().square().max(dim=-2)
         torch.testing.assert_close(power, reference, atol=1e-9, rtol=1e-12)
         assert torch.equal(winner, expected)
+
+    # Residual projections have a different grid for each listener.
+    # Short votes also exercise a partial tile on the time axis.
+    for length in (6, 20):
+        waves = spectrum[:, :, :80, -length:]
+        grids = torch.stack([steering[:80].roll(i * 11, -1) for i in range(len(x))])
+        power, winner = plane_waves(waves, grids)
+        response = grids.conj().transpose(-1, -2) @ waves.transpose(1, 2)
+        reference, expected = response.abs().square().max(dim=-2)
+        torch.testing.assert_close(power, reference, atol=1e-9, rtol=1e-12)
+        assert torch.equal(winner, expected)

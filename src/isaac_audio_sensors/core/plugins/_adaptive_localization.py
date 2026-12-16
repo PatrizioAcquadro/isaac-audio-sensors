@@ -394,6 +394,7 @@ def refine(
     vote_window,
     field=None,
     compensated_tone=None,
+    project=None,
 ):
     """Qualify the long-window fit and recover a missing recent primary."""
     raw, broad, slices, spectrum = responses(xp, samples[:, :, -1600:], grid, window)
@@ -465,6 +466,7 @@ def refine(
             vote_window,
             found[:, 0],
             count == 1,
+            project=project,
         )
         # A new direction must not displace a supported primary.
         add = (
@@ -474,7 +476,7 @@ def refine(
             & ((count == 0) | ((anchor * found[:, 0]).sum(-1) > np.cos(np.deg2rad(30))))
         )
         partner, independent = _independent_partner(
-            xp, samples, grid, vectors, vote_window, found[:, 0]
+            xp, samples, grid, vectors, vote_window, found[:, 0], project=project
         )
         extra = ~add & independent & (mask.sum(1) == 1)
         other = xp.where(extra[:, None], partner, other)
@@ -535,7 +537,22 @@ def _planar_separation(xp, first, second):
     return 5 * xp.minimum(distance, 72 - distance)
 
 
-def _partner(xp, samples, grid, vectors, window, reference, single):
+def _direction_fit(xp, waves, steering, energy, floor, project):
+    """Strongest direction in each frequency bin and time slice."""
+    if project is not None:
+        # All rays share one denominator. Reduce before normalizing so
+        # we can leave the full direction grid in the CUDA kernel.
+        power, index = project(xp.swapaxes(waves, 1, 2), steering)
+        return power / xp.clip(energy, floor, None), index, None
+    if steering.ndim == 3:
+        steering = steering[None]
+    fit = xp.abs(xp.swapaxes(steering.conj(), 2, 3) @ waves) ** 2 / xp.clip(
+        energy[:, :, None], floor, None
+    )
+    return xp.amax(fit, 2), fit.argmax(2), fit
+
+
+def _partner(xp, samples, grid, vectors, window, reference, single, *, project=None):
     # Broadband anchor and distinct, independently supported changes in
     # local inter-channel ratios. Six latest 32 ms slices, 50% overlap.
     frames = (
@@ -596,17 +613,13 @@ def _partner(xp, samples, grid, vectors, window, reference, single):
     def votes(y, steering):
         y = y[:, :, :, -6:]
         e = (xp.abs(y) ** 2).sum(2)
-        fit = xp.abs(xp.swapaxes(steering.conj(), 2, 3) @ y) ** 2 / xp.clip(
-            e[:, :, None], 1e-15, None
-        )
-        peak = xp.amax(fit, 2)
-        index = fit.argmax(2)
+        peak, index, fit = _direction_fit(xp, y, steering, e, 1e-15, project)
         weight = e * (xp.clip(peak - 0.85, 0, None) / 0.15) ** 2
         vote = weight / xp.clip(e.sum((1, 2))[:, None, None], 1e-15, None)
         secondary = histogram(index, vote) * (separation > 60)
         return secondary.argmax(-1), xp.amax(secondary, -1), peak, index, e, fit
 
-    other, mass, peak, index, mixed, fit = votes(z, atom[None])
+    other, mass, peak, index, mixed, fit = votes(z, atom)
     independent, score, _, _, _, _ = votes(residual, projected)
     # Discard secondary lobes visible only after nulling. Near a deep
     # null a weak mirror can dominate the entire residual.
@@ -645,8 +658,21 @@ def _partner(xp, samples, grid, vectors, window, reference, single):
     # Two changing, spectrally sparse arrivals may have no stable
     # broadband anchor. Only supplement an existing single direction.
     sparse = flat < power[:, -6:].mean((1, 2)) / 4
+    focus = (reference @ vectors.T).argmax(1)
+    if fit is None:
+        # Only the reference ray is needed in addition to the winner.
+        direction = xp.moveaxis(atom[:, :, focus], -1, 0)
+        beam = (direction.conj()[..., None] * z[..., -6:]).sum(2)
+        primary_fit = xp.abs(beam) ** 2 / xp.clip(mixed, 1e-15, None)
+    else:
+        rows = (
+            np.arange(len(peak))
+            if xp is np
+            else xp.arange(len(peak), device=peak.device)
+        )
+        primary_fit = fit[rows, :, focus]
     second, clear = _sparse_partner(
-        xp, vectors, nodes, reference, peak, index, mixed, fit
+        xp, vectors, nodes, reference, focus, peak, index, mixed, primary_fit
     )
     broadband = valid | eligible
     return (
@@ -658,15 +684,14 @@ def _partner(xp, samples, grid, vectors, window, reference, single):
     )
 
 
-def _sparse_partner(xp, vectors, nodes, reference, peak, index, energy, fit):
-    focus = (reference @ vectors.T).argmax(1)
+def _sparse_partner(
+    xp, vectors, nodes, reference, focus, peak, index, energy, primary_fit
+):
     rows = (
         np.arange(len(peak)) if xp is np else xp.arange(len(peak), device=peak.device)
     )
-
     # If the primary fits a bin almost as well as the winner, that
     # bin cannot distinguish a second direction from a spatial alias.
-    primary_fit = fit[rows, :, focus]
     primary_bin = _planar_separation(xp, index, focus[:, None, None]) <= 15
     peak = peak * (primary_bin | (peak > primary_fit + 0.04))
     # Keep very coherent time-frequency bins. Soft whitening limits
@@ -736,7 +761,9 @@ def _vote_peak(
     return ray, level, dominant, node, slices, primary, distinct
 
 
-def _independent_partner(xp, samples, grid, vectors, window, reference):
+def _independent_partner(
+    xp, samples, grid, vectors, window, reference, *, project=None
+):
     """Recover dispersed secondary energy masked by a dominant arrival."""
     samples = _history(xp, samples, PARTNER_SAMPLES)
     frames = (
@@ -757,11 +784,7 @@ def _independent_partner(xp, samples, grid, vectors, window, reference):
     )
     residual = y - transfer[..., None] * a[:, :, None, -20:]
     e = (xp.abs(y) ** 2).sum(2)
-    fit = xp.abs(xp.swapaxes(atom.conj(), 1, 2)[None] @ y) ** 2 / xp.clip(
-        e[:, :, None], 1e-18, None
-    )
-    peak = xp.amax(fit, 2)
-    index = fit.argmax(2)
+    peak, index, _ = _direction_fit(xp, y, atom, e, 1e-18, project)
     prior = xp.abs(a[:, :, -20:]) ** 2
     nodes = np.arange(72) if xp is np else xp.arange(72, device=z.device)
     sep = _planar_separation(xp, index, focus[:, None, None])

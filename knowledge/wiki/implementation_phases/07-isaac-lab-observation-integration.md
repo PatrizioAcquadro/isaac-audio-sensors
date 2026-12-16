@@ -122,6 +122,9 @@ A subsequent [Lab update](../topics/isaac-lab-integration.md#cuda-execution)
 added persistent native room workers. CUDA checks covered exact seeded
 PCM against Core, partial reset, invalid poses, obstacle insertion and
 removal in one room, and worker shutdown. Propagation remains on CPU.
+The follow-up CUDA optimization applies the same planar projection to
+secondary-direction votes. Dense controls cover shared and row-specific
+grids, silence, ties and partially filled tiles.
 
 ## Artifacts
 

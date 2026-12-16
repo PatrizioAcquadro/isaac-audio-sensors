@@ -144,18 +144,27 @@ def select_peaks(scores, eligible, exclusion, centers, allowed, separated):
 
 
 @triton.jit
-def _project(waves, steering, power, winner, bands: tl.constexpr, times: tl.constexpr):
+def _project(
+    waves,
+    steering,
+    power,
+    winner,
+    bands: tl.constexpr,
+    times: tl.constexpr,
+    per_row: tl.constexpr,
+):
     # Four simultaneous snapshots at one frequency. Keep the 72 complex
     # inner products in registers and return only the first maximizing ray.
     row = tl.program_id(0)
     freq = row % bands
     ray = tl.arange(0, 128)
     t = tl.program_id(1) * 4 + tl.arange(0, 4)
+    grid = row if per_row else freq
     re = tl.full((4, 128), 0.0, tl.float64)
     im = tl.full((4, 128), 0.0, tl.float64)
     for mic in tl.static_range(4):
         i = (((row // bands * 4 + mic) * bands + freq) * times + t) * 2
-        j = ((freq * 4 + mic) * 72 + ray) * 2
+        j = ((grid * 4 + mic) * 72 + ray) * 2
         a = tl.load(waves + i, t < times, 0.0)
         b = tl.load(waves + i + 1, t < times, 0.0)
         c = tl.load(steering + j, ray < 72, 0.0)
@@ -169,8 +178,9 @@ def _project(waves, steering, power, winner, bands: tl.constexpr, times: tl.cons
 
 
 def plane_waves(spectrum, steering):
+    """Project against a shared grid or one residual steering grid per row."""
     batch, mics, bands, times = spectrum.shape
-    if mics != 4 or steering.shape != (bands, 4, 72):
+    if mics != 4 or steering.shape not in ((bands, 4, 72), (batch, bands, 4, 72)):
         raise ValueError("Expected four-channel planar spectra and 72 directions.")
     power = spectrum.real.new_empty((batch, bands, times))
     winner = torch.empty_like(power, dtype=torch.long)
@@ -181,6 +191,7 @@ def plane_waves(spectrum, steering):
         winner,
         bands,
         times,
+        steering.ndim == 4,
         num_warps=4,
     )
     return power, winner

@@ -178,6 +178,7 @@ class TorchEventLocalizer:
         )
         self._solver_graph = None
         self._planar_solve = None
+        self.planar_projection = None
         if self.window.is_cuda:
             self._initialize_solver_graph()
         # Initialize FFT/solver kernels before the first live utterance. This
@@ -218,10 +219,11 @@ class TorchEventLocalizer:
             and torch.cuda.get_device_capability(self.window.device)[0] >= 8
             and find_spec("triton") is not None
         ):
-            from isaac_audio_sensors.lab._planar_solver import solve
+            from isaac_audio_sensors.lab._planar_solver import plane_waves, solve
 
             solve(*self._solver_inputs)
             self._planar_solve = solve
+            self.planar_projection = plane_waves
 
     def localize(self, samples: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
         if samples.shape[-1] < self.context_samples:
@@ -284,10 +286,8 @@ class TorchEventLocalizer:
 
     def _plane_waves(self, spectrum):
         total = spectrum.abs().square().sum(dim=1)
-        if self._planar_solve is not None and self.peak_contrast:
-            from isaac_audio_sensors.lab._planar_solver import plane_waves
-
-            projection, winner = plane_waves(spectrum, self.steering)
+        if self.planar_projection is not None and self.peak_contrast:
+            projection, winner = self.planar_projection(spectrum, self.steering)
         else:
             projection = torch.zeros_like(total)
             winner = (

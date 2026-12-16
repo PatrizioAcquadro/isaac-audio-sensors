@@ -219,3 +219,8 @@ the retained trials and verified a restored two-room recording.
 
 Documented Lab worker ownership, selective resets, process startup and
 shutdown, and corrected cache invalidation after obstacle removal.
+
+## 2026-12-15 — update: Adaptive CUDA direction checks
+
+Extended the planar projection to short and medium secondary-direction
+checks and documented the separate steering grids for residuals.
