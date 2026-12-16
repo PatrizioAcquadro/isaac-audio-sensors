@@ -36,13 +36,14 @@ The [direction profiles](topics/direction-estimation.md) are opt-in. Changes aft
 the [release](#distribution) require a matching checkout or a build from it. The following measurements
 guided development and use different inputs and denominators.
 
-- **Independent listeners.** With one shared 30 Hz RGB-D camera,
-  [one-minute trials](experiments/sdk-paper-scaling.md) on one RTX 4090
-  supported six free-field arrays or two reflective rooms at 60 Hz.
-  Including host copies in the same p95 budget reduced the free-field
-  count to five. Separate views missed the budget at two listeners.
-  The loads used scripted poses and one continuous probe per listener.
-  Two sources in reflective rooms reached only 72.54% complete sets.
+- **Independent listeners.** On one RTX 4090, [parallel native rooms](experiments/sdk-paper-scaling.md#parallel-native-rooms)
+  sustained 60 Hz with five listeners sharing a 30 Hz RGB-D view or
+  14 with cameras disabled, including host copies with the measured
+  placement. Six with a shared view and 15 without views passed individual
+  scheduled trials but missed others. The free-field study reached six
+  and 19 respectively. Two separate views missed at two rooms.
+  With two simultaneous sources, four reflective rooms recovered only
+  67.38% of complete sets. These are scripted listening loads.
 - **Robot portability.** The [moving rover and stereo head](experiments/sdk-paper-portability.md)
   ran with analytic and native propagation on one RTX 4090. The custom CUDA
   scan reproduced all 1,440 intervals in standalone replay. Built-in

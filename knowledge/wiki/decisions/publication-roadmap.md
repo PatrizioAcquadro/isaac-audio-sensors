@@ -145,9 +145,12 @@ remain open.
 The [3E and 3F development study](../experiments/sdk-paper-scaling.md)
 measured up to 128 independent free-field listeners and 32 native rooms
 on one GPU. With a shared 30 Hz RGB-D camera, six free-field listeners or
-two native rooms met the scheduled 60 Hz criteria for one minute. The
-quad used receiver yaw. The continuous probe, repeated timing controls
-and single-workstation measurements remain separate from Phase 5.
+two serial native rooms met the scheduled 60 Hz criteria for one minute.
+The [parallel native follow-up](../experiments/sdk-paper-scaling.md#parallel-native-rooms)
+supports starting at five rooms with that camera and 14 without it.
+Higher passing loads missed repeat trials. The quad used receiver yaw.
+The continuous probe, repeated timing controls and single-workstation
+measurements remain separate from Phase 5.
 
 | Step | Development work and decision |
 | --- | --- |

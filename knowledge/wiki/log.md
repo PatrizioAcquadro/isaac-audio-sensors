@@ -229,3 +229,15 @@ checks and documented the separate steering grids for residuals.
 
 Recorded the separation between long-lived worker objects and streaming
 allocations. The Lab interpreter keeps its normal collection policy.
+
+## 2026-12-16 — experiment: Parallel reflective rooms at 60 Hz
+
+Recorded repeated serial controls, concurrent native processing, CPU
+placement, CUDA refinement, collection pauses, the two-minute limit
+check, waveform and localization comparisons, and retained failures.
+
+## 2026-12-16 — lint: Parallel room results and archive
+
+Checked 58 wiki pages, 613 links, index coverage and code references.
+Matched the published timing tables to the CSV records and verified
+clock and localization results from a restored 15-room trace.

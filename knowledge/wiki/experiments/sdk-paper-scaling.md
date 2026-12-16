@@ -1,17 +1,189 @@
 # Independent listeners on one RTX 4090
 
-**Paper Phases 3E and 3F · December 15, 2026 · Development evidence**
+**Paper Phases 3E and 3F · December 15–16, 2026 · Development evidence**
 
-With one shared 30 Hz RGB-D camera, **six free-field listeners or two
-native reflective rooms** met the 60 Hz delivery and localization criteria
-for one minute. Allow **five free-field listeners** when host copies
-must also fit inside the 16.67 ms p95 budget. With cameras disabled,
-**19 free-field listeners or five native rooms** passed.
-These are separate workloads on scripted robot
-poses. They measure the SDK in live Isaac Lab. They do not establish
-capacity for fully articulated robots or a learned policy.
+For native rooms at 60 Hz, start with **five listeners sharing one
+30 Hz RGB-D view or 14 with cameras off**. Each requires a separate
+acoustic session. Set [`geometry_workers`](../topics/isaac-lab-integration.md#cuda-execution)
+to the listener count and use CUDA perception. Six shared-view rooms
+and 15 with cameras off reached the scheduled target in individual
+runs with little margin. Six free-field
+listeners with the shared camera or 19 without cameras passed in the
+[earlier study](#one-minute-capacity). These limits cover scripted robot
+poses in live Isaac Lab and a continuous moving signal. Articulated
+robots, controllers and training would add work.
 
-## Recommended configurations
+## Parallel native rooms
+
+The follow-up repeated the [same workload](#what-each-listener-did) and
+[acceptance criteria](#checks-and-timing) on the same RTX 4090. It used
+a 16 kHz quad, one moving source and third-order reflections in each
+independent room. The original SDK ran native rooms serially. It passed
+two with the shared camera but failed three at 17.92 ms scheduled p95.
+Without cameras it passed five and failed six in the short screen.
+
+The scheduled deadline includes physics, any due rendering, acquisition, perception
+and synchronized camera reads. Full-tick latency adds host copies.
+Counts are late **batches** out of 3,540 steady releases per minute.
+All rows below are one minute except the labeled two-minute trial.
+Every shared-camera minute delivered 1,800 checked RGB-D frames.
+
+| Configuration | Scheduled p50 / p95 / p99 ms | Full p95 ms | Late | Scheduled gate |
+| --- | ---: | ---: | ---: | --- |
+| Serial, 2 shared | 14.93 / 15.93 / 16.65 | 16.59 | 35 | Pass |
+| Parallel, 5 shared | 14.86 / 16.45 / 17.74 | 17.09 | 105 | Pass |
+| Parallel, 5 shared, pinned | 14.74 / 15.74 / 19.47 | 16.40 | 103 | Pass |
+| Parallel, 6 shared, pinned | 15.28 / 16.65 / 20.41 | 17.30 | 177 | One of three passed |
+| Serial, 5 without cameras | 15.04 / 15.72 / 28.14 | 16.21 | 64 | Pass |
+| Parallel, 14 without cameras | 15.03 / 15.80 / 17.17 | 16.33 | 46 | Pass |
+| Parallel, 15 without cameras, two minutes | 15.39 / 16.36 / 23.72 | 16.91 | 238 / 7,140 | Pass |
+| Parallel, 16 without cameras | 16.15 / 37.22 / 51.62 | 37.79 | 1,010 | Fail |
+
+**Repeatability.** Pinned runs put the Lab thread on CPU 2 and workers
+on separate cores starting at logical CPUs 4, 6, 8, 10, 12 and 14.
+The other two pinned six-room minutes missed at 17.26 and 21.74 ms.
+The latter also had 87 batches above 100 ms. With the ordinary CPU mask
+for the calling thread, six rooms missed at 17.20 ms. Five-room
+minutes passed with both placements, though some short screens failed.
+Seven rooms failed the short screen even with dedicated placement.
+For 15 rooms without cameras, three uninstrumented minutes with the
+final worker setup gave 41.02, 16.29 and 16.27 ms scheduled p95 in
+order. The first had bursts of delay at different ticks from
+the collection pauses below. Their origin is unresolved. The two-minute
+run recorded worker collection events. It delivered 108,000 listener
+updates at 59.99 Hz versus 30.44 Hz serially. At both peak loads,
+host copies took full-tick p95 over budget. The 15-room minute with
+41.02 ms p95 coincided with local analysis work. The GPU monitor
+detected no competing client, so the result remains in the comparison.
+
+**Resources.** Five pinned listeners averaged 1.27 Lab CPU cores plus
+0.38 across the workers, 49.9% sampled GPU SM use and 4,777 MiB peak
+framebuffer. Lab peak RSS was 7,776 MiB, with 682 MiB in summed worker
+peaks. With 14 rooms and no cameras these numbers were 0.96 plus 1.80
+cores, 58.2% SM, 2,802 MiB framebuffer, 4,564 MiB Lab RSS and 1,909 MiB
+in worker peaks. Shared host pages can count more than once.
+
+Short trials compared six pinned rooms with a serial control using
+the same Lab thread affinity. Unpaced throughput rose from 48.08
+to 69.43 Hz. The minute-long serial control used the ordinary mask.
+
+### Matched native throughput
+
+Six-second unpaced trials include host copies. Parallel rows use the
+worker pool and CUDA refinement. Both sides use the same calling-thread
+mask. The worker startup change came after the initial CUDA screens.
+The archive identifies the source used by each trial. Each room gets a worker except at 32 rooms, where 16 workers
+serve two apiece.
+
+| Rooms and camera | Serial → parallel Hz per room | Serial → parallel median acquisition ms |
+| --- | ---: | ---: |
+| 5 shared | 52.34 → 70.11 | 7.65 → 3.37 |
+| 6 shared | 47.72 → 66.34 | 8.89 → 3.63 |
+| 14 off | 32.24 → 65.07 | 18.30 → 4.33 |
+| 15 off | 30.96 → 63.57 | 19.32 → 4.52 |
+| 32 shared | 15.21 → 35.36 | 41.91 → 7.82 |
+
+The 32-room run reached **18.86 aggregate simulated room-seconds per
+wall second**. Four rooms with synchronous verified float WAV recording
+rose from 56.44 to 71.37 Hz unpaced. Scheduled p95 was 15.90 ms and full
+p95 was 16.78 ms. Two separate views still missed at 17.44 ms, or
+17.14 ms with pinned threads. The first pinned launch exited with
+signal 11 before configuration, and the retry completed. Two sources
+per room in four rooms remained at 67.38% complete sets after startup
+for both versions, below the 90% criterion.
+
+### Fidelity and isolation
+
+The audit covered **275 timed trials** from 160 attempted launches, with
+2,355,120 listener updates, 59,760 valid RGB-D frames and no missed
+updates, lost samples or clock errors. Two trials with other active GPU
+clients were excluded from timing comparisons. The failed two-view
+launch produced no trial.
+
+All **209 timed and 57 reset traces** compared with the serial SDK were
+identical in PCM, localization, counts, masks and clocks after aligning
+the initial episode number. Each of the **679 slot-to-solo comparisons**
+in 74 probes matched PCM exactly. The largest bearing difference was
+0.000031°. All remaining fields agreed. Only the timestamp in the WAV
+peak metadata differed between recording launches.
+
+Steady complete sets reached 99.38% at five pinned rooms, 99.31% at 14
+without cameras and 99.19% over the two-minute 15-room test. The nearest
+bearing errors at p95 were 14.22°, 14.35° and 14.30° respectively.
+Every single-source trial passed the localization criteria. A separate
+single-room combined-motion regression preserved all six PCM and
+observation archives across the two segments, including reset.
+Both versions delivered all 22 cues by offset with 441/470 complete
+steady sets and 444/473 overall. Scheduled p95 was 14.76 and 14.88 ms.
+This last control exercises the CUDA change on the serial single-room path.
+
+### Where the time went
+
+The first worker prototype built complete scene snapshots in the Lab
+process. Over 120 profiled six-room updates, acquisition took 466 ms.
+That included 73 ms building snapshots, 46 ms sending them and 216 ms
+waiting for worker replies. The [worker implementation](../../../src/isaac_audio_sensors/lab/_room_workers.py)
+keeps source metadata local, packs poses into one host transfer, sends
+changed geometry and waits for all current results before CUDA ingestion.
+Each room keeps its own clocks, filters, provider, noise and reset state.
+A fixed-pose wall-removal test also exposed a stale response cache.
+Both paths now restore the unobstructed waveform.
+
+With parallel propagation, the CUDA direction solver and rendering
+dominated. A [shared projection kernel](../../../src/isaac_audio_sensors/lab/_planar_solver.py)
+now reduces the beam powers for secondary direction checks. Each room
+has its own residual steering grid. A separate 14-row CUDA event probe
+on synthetic input reduced median graph replay from 9.70 to 8.77 ms and
+peak PyTorch allocation from 130 to 104 MB. The 100 sparse iterations,
+adaptive checks, camera cadence and impulse updates were preserved.
+Moving camera reads into the worker wait lowered the six-room unpaced
+rate to 59.37 Hz. The SDK keeps the original camera schedule.
+
+In a 15-room minute, all 15 workers performed a full cyclic collection
+between ticks 2,529 and 2,714. Their individual pauses lasted 11.5–22.6 ms.
+One full collection at startup alone passed a minute at 16.36 ms p95.
+The final implementation also keeps startup objects out of later scans
+for the private worker lifetime. Streaming allocations remain collectible.
+With tracing enabled, no further full collection occurred in two minutes.
+These trials do not isolate an additional gain from freezing alone.
+Other host stalls remain visible, with insufficient slack to absorb them
+reliably at the highest loads. At 16 rooms with cameras off, median acquisition
+took 4.57 ms and the perception stage alone reached 10.30 ms at p95.
+The full run averaged 59.98 Hz but accumulated 1,010 late batches.
+
+### Reproduce the parallel comparison
+
+Use the [Lab setup](../../../examples/isaac_lab/indoor_benchmark.md#independent-listeners)
+and the same qualified native providers. Run from revision `41bf0fd`
+with a fresh output directory for each job. For the original, export
+`src` and the runner from `fba5d6b`, prepend the exported source to
+`PYTHONPATH`, and omit worker options. Keep the clocks, CPU placement,
+number of views and acoustic parameters fixed for each pair.
+
+```bash
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 CUDA_VISIBLE_DEVICES=0
+runner=tools/validation/listener_scaling.py
+isaaclab -p "$runner" --native --envs 5 --workers 5 --seconds 60 --paced 1 --cpus 2 --worker-cpus 4 6 8 10 12 --pin-workers --out build/shared5
+isaaclab -p "$runner" --native --envs 14 --workers 14 --camera off --seconds 60 --paced 1 --out build/long14 --cpus 2 4 6 8 10 12 14
+isaaclab -p "$runner" --native --envs 15 --workers 15 --camera off --seconds 6 --isolate --unpaced 1 --paced 1 --out build/screen15 --cpus 2 4 6 8 10 12 14
+isaaclab -p "$runner" --native --envs 15 --workers 15 --camera off --seconds 120 --paced 1 --out build/long15 --cpus 2 4 6 8 10 12 14
+isaaclab -p "$runner" --native --envs 6 --workers 6 --seconds 60 --paced 1 --cpus 2 --worker-cpus 4 6 8 10 12 14 --pin-workers --out build/shared6
+```
+
+The 120-second command runs without diagnostic instrumentation.
+The archived two-minute timing pair includes the worker collection
+trace on the parallel side. The development evidence is in
+`build/validation/sdk-parallel-20261215/`.
+See `REPORT.md`, `TABLES.md`, `curves.pdf`, `trials.csv`, `diagnostics.csv`,
+`pairs.json`, `isolation.csv` and `COMMANDS.md`. The same settings may
+behave differently on another CPU, another scene or a busy workstation.
+
+The eLab3 archive `audio-sdk-parallel-20261215-elab1` verified all
+7,987 files by SHA-256. A restored two-minute trace matched byte for
+byte. The reader recovered 1,920,000 samples per microphone in each
+of 15 rooms, zero clock errors and 106,458/107,325 complete steady sets.
+
+## Earlier configurations with serial propagation
 
 | Need | Configuration | Evidence and limitation |
 | --- | --- | --- |
@@ -312,6 +484,5 @@ A restored two-room trace matched byte for byte. Reopening it reproduced
 
 These results apply to the source checkout on one workstation. Repeat
 near the selected boundary with diverse inputs and long recordings
-before making a deployment claim. For further speed work, measure
-parallel independent room updates and the cost of adaptive refinement
-on large CUDA batches with the same solo and timing checks.
+before making a deployment claim. The [parallel follow-up](#parallel-native-rooms)
+extends the native comparison and the adaptive CUDA checks.
