@@ -176,3 +176,14 @@ A regression reproduces the original rejection and checks exact frame equality.
 Linked the runnable rover and stereo head from both setup guides. The examples
 use the installed SDK for synchronized acquisition, external inference, matched
 provider comparisons and selective resets.
+
+## 2026-12-15 — experiment: Paper 4E and 4G on two robot mounts
+
+Recorded the installed provider and estimator comparisons, usable output
+times, repeated CUDA and standalone results, eLab3 restore and unresolved
+screen failure. Updated status, navigation and the publication roadmap.
+
+## 2026-12-15 — lint: Robot examples and publication links
+
+Checked 57 wiki pages and 589 local links, including page titles, section
+targets, navigation and allowed directories. No issues found.

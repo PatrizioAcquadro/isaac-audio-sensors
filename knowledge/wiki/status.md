@@ -36,6 +36,11 @@ The [direction profiles](topics/direction-estimation.md) are opt-in. Changes aft
 the [release](#distribution) require a matching checkout or a build from it. The following measurements
 guided development and use different inputs and denominators.
 
+- **Robot portability.** The [moving rover and stereo head](experiments/sdk-paper-portability.md)
+  ran with analytic and native propagation on one RTX 4090. The custom CUDA
+  scan reproduced all 1,440 intervals in standalone replay. Built-in
+  perception produced 12 and 27 extra rover events respectively. The
+  reflective-screen control still failed at 0/2 complete sets.
 - **Overlap.** [Peak contrast](experiments/sdk-paper-overlap.md#predicting-reflection-decay)
   recovered the weak voice on 26/28 overlaps in one room, with 59/64 complete
   sets. The gain varied with microphone noise. On 72 simulated phrase pairs at
@@ -94,6 +99,12 @@ guided development and use different inputs and denominators.
    and the criteria for narrowing claims.
 
 ## Distribution
+
+- **Robot examples.** The [guide](../../examples/isaac_lab/robot_audio.md)
+  uses an unpublished wheel from `7a757e8` and the examples at `997bbab`.
+  The extracted bundle includes two standalone sessions. Use the matching
+  [development build](experiments/sdk-paper-portability.md#retained-failure-and-reproduction)
+  for live and offline use.
 
 - **Pre-3E candidate.** The local build from `58f4b96` passed the
   [installed controls](experiments/sdk-paper-runtime.md#before-phase-3e)

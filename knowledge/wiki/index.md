@@ -37,6 +37,7 @@ to generate a sensor frame without a simulator.
 - [SDK paper sound, array and confidence assessment](experiments/sdk-paper-transfer.md) — sound levels, mount and room transfer, stereo candidates, delivery and confidence masks.
 - [Adaptive localization](experiments/sdk-adaptive-localization.md) — masked speech, optional waveform filtering, turning tones, stereo ambiguity, support scores and 10–60 Hz delivery.
 - [SDK paper runtime checks](experiments/sdk-paper-runtime.md) — combined motion, 60 Hz delivery, timing tails, ten-minute recordings and interruption recovery.
+- [SDK paper robot portability](experiments/sdk-paper-portability.md) — matched providers, live and offline estimators, two robot mounts, synchronized recordings and selective learning resets.
 
 ### Acoustic providers and physical references
 

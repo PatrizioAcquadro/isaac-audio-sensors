@@ -164,9 +164,11 @@ adds measured intervals, ordered background writing and recovery after
 interruption. The single-host trials address 3B–3D and 3G. Report the
 delivery tail, producer stalls and shutdown costs separately. [Phase 4D](../experiments/sdk-paper-runtime.md#clean-installation-on-december-15)
 verified clean Python, launcher, local Kit and native builds on the same host.
-Use the installed candidate and saved samples for 4E and 4G. Retain the
-combined-screen accuracy failure. The Kit target version, independent
-workstation and evaluation freeze remain open.
+[4E and 4G](../experiments/sdk-paper-portability.md) reproduced two robot
+mounts, matched direct-path providers, live and offline model comparisons
+and selective resets from the installed bundle. The combined-screen failure
+remains at 0/2 complete sets. The Kit target version, independent workstation
+and evaluation freeze remain open.
 
 | Step | Acceptance test |
 | --- | --- |
