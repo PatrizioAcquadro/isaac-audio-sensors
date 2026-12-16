@@ -578,7 +578,12 @@ On Linux, `--cpus` accepts a space-separated set for the calling thread.
 Use `--workers N` for persistent CPU propagation workers with CUDA perception.
 Omit it to run the same configuration serially. One room always runs in the
 Lab process. The Linux option `--worker-cpus` sets a common affinity mask for
-the worker main threads. `cpu_cores` and `peak_mib` describe the Lab process.
+the worker main threads. Add `--pin-workers` to assign one logical CPU
+to each worker in the order supplied. For example, `--cpus 2 --workers 4
+--worker-cpus 4 6 8 10 --pin-workers` keeps the calling thread on a separate
+core on the study host. Check the topology on your machine.
+
+`cpu_cores` and `peak_mib` describe the Lab process.
 Add `worker_cpu_cores` for total average core use. `worker_peak_mib` sums
 worker high-water marks, including shared pages and peaks at different times.
 

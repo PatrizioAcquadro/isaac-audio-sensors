@@ -553,11 +553,19 @@ def main():
     p.add_argument("--unpaced", type=int, default=0)
     p.add_argument("--cpus", type=int, nargs="+")
     p.add_argument("--worker-cpus", type=int, nargs="+")
+    p.add_argument(
+        "--pin-workers",
+        action="store_true",
+        help="Assign each worker one logical CPU from --worker-cpus, in order.",
+    )
     args = p.parse_args()
+    if args.pin_workers and len(args.worker_cpus or ()) < min(args.envs, args.workers):
+        p.error("Provide at least one CPU id per worker in --worker-cpus.")
     if (
         args.envs < 1
         or args.workers < 0
         or (args.workers and not args.native)
+        or (args.pin_workers and not args.worker_cpus)
         or (args.worker_cpus and (not args.workers or args.envs < 2))
         or args.seconds < 3
         or min(args.paced, args.unpaced) < 0
@@ -630,8 +638,11 @@ def main():
                 c.update(3.0)
                 _ = c.data.output
             if args.worker_cpus:
-                for child in group[0]._entity_backend.workers.processes:
-                    os.sched_setaffinity(child.pid, args.worker_cpus)
+                for i, child in enumerate(group[0]._entity_backend.workers.processes):
+                    cpus = (
+                        [args.worker_cpus[i]] if args.pin_workers else args.worker_cpus
+                    )
+                    os.sched_setaffinity(child.pid, cpus)
             if args.cpus:
                 original = os.sched_getaffinity(0)
                 stack.callback(os.sched_setaffinity, 0, original)
