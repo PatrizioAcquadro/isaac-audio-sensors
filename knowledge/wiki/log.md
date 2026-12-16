@@ -246,3 +246,8 @@ clock and localization results from a restored 15-room trace.
 
 Documented shared power maps, fixed steering terms and the two-tile
 scan in the Lab guide and Phase 7.
+
+## 2026-12-16 — update: Per-listener RGB-D views and varied probes
+
+Added the tiled camera configuration, frame checks and continuous
+development probe to the Lab guide.

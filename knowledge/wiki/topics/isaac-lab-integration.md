@@ -349,6 +349,19 @@ resets and the next acquisition outside this interval. For recording, the
 [streaming example](../../../examples/isaac_lab/streaming_session.py) shows
 the producer cursor and selective reset without a camera dependency.
 
+For several views with the same resolution, cadence and output types,
+bind one Lab `Camera` to `/World/Batch/env_[0-9]+/Camera`. Pass one
+eye and target per view. Read RGB, depth and frame indices along
+the environment dimension. The
+[scaling runner](../../../tools/validation/listener_scaling.py) uses
+`--camera tiled` for that layout, `each` for separate camera products
+and `shared` for one image. All views see the same physics scene.
+The acoustic sessions remain independent in every mode. Frame checks
+apply to every view and the last RGB-D images are saved after timing.
+Use `--probe varied` to cycle continuously through three noise bands,
+amplitude modulation, a chirp and a harmonic mixture. The same
+localization criteria apply throughout the cycle.
+
 ## Reference Binding
 
 `bind_reference(snapshots, array_ids)` accepts equal non-empty sequences of pure snapshots and string selectors. Each selected array must exist and selected arrays must share a microphone count. Each environment owns an independent persistent standard pipeline. `simulate_frame()` supplies actual observed activity and optional geometry-routed DOA; only `frame.observations` enters the tensor conversion.

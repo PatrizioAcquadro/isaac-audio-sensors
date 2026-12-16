@@ -20,15 +20,42 @@ CLOCK = time.perf_counter
 RESET = 37  # During sound, off the three-tick sample boundary.
 
 
-def stimuli(directory, count):
+def varied_probe(rng):
+    """Six continuous four-second scenes with different spectra and dynamics."""
+    t = np.arange(64000) / 16000
+    hz = np.fft.rfftfreq(len(t), 1 / 16000)
+    scenes = []
+    for low, high in (
+        (300, 5000),
+        (300, 2200),
+        (1200, 5000),
+        (400, 4000),
+        (300, 5000),
+        (300, 5000),
+    ):
+        noise = np.fft.rfft(rng.standard_normal(len(t)))
+        x = np.fft.irfft(noise * ((hz >= low) & (hz <= high)))
+        scenes.append(x / x.std())
+    # Leave the source active through the troughs and the scene transitions.
+    scenes[3] *= 0.6 + 0.4 * np.sin(2 * np.pi * 3 * t)
+    scenes[4] += 1.5 * np.sin(2 * np.pi * (350 * t + 475 * t**2))
+    phase = 2 * np.pi * 190 * t + 8 * np.sin(2 * np.pi * 2 * t)
+    scenes[5] += sum(np.sin(k * phase) / k for k in range(2, 14)) * 2
+    return np.concatenate([x / x.std() for x in scenes])
+
+
+def stimuli(directory, count, probe):
     from examples.isaac_lab.indoor_probe import _write
 
     paths = []
     for i in range(count):
         rng = np.random.default_rng(11710 + i)
-        x = rng.standard_normal(64000)
-        hz = np.fft.rfftfreq(len(x), 1 / 16000)
-        x = np.fft.irfft(np.fft.rfft(x) * ((hz >= 300) & (hz <= 5000)))
+        if probe == "varied":
+            x = varied_probe(rng)
+        else:
+            x = rng.standard_normal(64000)
+            hz = np.fft.rfftfreq(len(x), 1 / 16000)
+            x = np.fft.irfft(np.fft.rfft(x) * ((hz >= 300) & (hz <= 5000)))
         path = directory / f"probe{i}.wav"
         _write(path, 0.08 * x / x.std())
         paths.append(str(path.resolve().relative_to(Path.cwd())))
@@ -330,9 +357,13 @@ def read_cameras(cameras, hz, stats):
         output = camera.data.output
         rgb = output["rgb"].torch[..., :3].float()
         depth = output["distance_to_image_plane"].torch
-        valid = (torch.isfinite(depth) & (depth > 0)).float().mean()
+        valid = (torch.isfinite(depth) & (depth > 0)).float().flatten(1).mean(1)
+        pixels = rgb.flatten(1)
         stats[i].append(
-            torch.stack((camera.frame.torch[0].float(), rgb.mean(), rgb.var(), valid))
+            torch.stack(
+                (camera.frame.torch.float(), pixels.mean(1), pixels.var(1), valid),
+                dim=1,
+            )
         )
 
 
@@ -444,15 +475,31 @@ def run(args, sim, cameras, group, monitor, directory, paced):
         writer.verify(pcm)
     clock = check_clock(trace, ticks, stride, np.zeros(args.envs, bool), args.native)
     camera_checks = []
-    for index, samples in enumerate(stats):
-        values = torch.stack(samples).cpu().numpy()
-        np.savetxt(directory / f"camera{index}.csv", values, delimiter=",")
-        valid = bool(
-            len(values) == args.seconds * args.camera_hz
-            and (np.diff(values[:, 0]) == 1).all()
-            and (values[:, 1:] > [30, 15, 0.1]).all()
-        )
-        camera_checks.append(dict(frames=len(values), valid=valid))
+    for camera, samples in zip(cameras, stats, strict=True):
+        output = camera.data.output
+        rgb = output["rgb"].torch[..., :3]
+        depth = output["distance_to_image_plane"].torch
+        for view, values in enumerate(
+            torch.stack(samples).cpu().numpy().transpose(1, 0, 2)
+        ):
+            index = len(camera_checks)
+            np.savetxt(directory / f"camera{index}.csv", values, delimiter=",")
+            # Preserve the final view outside the timed path for comparisons.
+            np.savez(
+                directory / f"camera{index}.npz",
+                rgb=rgb[view].cpu().numpy(),
+                depth=depth[view].cpu().numpy(),
+            )
+            valid = bool(
+                len(values) == args.seconds * args.camera_hz
+                and (np.diff(values[:, 0]) == 1).all()
+                and (values[:, 1:] > [30, 15, 0.1]).all()
+                and rgb.shape[1:3] == depth.shape[1:3] == (480, 640)
+            )
+            camera_checks.append(dict(frames=len(values), valid=valid))
+    expected_views = {"shared": 1, "off": 0}.get(args.camera, args.envs)
+    if len(camera_checks) != expected_views:
+        raise RuntimeError("Unexpected RGB-D view count")
     q = quality(trace, truth, args)
     wake, moved, acquired, ready, copied, done, due = timeline[60:].T
     obs = slice(stride - 1, None, stride)
@@ -541,11 +588,17 @@ def main():
     p.add_argument("--seconds", type=int, default=8)
     p.add_argument("--hz", type=int, choices=(10, 20, 30, 60), default=60)
     p.add_argument("--camera-hz", type=int, choices=(15, 30), default=30)
-    p.add_argument("--camera", choices=("shared", "each", "off"), default="shared")
+    p.add_argument(
+        "--camera",
+        choices=("shared", "each", "tiled", "off"),
+        default="shared",
+        help="Shared view, separate products, tiled per-room views, or off.",
+    )
     p.add_argument("--native", action="store_true")
     p.add_argument("--workers", type=int, default=0)
     p.add_argument("--mics", type=int, choices=(2, 4), default=4)
     p.add_argument("--sources", type=int, choices=(1, 2), default=1)
+    p.add_argument("--probe", choices=("broadband", "varied"), default="broadband")
     p.add_argument("--record", action="store_true")
     p.add_argument("--isolate", action="store_true")
     p.add_argument("--profile", action="store_true")
@@ -575,7 +628,7 @@ def main():
         p.error("Invalid trial. Stereo needs one source.")
     args.out.mkdir(parents=True, exist_ok=False)
     start = CLOCK()
-    paths = stimuli(args.out, args.sources)
+    paths = stimuli(args.out, args.sources, args.probe)
     from isaaclab.app import AppLauncher
 
     root = os.getenv("ISAAC_SHARED_KIT_ROOT")
@@ -615,7 +668,9 @@ def main():
                     cameras.append(
                         Camera(
                             CameraCfg(
-                                prim_path=f"/World/Camera{i}",
+                                prim_path="/World/Batch/env_[0-9]+/Camera"
+                                if args.camera == "tiled"
+                                else f"/World/Camera{i}",
                                 width=640,
                                 height=480,
                                 data_types=["rgb", "distance_to_image_plane"],
@@ -628,9 +683,14 @@ def main():
                     )
             sim.reset()
             for i, c in enumerate(cameras):
+                views = range(args.envs) if args.camera == "tiled" else [i]
                 c.set_world_poses_from_view(
-                    eyes=torch.tensor([[i * 0.05, -2.2, 1.8]], device="cuda:0"),
-                    targets=torch.tensor([[0.3, 0.6, 1.3]], device="cuda:0"),
+                    eyes=torch.tensor(
+                        [[j * 0.05, -2.2, 1.8] for j in views], device="cuda:0"
+                    ),
+                    targets=torch.tensor(
+                        [[0.3, 0.6, 1.3]] * len(views), device="cuda:0"
+                    ),
                 )
             for _ in range(180):
                 sim.step(render=bool(cameras))
