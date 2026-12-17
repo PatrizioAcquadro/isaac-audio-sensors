@@ -581,6 +581,17 @@ Use `--kit-threads 4` to pass `limit_cpu_threads=4` to the Lab launcher.
 This limits Kit's thread pools independently of `--workers`. Without the
 option Kit uses its own default. Measure several placements on your host.
 
+For two moving broadband sources, start with four independent rooms.
+Keep at least two output slots. The adaptive planar quad estimates
+the pair from the mixture without a source count. The two-source
+argument configures the simulated emitters and reference scorer.
+Use the [matched trials](../../knowledge/wiki/experiments/sdk-paper-dual.md)
+for measured limits and CPU placement. Overlapping speech remains harder.
+
+```bash
+isaaclab -p "$runner" --native --envs 4 --workers 4 --sources 2 --seconds 60 --paced 1 --record --isolate --disable-viewport --kit-threads 4 --out build/pairs4
+```
+
 For longer runs, `--probe varied` loops a seeded 24-second sequence of
 three noise bands, amplitude modulation, a chirp over noise and a harmonic
 mixture. The source stays active. This exercises changes in spectrum and

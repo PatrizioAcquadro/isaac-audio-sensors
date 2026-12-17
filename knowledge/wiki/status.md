@@ -41,8 +41,15 @@ guided development and use different inputs and denominators.
   nine sharing a 30 Hz RGB-D view or four with one tiled view each.
   Each passed p95 with host copies. One more room in each mode passed
   a one-minute scheduled trial but exceeded that budget with copies.
-  These scripted loads use one moving source per room. Four rooms with
-  two simultaneous sources still failed at 68.10% complete sets.
+  These scripted loads use one moving source per room.
+  With [two moving broadband sources](experiments/sdk-paper-dual.md)
+  per room, the adaptive quad improved from 68.10% to 96.44% on
+  the original four-room trial. With changing spectra, four rooms
+  sustained 60 Hz for five minutes with 92.43% complete sets.
+  Seven rooms reached 96.70% on steady broadband sound and
+  passed scheduled 60 Hz for one minute. Six also passed full p95.
+  Eight failed timing. Synthetic two-talker recovery stayed at
+  877/2,646 on a separate replay.
   The [earlier free-field study](experiments/sdk-paper-scaling.md#one-minute-capacity)
   reached six with a shared view and 19 without cameras.
 - **Robot portability.** The [moving rover and stereo head](experiments/sdk-paper-portability.md)

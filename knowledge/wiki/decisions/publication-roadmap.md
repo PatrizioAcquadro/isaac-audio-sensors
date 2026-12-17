@@ -151,9 +151,13 @@ added independent propagation workers. With [concurrent CUDA and camera tuning](
 five-minute trials passed at 20 native rooms without cameras, nine sharing
 one view or four with tiled views. Keep the one-minute scheduled limits
 separate from the longer results including host copies. The quad used
-receiver yaw and one moving source per room. Two sources still failed
-localization. These single-workstation measurements remain separate
-from Phase 5.
+receiver yaw and one moving source per room. The original two-source
+failure prompted a [joint direction fit](../experiments/sdk-paper-dual.md).
+In five minutes with two changing sounds the four-room trial reached
+92.43% complete sets at 60 Hz. In one-minute broadband trials, seven
+rooms passed the scheduled 60 Hz checks and six also met p95 with
+copies and recording. Eight failed timing. The paired speech replay remains far below 90%.
+These single-workstation measurements remain separate from Phase 5.
 
 | Step | Development work and decision |
 | --- | --- |

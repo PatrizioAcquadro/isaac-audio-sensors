@@ -11,7 +11,8 @@ For more timing margin, choose five shared or 14 without cameras.
 [Launch commands](#reproduce-the-comparison) include CPU placement.
 
 These counts apply to one moving source per room. The two-source control
-failed localization on both versions. The timings include occasional late
+failed localization on both versions. A [later joint fit](sdk-paper-dual.md)
+retested that control separately. The timings include occasional late
 batches. A passing run does not guarantee every deadline.
 
 ## What ran

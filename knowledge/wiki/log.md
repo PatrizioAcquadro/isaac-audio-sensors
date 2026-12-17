@@ -283,3 +283,15 @@ and CUDA implementation, output ordering and remaining ambiguity.
 
 Recorded frequency weighting for closely aligned steering vectors
 and the bounded correction for unequal residual energy.
+
+## 2026-12-17 — experiment: Simultaneous sources on the adaptive quad
+
+Linked the matched direction and timing study, including five-minute
+trials, scaling limits, single-source controls, earlier failures and the
+separate synthetic speech comparison. Updated the Lab benchmark guide.
+
+## 2026-12-17 — lint: Simultaneous-source evidence and archive restore
+
+Checked 60 wiki pages, 642 links, index coverage, 60 report table lines
+and 36 launch commands. Verified the eLab3 archive and reproduced the
+original score and clocks for 72,000 updates from its restored trace.

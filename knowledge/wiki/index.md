@@ -38,6 +38,7 @@ to generate a sensor frame without a simulator.
 - [Adaptive localization](experiments/sdk-adaptive-localization.md) — masked speech, optional waveform filtering, turning tones, stereo ambiguity, support scores and 10–60 Hz delivery.
 - [SDK paper runtime checks](experiments/sdk-paper-runtime.md) — combined motion, 60 Hz delivery, timing tails, ten-minute recordings and interruption recovery.
 - [Independent listeners on one GPU](experiments/sdk-paper-scaling.md) — parallel native rooms, free-field capacity, solo and reset checks, camera and recording costs, and timing failures.
+- [Simultaneous moving sources](experiments/sdk-paper-dual.md) — joint direction recovery, matched 60 Hz trials, single-source controls, isolation and speech limits.
 - [Native rooms with concurrent CUDA and RGB-D](experiments/sdk-paper-pipeline.md) — five-minute listening trials, per-room cameras, timing tails, quality checks and launch settings.
 - [SDK paper robot portability](experiments/sdk-paper-portability.md) — matched providers, live and offline estimators, two robot mounts, synchronized recordings and selective learning resets.
 
