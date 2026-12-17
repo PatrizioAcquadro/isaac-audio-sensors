@@ -159,6 +159,10 @@ rooms passed the scheduled 60 Hz checks and six also met p95 with
 copies and recording. Eight failed timing. A [development follow-up](../experiments/sdk-paper-speech.md)
 recovered 42.59% of the original intermittent pairs. Keep the 90% criterion
 and test pauses, fast joint motion and long delayed copies separately.
+The [motion and echo follow-up](../experiments/sdk-paper-motion-echo.md)
+reached 44.75% with receiver yaw and reduced false partners just after
+speech stops. Missed onsets and weak overlap still preclude a reliable
+two-voice claim.
 These single-workstation measurements remain separate from Phase 5.
 
 | Step | Development work and decision |

@@ -51,8 +51,12 @@ guided development and use different inputs and denominators.
   Eight failed timing. A [later intermittent speech study](experiments/sdk-paper-speech.md)
   improved synthetic pairs from 877 to 1,127 of 2,646. Live simulated
   overlap reached 1,673/2,587 with more false partners during pauses.
-  Speech remains below the accuracy and onset criteria. One changing-sound
-  run missed timing before a successful repeat.
+  The [motion and echo update](experiments/sdk-paper-motion-echo.md)
+  reached 1,184/2,646 with receiver yaw and 1,764/2,587 live. False
+  partners during one-voice intervals fell from 259 to 235 of 5,457.
+  The five clean final trials met scheduled 60 Hz for one minute.
+  Speech remains below the accuracy and onset criteria. Earlier timing
+  and accuracy failures remain in both studies.
   The [earlier free-field study](experiments/sdk-paper-scaling.md#one-minute-capacity)
   reached six with a shared view and 19 without cameras.
 - **Robot portability.** The [moving rover and stereo head](experiments/sdk-paper-portability.md)

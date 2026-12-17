@@ -324,3 +324,16 @@ original single-tone behavior and the earlier phase results.
 
 Checked topic and phase links, heading targets, index coverage, unchanged
 raw sources, Markdown whitespace and the public Core and Lab tests.
+
+## 2026-12-17 — experiment: Turning arrays, long echoes and speech pauses
+
+Recorded matched motion and audio-only replays, separate image paths,
+new synthetic rooms and four-room live trials. Kept false partners in
+silence, missed onsets, the broadband loss and invalid or late trials.
+Linked the previous study, status, index and publication roadmap.
+
+## 2026-12-17 — lint: Motion and echo results
+
+Verified the 62-page index, internal links and section targets, unchanged
+raw material, Markdown whitespace, paired scores, timing and isolation
+decisions. Checked the archive receipt and all 14,400 restored endpoints.

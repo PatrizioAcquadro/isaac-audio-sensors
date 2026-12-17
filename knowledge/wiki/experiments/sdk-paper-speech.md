@@ -10,6 +10,10 @@ When just one voice was directly audible in the same live mixture, 50
 fewer sets were correct. **Neither speech run met the reliability criteria.**
 Keep this profile experimental for intermittent overlap.
 
+The [subsequent motion and echo study](sdk-paper-motion-echo.md)
+uses this result as its baseline. It separates recent stops from
+complete silence and tests delayed images before microphone noise.
+
 ## Why a direction disappears
 
 At baseline, 1,673 of 1,769 incomplete pairs returned a single direction.
