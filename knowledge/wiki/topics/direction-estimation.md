@@ -132,6 +132,25 @@ fit also checks coherent energy in at least four frequency bins and three
 recent slices against the preceding 64 ms of primary energy. This tests
 for an independent arrival. It cannot identify a speaker.
 
+For intermittent sound the quad also tests both directions for independent
+rises. It reuses 40 overlapping 32 ms spectra at 16 ms hops (656 ms)
+from the same history. In the 312.5–2,781.25 Hz band, each slice blends
+geometric and arithmetic mean power to keep a few loud harmonics from
+dominating the votes. A candidate must form a distinct peak more than 55°
+from the first grid direction. Its final bearing favors the last 112 ms
+to follow small movements.
+
+Each beam must contribute coherent bins that favor it over the other
+beam. For independent rises the bin energy must also exceed four times
+the opposite beam's maximum over the preceding 64 ms. Require overlapping
+evidence in three-slice groups, recent support on both sides and better
+balance as the spectrum gets flatter. For an existing wide pair, very
+little independent evidence on one side and strong evidence on the other
+can drop the weaker direction. Both rules require recent spectral flatness
+below 0.25. These empirical checks can lose a quiet voice or admit a
+reflection. Rapid turns can move a source outside its earlier peak.
+There is no speaker identity, future audio or extra warm-up.
+
 For sustained overlapping broadband signals the planar quad can also
 [fit two directions jointly](../../../src/isaac_audio_sensors/core/plugins/_broadband_pair.py).
 Two independent sounds can share frequency bins and leave only one

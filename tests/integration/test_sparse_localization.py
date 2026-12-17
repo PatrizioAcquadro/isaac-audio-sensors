@@ -635,7 +635,7 @@ def test_independent_partner_requires_more_than_a_fading_primary():
 
     primary = wave(0, [735, 1235, 2040]) * np.where(time > 0.745, 0.05, 1)
     weak = wave(24, [800, 1010, 1350, 1900]) * 0.125 * (time > 0.746)
-    ray, valid = recent._independent_partner(
+    ray, valid, _ = recent._independent_partner(
         np,
         np.stack([primary, primary + weak]),
         recent.steering(positions, vectors),
@@ -651,7 +651,7 @@ def test_independent_partner_requires_more_than_a_fading_primary():
     visible = ((time > 0.49) & (time < 0.60)) | (time > 0.736)
     primary = wave(0, [735, 1235, 2040]) * np.where(visible, 0.04, 1)
     partner = wave(24, [1310, 1790, 2000, 2200]) * 0.25 * visible
-    ray, valid = recent._independent_partner(
+    ray, valid, _ = recent._independent_partner(
         np,
         np.stack([primary, primary + partner, primary + partner * (time < 0.70)]),
         recent.steering(positions, vectors),
@@ -665,7 +665,7 @@ def test_independent_partner_requires_more_than_a_fading_primary():
     glimpse = ((time > 0.49) & (time < 0.60)) | (time > 0.768)
     brief = wave(0, [735, 1235, 2040]) * np.where(glimpse, 0.04, 1)
     brief += wave(24, [1310, 1790, 2000, 2200]) * 0.25 * glimpse
-    _, valid = recent._independent_partner(
+    _, valid, _ = recent._independent_partner(
         np,
         brief[None],
         recent.steering(positions, vectors),
@@ -674,6 +674,42 @@ def test_independent_partner_requires_more_than_a_fading_primary():
         vectors[[0]],
     )
     assert not valid[0]
+
+
+def test_intermittent_partner_needs_independent_and_recent_energy():
+    positions = np.array(
+        [[-0.033, -0.033, 0], [-0.033, 0.033, 0], [0.033, 0.033, 0], [0.033, -0.033, 0]]
+    )
+    time = np.arange(12800) / 16000
+    rng = np.random.default_rng(15)
+
+    def wave(fundamental, angle, delay=0):
+        az = np.deg2rad(angle)
+        offset = positions @ np.array([np.cos(az), np.sin(az), 0]) / 343
+        t = time + offset[:, None] - delay
+        return sum(
+            np.sin(2 * np.pi * n * fundamental * t + 0.4 * n) for n in range(2, 14)
+        )
+
+    def envelope():
+        return np.interp(time, np.arange(21) * 0.04, rng.uniform(0, 1, 21) ** 3)
+
+    a, b = envelope(), envelope()
+    primary = a * (
+        wave(154, 25) + 0.25 * wave(154, -75, 0.009) + 0.21 * wave(154, 155, 0.017)
+    )
+    primary += rng.normal(0, 0.02, primary.shape)
+    weak = 0.355 * b * (wave(203, 140) + 0.26 * wave(203, -165, 0.012))
+    echo = 0.35 * np.roll(a, 512) * wave(154, 140, 0.032)
+    estimator = adaptive_estimator()
+
+    def bearings(other):
+        events, _ = estimator.localize(0.1 * (primary + other), positions, 16000)
+        return sorted(event.estimated_bearing_deg for event in events)
+
+    assert bearings(weak) == pytest.approx([25, 140], abs=5)
+    for other in (0, echo, weak * (time < 0.65)):
+        assert bearings(other) == pytest.approx([25], abs=5)
 
 
 @pytest.mark.parametrize("size", [266, 267, 533, 534])

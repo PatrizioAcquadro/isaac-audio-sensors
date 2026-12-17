@@ -142,6 +142,10 @@ shares its numerical implementation with Core. Lab uploads the steering
 overlap once and uses the existing captured streams. Checks include
 live independent rooms and a selective reset during simultaneous sound.
 
+On December 17 the adaptive quad also gained Core's intermittent sound
+check inside the [captured CUDA path](../topics/isaac-lab-integration.md#cuda-execution).
+The read still uses the same PCM history and fixed observation slots.
+
 ## Artifacts
 
 The [36-recording reference](../experiments/lab-perception-runtime.md)

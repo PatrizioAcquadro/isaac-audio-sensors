@@ -328,6 +328,11 @@ Use `--yaw-compensation --trace-poses` in the loaded benchmark.
   and long partner checks can also run together. Each branch waits for
   its inputs and rejoins before any result is consumed or overwritten.
   This trades additional temporary GPU memory for lower latency.
+- The [intermittent sound check](direction-estimation.md#adaptive-localization)
+  uses the same per-row spectra as the transfer test. The captured graph
+  reuses the longer beam projection for the recent slices. It checks the
+  resulting singleton or pair before the joint broadband replacement.
+  There is no extra history to reset or host decision between reads.
 - History, activity, reset and public observation buffers remain outside the
   adaptive graph. Stateless initialization warms FFTs and solvers without
   advancing clocks. Budget memory and report setup time separately.

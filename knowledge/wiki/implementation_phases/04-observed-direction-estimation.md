@@ -92,6 +92,11 @@ and results intact.
   under independent channel noise, one wave, a close pair, short and
   long delayed copies and silence. The independence check applies
   only to this proposal. The sparse solver can still resolve an echo.
+- **Intermittent sound.** The December 17 follow-up added a
+  [two-sided check for independent rises](../topics/direction-estimation.md#adaptive-localization)
+  in the adaptive planar quad. A regression test covers two modulated
+  harmonic signals, an isolated source, a delayed copy and a stopped
+  partner. Short, quiet returns remain difficult to separate from echoes.
 
 See [direction estimation](../topics/direction-estimation.md) for the operating
 constraints and [event support](../topics/public-contracts-and-recording.md#adaptive-event-support)

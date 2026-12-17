@@ -295,3 +295,8 @@ separate synthetic speech comparison. Updated the Lab benchmark guide.
 Checked 60 wiki pages, 642 links, index coverage, 60 report table lines
 and 36 launch commands. Verified the eLab3 archive and reproduced the
 original score and clocks for 72,000 updates from its restored trace.
+
+## 2026-12-17 — update: Intermittent sound in Core and CUDA
+
+Documented the shared independent rise check, its placement before the
+broadband fit, regression coverage and limits on a moving planar quad.

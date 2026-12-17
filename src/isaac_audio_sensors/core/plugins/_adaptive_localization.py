@@ -492,23 +492,15 @@ def refine(
             & supported
             & ((count == 0) | ((anchor * found[:, 0]).sum(-1) > np.cos(np.deg2rad(30))))
         )
-        partner, independent = (
+        partner, independent, evidence = (
             pending() if pending else _independent_partner(*args, project=project)
         )
         extra = ~add & independent & (mask.sum(1) == 1)
         other = xp.where(extra[:, None], partner, other)
         add |= extra
         first = xp.where(((count == 0) & ~extra)[:, None], anchor, found[:, 0])
-        swap = xp.arctan2(first[:, 1], first[:, 0]) % (2 * np.pi) > xp.arctan2(
-            other[:, 1], other[:, 0]
-        ) % (2 * np.pi)
-        found[:, 0] = xp.where(
-            add[:, None], xp.where(swap[:, None], other, first), found[:, 0]
-        )
-        found[:, 1] = xp.where(
-            add[:, None], xp.where(swap[:, None], first, other), found[:, 1]
-        )
-        mask[:, 1] |= add
+        _insert_partner(xp, found, mask, first, other, add)
+        _intermittent_pair(xp, vectors, found, mask, *evidence)
         if pairs is not None:
             left, right, valid = (
                 pending_pair()
@@ -631,11 +623,7 @@ def _partner(xp, samples, grid, vectors, window, reference, single, *, project=N
     )
 
     def histogram(index, vote):
-        hist = xp.zeros_like(response)
-        if xp is np:
-            np.add.at(hist, (np.arange(len(z))[:, None, None], index), vote)
-        else:
-            hist.scatter_add_(1, index.flatten(1), vote.flatten(1))
+        hist = _histogram(xp, index, vote)
         return sum(xp.roll(hist, d, 1) for d in range(-3, 4))
 
     nodes = np.arange(72) if xp is np else xp.arange(72, device=z.device)
@@ -814,8 +802,11 @@ def _independent_partner(
         (xp.abs(a) ** 2).sum(2, keepdims=True), 1e-18, None
     )
     residual = y - transfer[..., None] * a[:, :, None, -20:]
-    e = (xp.abs(y) ** 2).sum(2)
-    peak, index, _ = _direction_fit(xp, y, atom, e, 1e-18, project)
+    history = z[..., -40:]
+    e = (xp.abs(history) ** 2).sum(2)
+    peak, index, _ = _direction_fit(xp, history, atom, e, 1e-18, project)
+    evidence = z, atom, peak, index, e
+    peak, index, e = (value[..., -20:] for value in (peak, index, e))
     prior = xp.abs(a[:, :, -20:]) ** 2
     nodes = np.arange(72) if xp is np else xp.arange(72, device=z.device)
     sep = _planar_separation(xp, index, focus[:, None, None])
@@ -870,7 +861,7 @@ def _independent_partner(
     same = (ray * persistent).sum(1) > np.cos(np.deg2rad(10))
     present |= corroborate & distinct & same & (quality > 0.9)
     present &= (quality > 0.5) & (flat < 0.25)
-    return xp.where(ok[:, None], ray, persistent), ok | present
+    return xp.where(ok[:, None], ray, persistent), ok | present, (*evidence, flat)
 
 
 def _persistent_partner(
@@ -941,3 +932,114 @@ def _persistent_partner(
         & ((direct.sum(1) > 0.1).sum(1) >= 3)
     )
     return ray, (sustained & (overlap < 0.45 * level)) | rising, corroborate
+
+
+def _intermittent_pair(
+    xp, vectors, found, mask, spectrum, atom, peak, index, energy, flat
+):
+    """Test both directions for new, nearly simultaneous energy in separate bins."""
+
+    # Forty overlapping slices span 656 ms. Compare each with the preceding
+    # four hops (64 ms) of the opposite beam, even for the earliest slice.
+    def beam(node):
+        wave = xp.moveaxis(atom[:, :, node], -1, 0)
+        power = xp.abs((wave.conj()[..., None] * spectrum[..., -44:]).sum(2)) ** 2
+        past = xp.maximum(power[..., :-4], power[..., 1:-3])
+        past = xp.maximum(past, xp.maximum(power[..., 2:-2], power[..., 3:-1]))
+        return power[..., 4:], past
+
+    nodes = np.arange(72) if xp is np else xp.arange(72, device=energy.device)
+    first = (found[:, 0] @ vectors.T).argmax(1)
+    primary, past = beam(first)
+    # A few loud harmonics can dominate the mean. Blend in the geometric
+    # mean so that quieter bands can still contribute coherent votes.
+    floor = xp.exp(xp.log(energy + 1e-18).mean(1, keepdims=True))
+    scale = energy + 1.5 * floor + 0.03 * energy.mean(1, keepdims=True)
+    weight = xp.clip((peak - 0.8) / 0.2, 0, None) ** 2 * energy / scale
+    distinct = (peak - 0.08) * energy > primary
+    votes = weight * distinct * energy / (energy + 4 * past + 1e-18)
+    hist = _histogram(xp, index, votes)
+    pooled = sum(xp.roll(hist, j, 1) for j in range(-3, 4))
+    pooled *= _planar_separation(xp, first[:, None], nodes) > 55
+    candidate = pooled.argmax(1)
+    distance = _planar_separation(xp, candidate[:, None], nodes)
+    rival = xp.amax(pooled * (distance > 30), 1)
+    clear = xp.amax(pooled, 1) > 1.5 * rival
+
+    sparse = flat < 0.25
+    count = mask.sum(1)
+    existing = (found[:, 1] @ vectors.T).argmax(1)
+    second = xp.where(count == 2, existing, candidate)
+    other, previous = beam(second)
+    contrast = (primary - other) / (energy + 1e-18)
+    # Discount energy already explained by the opposite beam. Require
+    # both current contrast and recent power above the quietest slice.
+    background = xp.amin(floor, (1, 2))
+
+    def evidence(node, advantage, earlier):
+        local = _planar_separation(xp, index, node[:, None, None]) <= 15
+        support = weight * local * xp.clip((advantage - 0.08) / 0.5, 0, 1)
+        direct = (support * (energy > 4 * earlier)).sum(1)
+        recent = support[:, :, -6:]
+        power = energy[:, :, -6:]
+        fresh = recent * power**2 / (power + earlier[:, :, -6:] + 1e-18)
+        present = (recent.sum((1, 2)) > 0.25) & (fresh.sum((1, 2)) > 16 * background)
+        return direct, present
+
+    a, now_a = evidence(first, contrast, previous)
+    b, now_b = evidence(second, -contrast, past)
+
+    # Two peaks in disjoint intervals can describe a single moving source.
+    def adjacent(values):
+        return values[:, :-2] + values[:, 1:-1] + values[:, 2:]
+
+    overlap = xp.minimum(adjacent(a), adjacent(b)).sum(1) / 3
+    add = sparse & (count == 1) & clear & now_a & now_b
+    # With less spectral sparsity demand better balanced rises. A small
+    # collection of outlying bins may just follow the dominant sound.
+    left, right = a.sum(1), b.sum(1)
+    weak, strong = xp.minimum(left, right), xp.maximum(left, right)
+    add &= (overlap > 0.75) & (weak > 2.5) & (weak > flat * strong)
+
+    # Follow small motion inside the proposed lobe with the last 112 ms.
+    recent = _histogram(xp, index[..., -6:], (weight * distinct)[..., -6:])
+
+    def normalized(ray):
+        return ray / xp.clip((ray**2).sum(1, keepdims=True) ** 0.5, 1e-18, None)
+
+    prior_ray = normalized((hist * (distance <= 15)) @ vectors)
+    latest = normalized((recent * (distance <= 35)) @ vectors)
+    ray = normalized(prior_ray + 2 * latest)
+    add &= (ray * found[:, 0]).sum(1) < np.cos(np.deg2rad(50))
+    # A previously split pair can have almost all its independent energy
+    # on one side. Suppress only that unsupported partner.
+    reject = sparse & (count == 2) & (_planar_separation(xp, first, second) > 55)
+    reject &= (weak < 0.2) & (strong > 4)
+    swap = reject & (left < right)
+    found[:, 0] = xp.where(swap[:, None], found[:, 1], found[:, 0])
+    mask[:, 1] &= ~reject
+    _insert_partner(xp, found, mask, found[:, 0], ray, add)
+
+
+def _histogram(xp, index, votes):
+    if xp is np:
+        hist = np.zeros((len(votes), 72), dtype=votes.dtype)
+        np.add.at(hist, (np.arange(len(votes))[:, None, None], index), votes)
+    else:
+        hist = votes.new_zeros((len(votes), 72))
+        hist.scatter_add_(1, index.flatten(1), votes.flatten(1))
+    return hist
+
+
+def _insert_partner(xp, found, mask, first, other, add):
+    # Compute both before writing. The primary may be a view into found.
+    swap = xp.arctan2(first[:, 1], first[:, 0]) % (2 * np.pi) > xp.arctan2(
+        other[:, 1], other[:, 0]
+    ) % (2 * np.pi)
+    found[:, 1] = xp.where(
+        add[:, None], xp.where(swap[:, None], first, other), found[:, 1]
+    )
+    found[:, 0] = xp.where(
+        add[:, None], xp.where(swap[:, None], other, first), found[:, 0]
+    )
+    mask[:, 1] |= add
