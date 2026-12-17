@@ -315,6 +315,13 @@ Use `--yaw-compensation --trace-poses` in the loaded benchmark.
   bin. Apply the squared weight to the beam and input powers before
   summing over frequency. This avoids steering the same signals twice.
   The scalar reference still projects the weighted signals independently.
+- The [joint broadband fit](direction-estimation.md#adaptive-localization)
+  reuses those beam maps in planar four-channel adaptive mode. Keep
+  at least two observation slots and check the truncation count.
+  Only geometry and fixed lag weights are shared across rows. CUDA
+  schedules the pair search alongside the sparse fit when a second
+  stream is available. Both branches finish within the current read.
+  PCM, activity decisions and the 200 ms warm-up stay unchanged.
 - The captured Triton path uses a second CUDA stream. The yaw check
   overlaps the spatial fit. Once the primary is known, the independent
   transfer test can run alongside secondary peak selection. The short

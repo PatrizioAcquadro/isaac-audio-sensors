@@ -1,0 +1,104 @@
+"""Joint direct-wave fit for overlapping broadband sounds on a planar quad."""
+
+from functools import lru_cache
+
+import numpy as np
+
+
+@lru_cache(maxsize=2)
+def table(geometry):
+    """Cache fixed geometry and lag terms shared by all listener rows."""
+    from ._adaptive_localization import steering
+    from ._multisource_sparse import direction_grid
+
+    vectors, _ = direction_grid(False)
+    grid = steering(np.asarray(geometry), vectors) / 2
+    # Score unordered pairs once. Keep the ordinary peak estimator for
+    # close directions where the lobes can be hard to distinguish.
+    i, j = np.triu_indices(len(vectors), 10)
+    keep = j - i <= len(vectors) - 10
+    i, j = i[keep], j[keep]
+    overlap = np.swapaxes(grid.conj(), 1, 2) @ grid
+    # Eleven 32 ms frames, up to five hops of displacement in either
+    # direction. Each step loses one overlapping frame.
+    correction = 11 / (11 - np.abs(np.arange(-5, 6)))
+    return i, j, np.ascontiguousarray(np.abs(overlap[:, i, j]) ** 2), correction
+
+
+def estimate(xp, samples, grid, window, broad, spectrum, pairs):
+    """Fit two nonnegative powers, then test the waves against the mixture."""
+    i, j, overlap, correction = pairs
+    power = (xp.abs(spectrum) ** 2).mean(1)
+    weights = (power / (power + 0.1 * power.mean(2, keepdims=True) + 1e-15)).mean(1)
+    bands = weights.sum(1)
+    weights /= xp.clip(bands[:, None], 1e-15, None)
+
+    # Fit the off-diagonal spatial covariance. Unit steering outer products
+    # have squared norm 3/4 after removing their diagonal. Their inner
+    # product is the squared steering overlap minus the same 1/4 floor.
+    c = (weights @ overlap - 0.25) / 0.75
+    response = (broad - 0.25) / 0.75
+    x, y = response[:, i], response[:, j]
+    denominator = xp.clip(1 - c**2, 1e-12, None)
+    a, b = (x - c * y) / denominator, (y - c * x) / denominator
+    score = xp.where((a > 0) & (b > 0), a * x + b * y, -1.0)
+    best = score.argmax(1)
+    rows = (
+        np.arange(len(samples))
+        if xp is np
+        else xp.arange(len(samples), device=samples.device)
+    )
+    left, right = i[best], j[best]
+    weak = xp.minimum(a[rows, best], b[rows, best])
+    strong = xp.maximum(a[rows, best], b[rows, best])
+    distance = right - left
+    separated = xp.minimum(distance, 72 - distance) >= 12
+    valid = separated & (bands >= 40) & (weak > 0.10) & (weak > 0.4 * strong)
+
+    u = xp.swapaxes(grid[:, :, left], 0, 2)[:, :, None] / 2
+    v = xp.swapaxes(grid[:, :, right], 0, 2)[:, :, None] / 2
+    dot = (u.conj() * v).sum(1)
+    # Verify on the whole causal 200 ms, nulling each opposing wave.
+    # Require comparable energy in common bands, not just two maxima.
+    frames = (
+        np.lib.stride_tricks.sliding_window_view(samples, 512, axis=-1)[:, :, ::256]
+        if xp is np
+        else samples.unfold(2, 512, 256)
+    )
+    z = xp.fft.rfft(frames * window, 512)[..., 10:193]
+    energy = (xp.abs(z) ** 2).mean(1)
+    floor = energy + 0.1 * energy.mean(2, keepdims=True) + 1e-15
+    occupancy = energy / floor
+    # Short bursts and a single narrow tone over diffuse background
+    # can look spatially broad. Require sustained broadband excitation.
+    width = occupancy.sum(2)
+    mean = width.mean(1)
+    change = xp.diff(xp.log(energy.sum(2) + 1e-15), axis=1)
+    valid &= (mean >= 50) & ((change**2).mean(1) < 0.25)
+    valid &= ((width - mean[:, None]) ** 2).mean(1) < 0.04 * mean**2
+    scale = xp.sqrt(floor)
+    one = (z * u.conj()).sum(1) / scale
+    two = (z * v.conj()).sum(1) / scale
+    # The two-beam covariance determinant vanishes for a fixed channel
+    # transfer. Correct for nearly parallel beams before pooling by band.
+    determinant = (xp.abs(one) ** 2).sum(1) * (xp.abs(two) ** 2).sum(1)
+    determinant -= xp.abs((one.conj() * two).sum(1)) ** 2
+    support = occupancy.mean(1)
+    volume = (4 * occupancy.sum(1)) ** 2 * (1 - xp.abs(dot[:, 0]) ** 2)
+    rank = (support * determinant / xp.clip(volume, 1e-20, None)).sum(1)
+    valid &= rank > 0.075 * mean
+
+    first, second = one - dot * two, two - dot.conj() * one
+    f, g = (xp.abs(first) ** 2).sum(1), (xp.abs(second) ** 2).sum(1)
+    shared = xp.minimum(f, g).sum(1)
+    f, g = f.sum(1), g.sum(1)
+    valid &= (shared > 0.35 * (f + g)) & (3 * xp.minimum(f, g) > 2 * xp.maximum(f, g))
+    # Check delayed copies across frame boundaries as well as within a
+    # frame. Zero-padding prevents a return at the opposite edge wrapping.
+    a = xp.fft.fft(first, 32, axis=1)
+    b = xp.fft.fft(second, 32, axis=1)
+    cross = xp.fft.ifft(a * b.conj(), axis=1)
+    cross = xp.fft.ifft(xp.roll(cross, 5, 1)[:, :11], 512)
+    peak = 512 * xp.amax(xp.amax(xp.abs(cross), 2) * correction, 1)
+    valid &= peak**2 < 0.45**2 * f * g
+    return left, right, valid

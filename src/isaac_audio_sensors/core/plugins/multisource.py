@@ -261,6 +261,7 @@ class MaintainedEventLocalizer:
             values[:, -self.context_samples :], positions, sample_rate_hz
         )
         if self.adaptive:
+            from . import _broadband_pair
             from ._multisource_sparse import direction_grid
 
             vectors, _ = direction_grid(rank == 3)
@@ -280,6 +281,9 @@ class MaintainedEventLocalizer:
                 three_d=rank == 3,
                 vote_window=np.hanning(512),
                 field=recent.field_matrix(positions) if rank == 3 else None,
+                pairs=_broadband_pair.table(tuple(map(tuple, positions)))
+                if rank == 2 and len(positions) == 4
+                else None,
             )
             directions = found[mask]
         events = tuple(

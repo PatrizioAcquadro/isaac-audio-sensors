@@ -6,6 +6,7 @@ import numpy as np
 import torch
 
 from isaac_audio_sensors.core.plugins import _adaptive_localization as recent
+from isaac_audio_sensors.core.plugins import _broadband_pair
 from isaac_audio_sensors.core.plugins import _dynamic_localization as dynamic_doa
 from isaac_audio_sensors.lab._torch_localizer import (
     TorchEventLocalizer,
@@ -239,6 +240,12 @@ class TorchPerception:
             else None
         )
 
+        self.pairs = None
+        if self.adaptive and self.localizer is not None and self.localizer.dynamic:
+            self.pairs = tuple(
+                torch.tensor(value, device=device)
+                for value in _broadband_pair.table(tuple(map(tuple, positions)))
+            )
         self.field = (
             torch.tensor(
                 recent.field_matrix(np.asarray(positions, dtype=float)), device=device
@@ -275,6 +282,18 @@ class TorchPerception:
                 self.short_window,
                 paired_response=paired_response,
             )
+        pending_pair = None
+        if side and recent_responses is not None:
+            pending_pair = side.submit(
+                _broadband_pair.estimate,
+                torch,
+                samples[:, :, -3200:].double(),
+                self.localizer.steering[::2],
+                self.vote_window,
+                recent_responses[1],
+                recent_responses[3],
+                self.pairs,
+            )
         vectors, mask = self.localizer.localize(
             samples[:, :, -self.localizer.context_samples :],
             recent_power=recent_responses[2] if recent_responses is not None else None,
@@ -297,6 +316,8 @@ class TorchPerception:
             field=self.field,
             compensated_tone=tone,
             submit=side.submit if side else None,
+            pairs=self.pairs,
+            pending_pair=pending_pair,
         )
         return vectors.float(), mask, confidence
 

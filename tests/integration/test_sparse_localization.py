@@ -437,6 +437,59 @@ def test_adaptive_weak_arrival_preserves_broadband_direction():
         assert directions == pytest.approx(expected, abs=20)
 
 
+def test_adaptive_pair_recovers_overlapping_noise_and_checks_independence():
+    from isaac_audio_sensors.core.plugins import _adaptive_localization as recent
+    from isaac_audio_sensors.core.plugins import _broadband_pair as pair
+
+    positions = np.array(
+        [[-0.033, -0.033, 0], [-0.033, 0.033, 0], [0.033, 0.033, 0], [0.033, -0.033, 0]]
+    )
+    vectors, _ = direction_grid(False)
+    grid = recent.steering(positions, vectors)
+    frequencies = np.fft.rfftfreq(3200, 1 / 16000)
+    rng = np.random.default_rng(33)
+    a, b = rng.standard_normal((2, 3200))
+
+    def wave(x, degrees):
+        delay = positions @ vectors[degrees // 5] / 343
+        band = (frequencies > 300) & (frequencies < 4800)
+        phase = np.exp(2j * np.pi * delay[:, None] * frequencies)
+        return np.fft.irfft(np.fft.rfft(x) * band * phase)
+
+    first = wave(a, 330)
+    mixture = first + wave(b, 80) + rng.standard_normal(first.shape)
+    events, _ = adaptive_estimator().localize(mixture, positions, 16000)
+    assert sorted(e.estimated_bearing_deg % 360 for e in events) == pytest.approx(
+        [80, 330], abs=5
+    )
+
+    # These checks govern only the joint replacement. A delayed copy can
+    # still produce a separate spatial peak in the underlying sparse fit.
+    samples = np.stack(
+        [
+            mixture,
+            first,
+            first + wave(b, 345),
+            first + wave(np.roll(a, 128), 80),
+            first + wave(np.roll(a, 1024), 80),
+            np.zeros_like(first),
+        ]
+    )
+    _, broad, _, spectrum = recent.responses(
+        np, samples[:, :, -1600:], grid, np.hanning(400)
+    )
+    _, _, accept = pair.estimate(
+        np,
+        samples,
+        grid,
+        np.hanning(512),
+        broad,
+        spectrum,
+        pair.table(tuple(map(tuple, positions))),
+    )
+    assert accept.tolist() == [True, False, False, False, False, False]
+
+
 def test_planar_partner_boundaries_are_exact_across_zero():
     from isaac_audio_sensors.core.plugins._adaptive_localization import (
         _planar_separation,

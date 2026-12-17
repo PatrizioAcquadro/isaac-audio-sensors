@@ -132,6 +132,26 @@ fit also checks coherent energy in at least four frequency bins and three
 recent slices against the preceding 64 ms of primary energy. This tests
 for an independent arrival. It cannot identify a speaker.
 
+For sustained overlapping broadband signals the planar quad can also
+[fit two directions jointly](../../../src/isaac_audio_sensors/core/plugins/_broadband_pair.py).
+Two independent sounds can share frequency bins and leave only one
+visible peak. The fit uses the last 100 ms of whitened beam power and
+the overlap between steering vectors to estimate two positive powers
+on the 5° grid. It removes the direction-independent diagonal from the
+covariance model. The search considers pairs at least 50° apart. A winner
+closer than 60° cannot replace the original result.
+
+The check uses eleven overlapping 32 ms frames from the existing 200 ms
+of audio. It requires sustained bandwidth and level, evidence of two
+independent spatial components, and comparable energy in common bands
+after each beam suppresses the other. A correlation check over ±5 frame
+hops plus within-frame lags screens for delayed copies. These empirical
+checks can reject a genuine pair, especially if one sound is weak or
+intermittent. A strong reflection can still add a false direction.
+The earlier estimator handles rejected proposals and sets larger
+than two. Neither the number of sources nor their poses enter this fit.
+Compare unordered sets. Event indices do not track source identity.
+
 Read the [support score and activity rules](public-contracts-and-recording.md#adaptive-event-support)
 before setting a cutoff. Scores differ across array geometries and a correct
 bearing can have zero support. Use the [Lab sample clock](isaac-lab-integration.md#observation-cadence)

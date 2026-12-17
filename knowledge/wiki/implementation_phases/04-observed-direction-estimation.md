@@ -86,6 +86,12 @@ and results intact.
   tones during yaw. The optional [waveform filter](../topics/direction-estimation.md#suppressing-an-interfering-direction-in-recorded-pcm)
   operates independently. Its checks cover attenuation, preservation of a
   weaker signal, silence, geometry, channel order and CUDA agreement.
+- **Joint broadband localization.** The December 16 follow-up added
+  a [two-direction fit](../topics/direction-estimation.md#adaptive-localization)
+  for the adaptive planar quad. Tests exercise two overlapping waves
+  under independent channel noise, one wave, a close pair, short and
+  long delayed copies and silence. The independence check applies
+  only to this proposal. The sparse solver can still resolve an echo.
 
 See [direction estimation](../topics/direction-estimation.md) for the operating
 constraints and [event support](../topics/public-contracts-and-recording.md#adaptive-event-support)

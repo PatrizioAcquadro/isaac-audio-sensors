@@ -137,6 +137,11 @@ The next optimization overlapped independent checks inside the same
 graph. Validation included chunk reuse across 35 arrays, partial resets,
 native geometry effects and acquisition faults.
 
+The subsequent planar [joint broadband fit](../topics/direction-estimation.md#adaptive-localization)
+shares its numerical implementation with Core. Lab uploads the steering
+overlap once and uses the existing captured streams. Checks include
+live independent rooms and a selective reset during simultaneous sound.
+
 ## Artifacts
 
 The [36-recording reference](../experiments/lab-perception-runtime.md)

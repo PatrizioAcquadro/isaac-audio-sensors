@@ -273,3 +273,8 @@ Checked 59 wiki pages, 625 links, index coverage, code references,
 74 table lines and the matched trace results. Reproduced the clock
 and localization checks for all 360,000 listener updates in the
 20-room trace restored from eLab3.
+
+## 2026-12-16 — update: Joint localization of overlapping broadband signals
+
+Documented the adaptive planar fit, delayed-copy checks, shared Core
+and CUDA implementation, output ordering and remaining ambiguity.

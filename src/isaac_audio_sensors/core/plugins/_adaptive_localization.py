@@ -2,6 +2,8 @@
 
 import numpy as np
 
+from . import _broadband_pair
+
 PARTNER_SAMPLES = 12800  # 800 ms of causal mixture for the transfer estimate.
 HISTORY_SAMPLES = 25600  # 1.6 s at 16 kHz. Does not delay startup.
 
@@ -400,6 +402,8 @@ def refine(
     project=None,
     recent_responses=None,
     submit=None,
+    pairs=None,
+    pending_pair=None,
 ):
     """Qualify the long-window fit and recover a missing recent primary."""
     if recent_responses is None:
@@ -505,6 +509,20 @@ def refine(
             add[:, None], xp.where(swap[:, None], first, other), found[:, 1]
         )
         mask[:, 1] |= add
+        if pairs is not None:
+            left, right, valid = (
+                pending_pair()
+                if pending_pair
+                else _broadband_pair.estimate(
+                    xp, samples[:, :, -3200:], grid, vote_window, broad, spectrum, pairs
+                )
+            )
+            # The joint fit can replace a split or missed peak. Preserve
+            # higher cardinalities and the original path on weak evidence.
+            valid &= count <= 2
+            found[:, 0] = xp.where(valid[:, None], vectors[left], found[:, 0])
+            found[:, 1] = xp.where(valid[:, None], vectors[right], found[:, 1])
+            mask[:, :2] |= valid[:, None]
         # A new impulse at the end of a Hann window can be nearly
         # invisible to the fit. Recenter on its leading edge. Only
         # correct a conflicting singleton after a sustained quiet gap.
