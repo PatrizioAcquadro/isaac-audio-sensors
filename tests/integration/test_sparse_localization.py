@@ -676,17 +676,19 @@ def test_independent_partner_requires_more_than_a_fading_primary():
     assert not valid[0]
 
 
-def test_intermittent_partner_needs_independent_and_recent_energy():
+@pytest.mark.parametrize("rate", [0, 100])
+def test_intermittent_partner_needs_independent_and_recent_energy(rate):
     positions = np.array(
         [[-0.033, -0.033, 0], [-0.033, 0.033, 0], [0.033, 0.033, 0], [0.033, -0.033, 0]]
     )
     time = np.arange(12800) / 16000
+    yaw = np.deg2rad(rate * (time - time[-1]))
     rng = np.random.default_rng(15)
 
     def wave(fundamental, angle, delay=0):
-        az = np.deg2rad(angle)
-        offset = positions @ np.array([np.cos(az), np.sin(az), 0]) / 343
-        t = time + offset[:, None] - delay
+        az = np.deg2rad(angle) - yaw
+        offset = positions[:, :2] @ np.array([np.cos(az), np.sin(az)]) / 343
+        t = time + offset - delay
         return sum(
             np.sin(2 * np.pi * n * fundamental * t + 0.4 * n) for n in range(2, 14)
         )
@@ -703,13 +705,39 @@ def test_intermittent_partner_needs_independent_and_recent_energy():
     echo = 0.35 * np.roll(a, 512) * wave(154, 140, 0.032)
     estimator = adaptive_estimator()
 
-    def bearings(other):
-        events, _ = estimator.localize(0.1 * (primary + other), positions, 16000)
+    def bearings(other, angles=yaw if rate else None):
+        events, _ = estimator.localize(
+            0.1 * (primary + other), positions, 16000, array_yaw_rad=angles
+        )
         return sorted(event.estimated_bearing_deg for event in events)
 
-    assert bearings(weak) == pytest.approx([25, 140], abs=5)
+    assert bearings(weak) == pytest.approx([25, 140], abs=10 if rate else 5)
+    if rate:
+        wrapped = (yaw + 0.5) % (2 * np.pi)
+        assert bearings(weak, wrapped) == pytest.approx(bearings(weak))
+        # One bad sample, even between slice centers, breaks compensation.
+        wrapped[-301] = np.nan
+        assert bearings(weak, wrapped) == pytest.approx(bearings(weak, None))
+        with pytest.raises(ValueError, match="one array yaw"):
+            bearings(weak, yaw[1:])
     for other in (0, echo, weak * (time < 0.65)):
         assert bearings(other) == pytest.approx([25], abs=5)
+
+
+def test_long_reflection_needs_spatial_evidence():
+    from isaac_audio_sensors.core.plugins._adaptive_localization import suppress_echo
+
+    rng = np.random.default_rng(17)
+    direct = np.lib.stride_tricks.sliding_window_view(rng.normal(size=12803), 12800)
+    # The delayed wave traverses the array in the opposite direction.
+    reflected = direct.copy()
+    lag = 2460
+    reflected[:, lag:] += 0.355 * direct[::-1, :-lag]
+    repeated = np.tile(rng.normal(size=(4, 800)), 16)
+    data = np.stack([reflected, direct, repeated, np.zeros_like(direct)])
+    clean = suppress_echo(np, data)
+    assert np.linalg.norm(clean[0] - direct) < 0.5 * np.linalg.norm(reflected - direct)
+    np.testing.assert_array_equal(clean[1:], data[1:])
 
 
 @pytest.mark.parametrize("size", [266, 267, 533, 534])

@@ -144,7 +144,11 @@ live independent rooms and a selective reset during simultaneous sound.
 
 On December 17 the adaptive quad also gained Core's intermittent sound
 check inside the [captured CUDA path](../topics/isaac-lab-integration.md#cuda-execution).
-The read still uses the same PCM history and fixed observation slots.
+The subsequent motion and echo update extended the optional yaw history
+from 500 to 800 ms. It aligns speech votes separately from the earlier
+singleton tone correction. The shared echo predictor operates on a
+temporary localization buffer. The read still uses the same PCM history,
+acquisition clock and fixed observation slots.
 
 ## Artifacts
 

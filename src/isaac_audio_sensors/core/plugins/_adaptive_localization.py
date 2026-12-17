@@ -399,6 +399,7 @@ def refine(
     vote_window,
     field=None,
     compensated_tone=None,
+    yaw=None,
     project=None,
     recent_responses=None,
     submit=None,
@@ -500,7 +501,7 @@ def refine(
         add |= extra
         first = xp.where(((count == 0) & ~extra)[:, None], anchor, found[:, 0])
         _insert_partner(xp, found, mask, first, other, add)
-        _intermittent_pair(xp, vectors, found, mask, *evidence)
+        _intermittent_pair(xp, vectors, found, mask, *evidence, yaw=yaw)
         if pairs is not None:
             left, right, valid = (
                 pending_pair()
@@ -527,7 +528,7 @@ def refine(
         found[:, 0] = xp.where(update[:, None], vectors[onset], found[:, 0])
         if compensated_tone is not None:
             direction, use = compensated_tone
-            # Never add, suppress or collapse events based on orientation.
+            # The separate tone correction only refines a singleton.
             use = use & (mask.sum(1) == 1)
             found[:, 0] = xp.where(use[:, None], direction, found[:, 0])
     # Direction-local power after whitening, relative to incoherent channels.
@@ -935,15 +936,34 @@ def _persistent_partner(
 
 
 def _intermittent_pair(
-    xp, vectors, found, mask, spectrum, atom, peak, index, energy, flat
+    xp, vectors, found, mask, spectrum, atom, peak, index, energy, flat, *, yaw=None
 ):
     """Test both directions for new, nearly simultaneous energy in separate bins."""
 
     # Forty overlapping slices span 656 ms. Compare each with the preceding
     # four hops (64 ms) of the opposite beam, even for the earliest slice.
+    shift = None
+    margin = 0.0
+    # Rotate each vote into the latest array frame. Steer the two
+    # beams in the original frame of each slice, including the lookback.
+    if yaw is not None and yaw.shape[1] >= 45 * 256:
+        yaw = yaw[:, -45 * 256 :]
+        valid = xp.isfinite(yaw).all(1, keepdims=True)
+        delta = xp.where(valid, yaw[:, 255:-256:256] - yaw[:, -1:], 0)
+        shift = xp.round(delta * (36 / np.pi))
+        shift = shift.astype(int) if xp is np else shift.long()
+        index = (index + shift[:, None, -40:]) % 72
+        # Quantizing head turns can move a diffuse peak between bins.
+        # Require extra current support only when realignment occurred.
+        margin = 0.25 * (shift != 0).any(1)
+
     def beam(node):
-        wave = xp.moveaxis(atom[:, :, node], -1, 0)
-        power = xp.abs((wave.conj()[..., None] * spectrum[..., -44:]).sum(2)) ** 2
+        if shift is None:
+            wave = xp.moveaxis(atom[:, :, node], -1, 0)[..., None]
+        else:
+            local = (node[:, None] - shift) % 72
+            wave = xp.moveaxis(atom[:, :, local], 2, 0)
+        power = xp.abs((wave.conj() * spectrum[..., -44:]).sum(2)) ** 2
         past = xp.maximum(power[..., :-4], power[..., 1:-3])
         past = xp.maximum(past, xp.maximum(power[..., 2:-2], power[..., 3:-1]))
         return power[..., 4:], past
@@ -983,11 +1003,18 @@ def _intermittent_pair(
         recent = support[:, :, -6:]
         power = energy[:, :, -6:]
         fresh = recent * power**2 / (power + earlier[:, :, -6:] + 1e-18)
-        present = (recent.sum((1, 2)) > 0.25) & (fresh.sum((1, 2)) > 16 * background)
-        return direct, present
+        # Require stronger support when none of it is an independent rise.
+        amount = recent.sum((1, 2))
+        present = (amount > 0.25) & (fresh.sum((1, 2)) > 16 * background)
+        rises = direct[:, -6:].sum(1)
+        present &= (amount > 0.25 + margin) | (rises > 0)
+        # Positive excess power pointing into this lobe, including
+        # less coherent bins that low-level speech may still occupy.
+        selected = local[:, :, -6:] * xp.clip(advantage[:, :, -6:], 0, None)
+        return direct, present, rises, (selected * power).sum((1, 2))
 
-    a, now_a = evidence(first, contrast, previous)
-    b, now_b = evidence(second, -contrast, past)
+    a, now_a, rises_a, energy_a = evidence(first, contrast, previous)
+    b, now_b, rises_b, energy_b = evidence(second, -contrast, past)
 
     # Two peaks in disjoint intervals can describe a single moving source.
     def adjacent(values):
@@ -999,7 +1026,9 @@ def _intermittent_pair(
     # collection of outlying bins may just follow the dominant sound.
     left, right = a.sum(1), b.sum(1)
     weak, strong = xp.minimum(left, right), xp.maximum(left, right)
-    add &= (overlap > 0.75) & (weak > 2.5) & (weak > flat * strong)
+    independent = xp.minimum(rises_a, rises_b)
+    sustained = (overlap > 0.75) & (weak > flat * strong)
+    add &= (weak > 2.5) & (sustained | (independent > 0.5 + margin))
 
     # Follow small motion inside the proposed lobe with the last 112 ms.
     recent = _histogram(xp, index[..., -6:], (weight * distinct)[..., -6:])
@@ -1013,9 +1042,21 @@ def _intermittent_pair(
     add &= (ray * found[:, 0]).sum(1) < np.cos(np.deg2rad(50))
     # A previously split pair can have almost all its independent energy
     # on one side. Suppress only that unsupported partner.
-    reject = sparse & (count == 2) & (_planar_separation(xp, first, second) > 55)
-    reject &= (weak < 0.2) & (strong > 4)
+    wide = (count == 2) & (_planar_separation(xp, first, second) > 55)
+    reject = wide & sparse & (weak < 0.2) & (strong > 4)
     swap = reject & (left < right)
+    # A momentary spectral peak can survive after the talker stops.
+    # A new arrival after silence has no earlier activity to decay.
+    was_active = xp.amax(floor[:, :, :-6], (1, 2)) > 4 * background
+    quiet = xp.minimum(energy_a, energy_b) < 32 * background
+    # Check the quieter lobe's own history. During turn-taking it may
+    # have stronger accumulated evidence despite a short mask.
+    quieter_a = energy_a < energy_b
+    paused = wide & ~reject & was_active & quiet
+    paused &= xp.where(quieter_a, rises_a, rises_b) < 0.25
+    paused &= ~sparse | (xp.where(quieter_a, left, right) < 8)
+    swap |= paused & quieter_a
+    reject |= paused
     found[:, 0] = xp.where(swap[:, None], found[:, 1], found[:, 0])
     mask[:, 1] &= ~reject
     _insert_partner(xp, found, mask, found[:, 0], ray, add)
@@ -1043,3 +1084,56 @@ def _insert_partner(xp, found, mask, first, other, add):
         add[:, None], xp.where(swap[:, None], other, first), found[:, 0]
     )
     mask[:, 1] |= add
+
+
+def suppress_echo(xp, samples):
+    """Compare long-lag peaks in pressure and spatial residual cepstra."""
+    x = _history(xp, samples, PARTNER_SAMPLES)
+    # A delayed wave from a different direction can reinforce pressure
+    # but cancel in the channel differences. Requiring opposite signs
+    # rejects many periodic sources and repeated microphone noise.
+    pressure = x.mean(1, keepdims=True)
+    signals = xp.concatenate((pressure, x - pressure), 1)
+    power = xp.abs(xp.fft.rfft(signals, 16384)) ** 2
+    cepstrum = xp.fft.irfft(xp.log(power + 1e-20))[..., 1024:3841]
+    common = cepstrum[:, 0]
+    spatial = cepstrum[:, 1:].mean(1)
+    contrast = common - spatial
+
+    def rms(signal):
+        return (signal**2).mean(1, keepdims=True) ** 0.5
+
+    clear = (common > 6 * rms(common)) & (contrast > 6 * rms(contrast))
+    clear &= spatial < -2 * rms(spatial)
+    lag = (contrast * clear).argmax(1) + 1024
+    if xp is np:
+        times = np.arange(PARTNER_SAMPLES)
+        rows = np.arange(len(x))
+    else:
+        times = xp.arange(PARTNER_SAMPLES, device=x.device)
+        rows = xp.arange(len(x), device=x.device)
+    # Predict the copy from earlier multichannel samples only. Fit one
+    # dominant delay (64-240 ms) per array, without circular wraparound.
+    index = times[None] - lag[:, None]
+    delayed = x[rows[:, None], :, xp.clip(index, 0, None)]
+    delayed = xp.swapaxes(delayed, 1, 2) * (index[:, None] >= 0)
+
+    # Split long dot products across blocks. Each listener still
+    # gets a single regularized transfer for the whole history.
+    def blocks(wave):
+        return xp.swapaxes(wave.reshape(len(x), 4, -1, 256), 1, 2)
+
+    previous = blocks(delayed)
+    cov = (previous @ xp.swapaxes(previous, 2, 3)).sum(1)
+    cross = (previous @ xp.swapaxes(blocks(x), 2, 3)).sum(1)
+    eye = np.eye(4) if xp is np else xp.eye(4, device=x.device, dtype=x.dtype)
+    # Ridge of 1% of mean channel energy stabilizes coherent inputs.
+    cov = cov + (0.0025 * (delayed**2).sum((1, 2)) + 1e-15)[:, None, None] * eye
+    coef = (
+        np.linalg.solve(cov, cross) if xp is np else xp.linalg.solve_ex(cov, cross)[0]
+    )
+    pred = xp.swapaxes(xp.swapaxes(coef, 1, 2)[:, None] @ previous, 1, 2).reshape(
+        x.shape
+    )
+    use = clear.any(1) & xp.isfinite(coef).all((1, 2))
+    return xp.where(use[:, None, None], x - pred, x)

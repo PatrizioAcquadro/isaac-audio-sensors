@@ -255,9 +255,16 @@ without limiting the number of sources.
 Set `localization_yaw_compensation=True` in `AudioArraySensorCfg` for the
 adaptive four-microphone horizontal profile with `bind_entities`. This
 optional input uses the array quaternion at each acquisition. It works with
-free field and native Geometry. The default, Core and scalar reference use
-audio alone. Compare them separately. Source poses, labels and scoring
-references never enter the bearing correction.
+free field and native Geometry. The default uses audio alone. Source
+poses, labels and scoring references never enter the bearing correction.
+
+For [intermittent speech](direction-estimation.md#adaptive-localization),
+Lab stores yaw alongside 800 ms of valid audio, including a partial final
+block. The last 720 ms align the vote history and both beams. This can
+change the number of reported directions. A gap, tilt, invalid pose or
+reset prevents alignment until the whole interval is valid again. Scalar
+Core accepts equivalent yaw samples directly for this check. The
+following continuous-tone correction remains specific to Lab.
 
 For a sustained tone the sensor steers the current spectral line over
 consecutive 25 ms slices, up to 500 ms. Each local ray rotates into
@@ -332,7 +339,9 @@ Use `--yaw-compensation --trace-poses` in the loaded benchmark.
   uses the same per-row spectra as the transfer test. The captured graph
   reuses the longer beam projection for the recent slices. It checks the
   resulting singleton or pair before the joint broadband replacement.
-  There is no extra history to reset or host decision between reads.
+  The echo check precedes all three fits. It accumulates covariance
+  over 256-sample blocks for a single regularized solve per listener
+  without a host decision. Reset clears the selected yaw rows with PCM.
 - History, activity, reset and public observation buffers remain outside the
   adaptive graph. Stateless initialization warms FFTs and solvers without
   advancing clocks. Budget memory and report setup time separately.

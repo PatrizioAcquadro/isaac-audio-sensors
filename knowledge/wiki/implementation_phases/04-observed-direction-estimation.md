@@ -96,7 +96,11 @@ and results intact.
   [two-sided check for independent rises](../topics/direction-estimation.md#adaptive-localization)
   in the adaptive planar quad. A regression test covers two modulated
   harmonic signals, an isolated source, a delayed copy and a stopped
-  partner. Short, quiet returns remain difficult to separate from echoes.
+  partner. A later revision added optional yaw samples, a long-delay
+  predictor for the localization input and a check for pauses. Tests
+  cover a turning array across the angle wrap, an invalid sample, a
+  long reflected wave and periodic noise. Short, quiet returns remain
+  difficult to separate from echoes.
 
 See [direction estimation](../topics/direction-estimation.md) for the operating
 constraints and [event support](../topics/public-contracts-and-recording.md#adaptive-event-support)

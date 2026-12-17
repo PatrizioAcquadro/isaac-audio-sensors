@@ -1064,6 +1064,10 @@ def test_rotating_tone_uses_only_relative_yaw_and_continuous_pcm(cuda):
             q[1].neg_()
         p.ingest(ids, tone, counts, array_quats_xyzw=q)
 
+    # The 500 ms tone is ready before the longer speech history.
+    assert torch.isnan(p.yaw_history[:, :-8000]).all()
+    assert torch.isfinite(p.yaw_history[:, -8000:]).all()
+
     def estimate():
         return _rotating_tone(
             p.history.double(), p.yaw_history, p.localizer, p.short_window

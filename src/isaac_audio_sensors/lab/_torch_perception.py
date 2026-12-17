@@ -19,6 +19,7 @@ _TONE_SAMPLES = 8000  # 20 consecutive 25 ms slices at 16 kHz.
 
 def _rotating_tone(samples, yaw, localizer, window):
     """Pool a continuous spectral line in the current array frame."""
+    yaw = yaw[:, -_TONE_SAMPLES:]
     frames = samples[:, :, -_TONE_SAMPLES:].reshape(len(samples), 4, -1, 400)
     spectrum = torch.fft.rfft(frames * window, 512)[..., 10:193]
     power = spectrum.abs().square().sum(1)
@@ -205,7 +206,7 @@ class TorchPerception:
                     "Yaw compensation requires four planar mics and adaptive mode."
                 )
             self.yaw_history = self.history.new_full(
-                (num_envs, _TONE_SAMPLES), torch.nan
+                (num_envs, recent.PARTNER_SAMPLES), torch.nan
             )
         self.adaptive = localization_adaptive
         if self.adaptive:
@@ -264,6 +265,8 @@ class TorchPerception:
                 self._capture_adaptive()
 
     def _adaptive_directions(self, samples, yaw=None):
+        if self.pairs is not None:
+            samples = recent.suppress_echo(torch, samples)
         side = self.localizer.side
         tone_args = samples, yaw, self.localizer, self.short_window
         pending = (
@@ -315,6 +318,7 @@ class TorchPerception:
             recent_responses=recent_responses,
             field=self.field,
             compensated_tone=tone,
+            yaw=yaw,
             submit=side.submit if side else None,
             pairs=self.pairs,
             pending_pair=pending_pair,
@@ -371,7 +375,7 @@ class TorchPerception:
                 )
             x, y, z, w = array_quats_xyzw.unbind(-1)
             # Only level arrays support a horizontal yaw correction. A missing
-            # or tilted interval breaks the continuous tone track.
+            # or tilted interval invalidates overlapping motion estimates.
             yaw = (2 * torch.atan2(z, w)).masked_fill(
                 (x.square() + y.square() > 1e-10)
                 | ~torch.isfinite(array_quats_xyzw).all(1)
@@ -380,11 +384,12 @@ class TorchPerception:
             )
             old = self.yaw_history[env_ids]
             index = (
-                torch.arange(_TONE_SAMPLES, device=self.device)[None] + counts[:, None]
+                torch.arange(recent.PARTNER_SAMPLES, device=self.device)[None]
+                + counts[:, None]
             )
             self.yaw_history[env_ids] = torch.where(
-                index < _TONE_SAMPLES,
-                old.gather(1, index.clamp_max(_TONE_SAMPLES - 1)),
+                index < recent.PARTNER_SAMPLES,
+                old.gather(1, index.clamp_max(recent.PARTNER_SAMPLES - 1)),
                 yaw[:, None],
             )
         combined = torch.cat([self.history[env_ids], values], dim=-1)

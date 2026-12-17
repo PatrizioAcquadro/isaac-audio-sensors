@@ -127,6 +127,24 @@ and 250 ms for stereo.
 | Raised, rank-3 array | Refine a single ray in XYZ. A sharp tonal onset can anchor elevation before early reflections. A changing pressure gradient can update yaw. | Tilt, translation and changing reflections can invalidate the onset. Weak or spatially flat tones can yield no estimate. |
 | Horizontal stereo | Use a nonzero baseline, 250 ms of delay evidence and recent support. Both candidates remain unselected. | Diffuse-field corrections assume isotropic reflections. Check both candidates and their truncation count near endfire. |
 
+Before fitting directions, the adaptive quad checks for a dominant echo
+64–240 ms behind its source. It takes the inverse Fourier transform of
+log power for the microphone mean and each channel's difference from
+that mean. A delayed wave from another direction can reinforce the
+mean while partly canceling in the differences. Require positive peaks
+in both the mean and its contrast with the differences above six times
+their respective lag-band RMS. The average of the difference cepstra
+must also fall below negative twice its RMS. This screens out many
+periodic signals. The thresholds are empirical.
+
+For the strongest qualifying lag, fit a four-channel linear prediction
+from the delayed mixture over the same 800 ms. Regularize by 1% of mean
+channel energy. Subtract only for localization, without wrapping past
+the start of the buffer. This leaves recorded audio and the activity
+gate intact. Same-direction echoes, multiple paths, changing delays
+and strong periodicities can defeat the check. A real second voice
+can also share some predictable energy.
+
 For a rising second lobe with limited earlier support, the four-channel
 fit also checks coherent energy in at least four frequency bins and three
 recent slices against the preceding 64 ms of primary energy. This tests
@@ -142,14 +160,32 @@ to follow small movements.
 
 Each beam must contribute coherent bins that favor it over the other
 beam. For independent rises the bin energy must also exceed four times
-the opposite beam's maximum over the preceding 64 ms. Require overlapping
-evidence in three-slice groups, recent support on both sides and better
-balance as the spectrum gets flatter. For an existing wide pair, very
-little independent evidence on one side and strong evidence on the other
-can drop the weaker direction. Both rules require recent spectral flatness
-below 0.25. These empirical checks can lose a quiet voice or admit a
-reflection. Rapid turns can move a source outside its earlier peak.
-There is no speaker identity, future audio or extra warm-up.
+the opposite beam's maximum over the preceding 64 ms. A new split
+requires recent spectral flatness below 0.25, recent support and
+accumulated rises on both sides. Accept either overlapping, sufficiently
+balanced rises in three-slice groups or strong independent rises on both
+sides within the last 112 ms. This second route helps a voice returning
+after a pause.
+
+For an existing wide pair, a severe imbalance of independent rises in
+a sparse spectrum can still remove one direction. Also check for a
+pause after earlier activity. The quieter direction must have little
+recent excess energy over the opposite beam and few new independent
+rises. Protect that direction if it accumulated strong sparse evidence
+before the drop. A masked voice and a stopped voice can still look alike.
+
+For a level array, pass optional `array_yaw_rad` to
+`MaintainedEventLocalizer.localize` as a one-dimensional array with
+one counterclockwise yaw per PCM sample. For example, repeat each
+acquisition pose for its valid sample count. Use NaN for gaps or tilt.
+Over the last 720 ms, rotate each slice's votes into the latest array
+frame on the 5° grid. Steer both beams back to each slice's local frame
+before comparing power. Realignment can move diffuse peaks between
+bins, so it increases the current support required for uncertain splits.
+If any sample in this span lacks valid yaw, use the unaligned check.
+The [Lab setting](isaac-lab-integration.md#compensating-for-array-rotation)
+also handles sustained tones. Neither mode infers source motion or
+translation. No speaker identity, future audio or extra warm-up is needed.
 
 For sustained overlapping broadband signals the planar quad can also
 [fit two directions jointly](../../../src/isaac_audio_sensors/core/plugins/_broadband_pair.py).

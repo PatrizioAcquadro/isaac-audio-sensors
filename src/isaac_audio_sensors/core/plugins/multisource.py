@@ -161,11 +161,32 @@ class MaintainedEventLocalizer:
         samples: np.ndarray,
         microphone_positions_m: np.ndarray,
         sample_rate_hz: int,
+        *,
+        array_yaw_rad: np.ndarray | None = None,
     ) -> tuple[tuple[DoaEstimate, ...], dict[str, object]]:
+        """Optionally align intermittent speech using level-array yaw per sample.
+
+        Positive yaw is counterclockwise. Mark unavailable or tilted samples
+        with NaN. Estimates remain relative to the array at the end of the read.
+        """
         values, positions = _validate_doa_inputs(
             samples, microphone_positions_m, sample_rate_hz
         )
         rank = np.linalg.matrix_rank(positions - positions[0])
+        if array_yaw_rad is not None:
+            if (
+                not self.adaptive
+                or sample_rate_hz != 16000
+                or len(positions) != 4
+                or rank != 2
+                or np.ptp(positions[:, 2]) > 1e-9
+            ):
+                raise ValueError(
+                    "Yaw compensation requires an adaptive 16 kHz level quad."
+                )
+            array_yaw_rad = np.asarray(array_yaw_rad, dtype=float)
+            if array_yaw_rad.shape != (values.shape[1],):
+                raise ValueError("Provide one array yaw per audio sample.")
         if self.adaptive:
             from . import _adaptive_localization as recent
 
@@ -257,6 +278,8 @@ class MaintainedEventLocalizer:
                     dynamic=self.dynamic,
                 )
             )
+        if self.adaptive and rank == 2 and len(positions) == 4:
+            values = recent.suppress_echo(np, values[None])[0]
         directions, diagnostics = self._spatial.localize(
             values[:, -self.context_samples :], positions, sample_rate_hz
         )
@@ -280,6 +303,7 @@ class MaintainedEventLocalizer:
                 mask,
                 three_d=rank == 3,
                 vote_window=np.hanning(512),
+                yaw=None if array_yaw_rad is None else array_yaw_rad[None],
                 field=recent.field_matrix(positions) if rank == 3 else None,
                 pairs=_broadband_pair.table(tuple(map(tuple, positions)))
                 if rank == 2 and len(positions) == 4

@@ -313,3 +313,14 @@ Checked navigation, internal links and headings, paired source and sample
 comparisons, live decisions and whitespace. Verified the 1,926-file
 archive on eLab3, restored the updated speech trace and reproduced all
 14,400 endpoint verdicts using the separate reference stems.
+
+## 2026-12-17 — update: Motion and delayed reflections in speech
+
+Documented the optional scalar yaw input, Lab pose history, long-delay
+prediction and pause checks in the adaptive planar quad. Preserved the
+original single-tone behavior and the earlier phase results.
+
+## 2026-12-17 — lint: Adaptive speech implementation
+
+Checked topic and phase links, heading targets, index coverage, unchanged
+raw sources, Markdown whitespace and the public Core and Lab tests.
