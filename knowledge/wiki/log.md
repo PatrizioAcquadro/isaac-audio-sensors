@@ -278,3 +278,8 @@ and localization checks for all 360,000 listener updates in the
 
 Documented the adaptive planar fit, delayed-copy checks, shared Core
 and CUDA implementation, output ordering and remaining ambiguity.
+
+## 2026-12-17 — update: Directional evidence in reflective rooms
+
+Recorded frequency weighting for closely aligned steering vectors
+and the bounded correction for unequal residual energy.

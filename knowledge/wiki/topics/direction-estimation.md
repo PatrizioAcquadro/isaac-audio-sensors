@@ -142,10 +142,14 @@ covariance model. The search considers pairs at least 50° apart. A winner
 closer than 60° cannot replace the original result.
 
 The check uses eleven overlapping 32 ms frames from the existing 200 ms
-of audio. It requires sustained bandwidth and level, evidence of two
-independent spatial components, and comparable energy in common bands
-after each beam suppresses the other. A correlation check over ±5 frame
-hops plus within-frame lags screens for delayed copies. These empirical
+of audio. It requires sustained bandwidth and level. The covariance
+test gives less weight to frequencies where the two steering vectors
+are nearly parallel. After each beam suppresses the other, both must
+retain comparable energy in common bands. If neither beam explains half
+of the whitened mixture power on either time scale, the check reduces
+the minimum energy ratios by up to 10% to account for cancellation of
+reflected sound. A correlation check over ±5 frame hops plus
+within-frame lags screens for delayed copies. These empirical
 checks can reject a genuine pair, especially if one sound is weak or
 intermittent. A strong reflection can still add a false direction.
 The earlier estimator handles rejected proposals and sets larger

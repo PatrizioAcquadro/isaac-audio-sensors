@@ -75,24 +75,36 @@ def estimate(xp, samples, grid, window, broad, spectrum, pairs):
     mean = width.mean(1)
     change = xp.diff(xp.log(energy.sum(2) + 1e-15), axis=1)
     valid &= (mean >= 50) & ((change**2).mean(1) < 0.25)
-    valid &= ((width - mean[:, None]) ** 2).mean(1) < 0.04 * mean**2
+    valid &= ((width - mean[:, None]) ** 2).mean(1) < 0.1**2 * mean**2
     scale = xp.sqrt(floor)
     one = (z * u.conj()).sum(1) / scale
     two = (z * v.conj()).sum(1) / scale
     # The two-beam covariance determinant vanishes for a fixed channel
-    # transfer. Correct for nearly parallel beams before pooling by band.
-    determinant = (xp.abs(one) ** 2).sum(1) * (xp.abs(two) ** 2).sum(1)
+    # transfer. Pool with weight proportional to angular resolution.
+    # This cancels the per-bin division by the steering Gram determinant
+    # and keeps nearly parallel beams from amplifying rounding noise.
+    p, q = (xp.abs(one) ** 2).sum(1), (xp.abs(two) ** 2).sum(1)
+    determinant = p * q
     determinant -= xp.abs((one.conj() * two).sum(1)) ** 2
     support = occupancy.mean(1)
-    volume = (4 * occupancy.sum(1)) ** 2 * (1 - xp.abs(dot[:, 0]) ** 2)
+    gap = 1 - xp.abs(dot[:, 0]) ** 2
+    volume = (4 * occupancy.sum(1)) ** 2
     rank = (support * determinant / xp.clip(volume, 1e-20, None)).sum(1)
-    valid &= rank > 0.075 * mean
+    valid &= rank > 0.075 * (support * gap).sum(1)
 
     first, second = one - dot * two, two - dot.conj() * one
     f, g = (xp.abs(first) ** 2).sum(1), (xp.abs(second) ** 2).sum(1)
     shared = xp.minimum(f, g).sum(1)
     f, g = f.sum(1), g.sum(1)
-    valid &= (shared > 0.35 * (f + g)) & (3 * xp.minimum(f, g) > 2 * xp.maximum(f, g))
+    # In a reflection field, nulling can remove some of the other wave.
+    # Weight the balance test by how much of the mixture a single ray
+    # explains. Apply full weight if either time scale has a majority
+    # beam, and cap compensation for diffuse fields at 10 percent.
+    total = xp.clip(4 * occupancy.sum((1, 2)), 1e-15, None)
+    peak = xp.maximum(p.sum(1), q.sum(1)) / total
+    dominance = xp.clip(2 * xp.maximum(xp.amax(broad, 1), peak), 0.9, 1.0)
+    valid &= shared > 0.35 * dominance * (f + g)
+    valid &= 3 * xp.minimum(f, g) > 2 * dominance * xp.maximum(f, g)
     # Check delayed copies across frame boundaries as well as within a
     # frame. Zero-padding prevents a return at the opposite edge wrapping.
     a = xp.fft.fft(first, 32, axis=1)
