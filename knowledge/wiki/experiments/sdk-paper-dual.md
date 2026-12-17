@@ -14,6 +14,7 @@ rooms also met p95 including copies and writing. Seven met scheduled
 p95 and eight failed. These numbers describe continuous development
 signals. A [separate replay](#check-against-different-sounds) of
 intermittent synthetic voices stayed at 877/2,646 complete pairs.
+The [December 17 speech follow-up](sdk-paper-speech.md) starts from that result.
 [Run the comparison](#reproduce-on-the-study-host) with the opt-in
 adaptive profile from `66e359c`.
 

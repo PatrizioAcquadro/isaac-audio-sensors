@@ -156,7 +156,9 @@ failure prompted a [joint direction fit](../experiments/sdk-paper-dual.md).
 In five minutes with two changing sounds the four-room trial reached
 92.43% complete sets at 60 Hz. In one-minute broadband trials, seven
 rooms passed the scheduled 60 Hz checks and six also met p95 with
-copies and recording. Eight failed timing. The paired speech replay remains far below 90%.
+copies and recording. Eight failed timing. A [development follow-up](../experiments/sdk-paper-speech.md)
+recovered 42.59% of the original intermittent pairs. Keep the 90% criterion
+and test pauses, fast joint motion and long delayed copies separately.
 These single-workstation measurements remain separate from Phase 5.
 
 | Step | Development work and decision |

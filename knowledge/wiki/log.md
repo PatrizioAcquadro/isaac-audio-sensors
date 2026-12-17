@@ -300,3 +300,16 @@ original score and clocks for 72,000 updates from its restored trace.
 
 Documented the shared independent rise check, its placement before the
 broadband fit, regression coverage and limits on a moving planar quad.
+
+## 2026-12-17 — experiment: Two intermittent voices
+
+Recorded the original replay, separate moving-room challenge, delayed
+copies and matched 60 Hz trials. Preserved missed onsets, one-voice
+losses, invalid GPU measurements and a clean timing failure.
+
+## 2026-12-17 — lint: Intermittent speech results and archive
+
+Checked navigation, internal links and headings, paired source and sample
+comparisons, live decisions and whitespace. Verified the 1,926-file
+archive on eLab3, restored the updated speech trace and reproduced all
+14,400 endpoint verdicts using the separate reference stems.

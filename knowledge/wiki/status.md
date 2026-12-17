@@ -48,8 +48,11 @@ guided development and use different inputs and denominators.
   sustained 60 Hz for five minutes with 92.43% complete sets.
   Seven rooms reached 96.70% on steady broadband sound and
   passed scheduled 60 Hz for one minute. Six also passed full p95.
-  Eight failed timing. Synthetic two-talker recovery stayed at
-  877/2,646 on a separate replay.
+  Eight failed timing. A [later intermittent speech study](experiments/sdk-paper-speech.md)
+  improved synthetic pairs from 877 to 1,127 of 2,646. Live simulated
+  overlap reached 1,673/2,587 with more false partners during pauses.
+  Speech remains below the accuracy and onset criteria. One changing-sound
+  run missed timing before a successful repeat.
   The [earlier free-field study](experiments/sdk-paper-scaling.md#one-minute-capacity)
   reached six with a shared view and 19 without cameras.
 - **Robot portability.** The [moving rover and stereo head](experiments/sdk-paper-portability.md)
