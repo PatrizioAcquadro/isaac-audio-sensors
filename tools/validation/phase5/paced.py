@@ -37,6 +37,20 @@ def design(host, blocks=3, seconds=8):
                 )
 
 
+def lower_rate(cases):
+    """Same input and recording order, with three physics ticks per observation."""
+    return [dict(c, observation_hz=20, camera_hz=15) for c in cases]
+
+
+def interleave(plans):
+    """Keep WAV pairs adjacent and vary which rate goes first by position and block."""
+    for i in range(0, len(plans[0][1]), 2):
+        reverse = (i // 2 + i // 8) % 2
+        for root, cases in reversed(plans) if reverse else plans:
+            for j in (i, i + 1):
+                yield root / f"{j:03}", cases[j]
+
+
 def probe(seed, source, seconds):
     """Independent nonlooping 300–5000 Hz waveforms at the runner's RMS."""
     rng = np.random.default_rng([seed, source])
@@ -104,11 +118,11 @@ def command(case, out):
         "--kit-threads",
         4,
         "--hz",
-        60,
+        case.get("observation_hz", 60),
         "--camera",
         "shared",
         "--camera-hz",
-        30,
+        case.get("camera_hz", 30),
         "--sources",
         2,
         "--seconds",
@@ -170,6 +184,12 @@ def main():
     parser.add_argument("--blocks", type=int, default=3)
     parser.add_argument("--seconds", type=int, default=8)
     parser.add_argument("--host", choices=HOSTS, default=socket.gethostname())
+    parser.add_argument(
+        "--also-20hz",
+        type=Path,
+        metavar="OUT",
+        help="Interleave a separate 20 Hz audio / 15 Hz camera comparison on eLab3",
+    )
     parser.add_argument("--plan", action="store_true")
     parser.add_argument("--resume", action="store_true", help="Continue an idle queue")
     parser.add_argument("--retry-contaminated", action="store_true")
@@ -177,27 +197,38 @@ def main():
     if args.blocks < 1 or args.seconds < 3:
         parser.error("Need a positive block count and at least three seconds")
     cases = list(design(args.host, args.blocks, args.seconds))
+    plans = [(args.out, cases)]
+    if args.also_20hz:
+        if args.host != "elab3":
+            parser.error("The 20/15 sensitivity comparison is assigned to elab3")
+        if args.out.resolve() == args.also_20hz.resolve() or any(
+            a.resolve() in b.resolve().parents
+            for a, b in ((args.out, args.also_20hz), (args.also_20hz, args.out))
+        ):
+            parser.error("Use disjoint output directories")
+        plans.append((args.also_20hz, lower_rate(cases)))
     if args.plan:
-        for case in cases:
+        for _, case in interleave(plans):
             print(case)
         return
     if socket.gethostname() != args.host or not Path("installed").is_dir():
         parser.error("Check host and staged installation")
-    plan = args.out / "plan.json"
-    if args.resume or args.retry_contaminated:
-        if read(plan) != cases:
-            parser.error("Use the same plan")
-    else:
-        args.out.mkdir(parents=True)
-        save(plan, cases)
+    for root, cases in plans:
+        plan = root / "plan.json"
+        if args.resume or args.retry_contaminated:
+            if read(plan) != cases:
+                parser.error("Use the same plan")
+        else:
+            root.mkdir(parents=True)
+            save(plan, cases)
     if args.retry_contaminated:
-        for folder, case in contaminated(args.out, cases):
+        retries = [job for root, cases in plans for job in contaminated(root, cases)]
+        for folder, case in retries:
             with attempt(folder, study="E", **case) as row:
                 launch(folder, case, row)
             check_attempts(folder)
         return
-    for index, case in enumerate(cases):
-        folder = args.out / f"{index:03}"
+    for folder, case in interleave(plans):
         if args.resume and folder.exists():
             if read(folder / "attempt.json")["status"] in (
                 "started",
@@ -210,7 +241,8 @@ def main():
             launch(folder, case, row)
         if row["status"] in ("failed", "invalid"):
             break
-    check_attempts(args.out)
+    for root, _ in plans:
+        check_attempts(root)
 
 
 if __name__ == "__main__":

@@ -137,3 +137,26 @@ def test_repeat_only_after_technical_contamination(tmp_path):
     (tmp_path / "001-repeat").mkdir()
     with pytest.raises(FileExistsError):
         contaminated(tmp_path, cases)
+
+
+def test_interleaved_profiles_keep_inputs_and_balance_rate_order(tmp_path):
+    from tools.validation.phase5.paced import interleave, lower_rate
+
+    high = list(design("elab3"))
+    low = lower_rate(high)
+    top, bottom = tmp_path / "high", tmp_path / "low"
+    jobs = list(interleave([(top, high), (bottom, low)]))
+    assert len(jobs) == 48
+    assert [c for path, c in jobs if path.parent == top] == high
+    assert list(interleave([(bottom, low)])) == [
+        (p, c) for p, c in jobs if p.parent == bottom
+    ]
+    assert Counter(p.parent for p, _ in jobs[::4]) == {top: 6, bottom: 6}
+    for rooms in (4, 6, 7, 8):
+        assert {p.parent for p, c in jobs[::4] if c["rooms"] == rooms} == {top, bottom}
+    for a, b in zip(high, low, strict=True):
+        args = command(a, "here")
+        args[args.index("--hz") + 1] = "20"
+        args[args.index("--camera-hz") + 1] = "15"
+        assert args == command(b, "here")
+        assert dict(a, observation_hz=20, camera_hz=15) == b
