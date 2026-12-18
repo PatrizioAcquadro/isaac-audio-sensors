@@ -81,15 +81,10 @@ def score_predictions(predictions, data, threshold_db=0.0):
     rows = []
     for i, (p, _) in enumerate(zip(predictions, data["directions"], strict=True)):
         evaluation.check_endpoint(p["time_s"], i + 1)
-        row = evaluation.assess(
-            np.asarray(p["directions"]).reshape(-1, 3),
-            p["diagnostic"],
-            data,
-            i,
-            threshold_db,
-        )
+        row = evaluation.rescore_row(p, data, i, threshold_db)
         for key in ("time_s", "activity", "ambiguity_count", "observations_truncated"):
             row[key] = p[key]
+        row["unresolved_observation_count"] = p.get("unresolved_observation_count", 0)
         rows.append(row)
     return rows
 

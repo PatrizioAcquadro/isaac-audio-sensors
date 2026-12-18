@@ -33,6 +33,17 @@ def test_correct_ray_cannot_hide_incomplete_output(extra):
     result = assess(*args, **extra)
     assert not result["exact"] and result["matched"] == [0]
 
+    from tools.validation.lab_perception import rescore_row
+
+    saved = dict(
+        directions=result["directions"],
+        diagnostic=args[1],
+        observations_truncated=extra.get("truncated", 0),
+        unresolved_observation_count=extra.get("unresolved", 0),
+    )
+    for threshold in (-3, 0, 3):
+        assert not rescore_row(saved, data, 0, threshold)["exact"]
+
 
 def test_listener_set_requires_all_events_even_if_visible_ray_is_correct():
     from types import SimpleNamespace

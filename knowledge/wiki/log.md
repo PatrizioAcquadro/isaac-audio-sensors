@@ -417,3 +417,13 @@ of a different episode, invalid padding and a changed PCM sample.
 ## 2026-12-18 — lint: Listener comparison
 
 Verified 63 pages, 700 links, guide anchors, index, raw sources and whitespace.
+
+## 2026-12-18 — update: Preserve incomplete output in sensitivity results
+
+The comparison and ±3 dB rescoring paths now reuse the same saved-row
+check. They preserve truncation and unresolved observations when the
+energy reference changes. Checked both cases at all three thresholds.
+
+## 2026-12-18 — lint: Sensitivity checks
+
+Checked 63 pages and 700 links, complete index, raw inputs and whitespace.

@@ -410,20 +410,27 @@ def direction_lag(data, rows):
     )
 
 
+def rescore_row(row, data, step, threshold_db=0.0):
+    """Changing reference energy must not erase missing predictions."""
+    return assess(
+        row["directions"],
+        row["diagnostic"],
+        data,
+        step,
+        threshold_db,
+        truncated=row.get("observations_truncated", 0),
+        unresolved=row.get("unresolved_observation_count", 0),
+    )
+
+
 def case_report(data, rows, *, context_samples=12000):
     warmup_updates = (context_samples + HOP - 1) // HOP - 1
     sensitivity = {}
     for threshold in (-3, 3):
-        rescored = []
-        for step, row in enumerate(rows):
-            rescored.append(
-                {
-                    **row,
-                    **assess(
-                        row["directions"], row["diagnostic"], data, step, threshold
-                    ),
-                }
-            )
+        rescored = [
+            {**row, **rescore_row(row, data, step, threshold)}
+            for step, row in enumerate(rows)
+        ]
         sensitivity[str(threshold)] = summarize(rescored[warmup_updates:])
     onsets = onset_responses(rows, localization=True)
     ready_time = (warmup_updates + 1) * PERIOD
@@ -519,16 +526,7 @@ def rescore_report(report, inputs_dir):
                 if len(rows) != len(data["received_power"]):
                     raise ValueError("Rescoring requires complete --include-rows data.")
                 for step, row in enumerate(rows):
-                    row.update(
-                        assess(
-                            row["directions"],
-                            row["diagnostic"],
-                            data,
-                            step,
-                            truncated=row.get("observations_truncated", 0),
-                            unresolved=row.get("unresolved_observation_count", 0),
-                        )
-                    )
+                    row.update(rescore_row(row, data, step))
                 case[lane] = case_report(data, rows, context_samples=context_samples)
         summary.update(parity(summary["cases"]))
     report["rescored_saved_directions"] = True
