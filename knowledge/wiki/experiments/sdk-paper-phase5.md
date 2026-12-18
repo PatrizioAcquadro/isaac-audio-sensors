@@ -17,8 +17,8 @@ export PYTHONPATH="$PWD/src:$PWD" OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
 mkdir -p build/pilot
 python -m tools.validation.phase5.physical build/placements.json --rooms first second
 python -m tools.validation.phase5.physical build/fixture --fixture
-python -m tools.validation.phase5.physical build/pilot/synthetic --session build/fixture/fixture.json
-python -m tools.validation.phase5.external build/pilot/direct
+python -m tools.validation.phase5.physical build/pilot/fixture --session build/fixture/fixture.json
+python -m tools.validation.phase5.external build/pilot/matched
 ```
 
 The [placement generator](../../../tools/validation/phase5/physical.py) writes 24 takes
@@ -63,8 +63,8 @@ requires the optional [DynamicSound](https://github.com/vlsi-nanocomputing/dynam
 16 kHz PCM16 noise with the same array and unity gain at one meter. Hold the
 source at (1.5, 0.75, 0) m relative to the array or move it at −1 m/s along Y.
 Multiply the analytic pressure by 4π to convert its 1/(4πr) convention
-to 1/r before scoring. Set temperature for 343 m/s. DynamicSound retains a 33-tap air filter and
-int32 output. The analytic path uses floating point without this filter.
+to 1/r before scoring. Set temperature for 343 m/s. DynamicSound retains
+a 33-tap air filter and int32 output. The analytic path uses floating point without this filter.
 Use midpoint geometry for 50 ms delay and channel-level comparisons and
 endpoint azimuth for the same detector on both. No speed comparison applies.
 
@@ -240,3 +240,126 @@ for B and C separately for each room. Show ranges for timing repetitions
 and no interval for singletons or deterministic external controls. Three
 examples cannot establish generalization. An empty cell is unavailable.
 Inspect each campaign's PDF or PNG alongside the CSVs and attempt statuses.
+
+## December 18 development results
+
+The eLab1 RTX 4090 pilots used the public 3.0.0 wheel, checkout `6fe6f48`
+and an isolated 3.0.0 candidate built at `838bbc1`. Keep the first live
+and scaling batches (`live`, `scale`) separate from the installed candidate
+checks (`a838`, `d838`). The first two used checkout tools. The last two
+used candidate tools with the same audio-only switch from `b9f0149`.
+The two wheel SHA-256 values are
+`134f4287bd1338534067c847fb21c2225848c28d9721915a291b830d58115be7`
+(release) and
+`526c2166c4b5e583d8027cae94de9838d11cdcf2d950a356a41c12bc7bee4ded`
+(candidate). The lab environment used NumPy 2.4.6, SciPy 1.17.0,
+Matplotlib 3.10.8, FFmpeg 6.1.1 and the [indoor dependencies](../../../examples/isaac_lab/indoor_benchmark.md#acquire-a-new-run).
+
+### Installed candidate reproduction
+
+Use the archived candidate wheel in `$WHEEL`. Prepare the dependencies,
+native libraries, public wheel and environment above. These commands assume
+the three local revisions are available and new output directories. Use
+`--plan` on each live command to inspect it without launching Isaac Lab.
+
+```bash
+mkdir -p build/838bbc1 build/efb0969
+git archive 838bbc1 tools/validation | tar -xC build/838bbc1
+git archive efb0969 tools/validation | tar -xC build/efb0969
+git diff 6fe6f48 b9f0149 -- tools/validation/listener_scaling.py | git apply --directory=build/838bbc1
+"$LAB_PY" -m zipfile -e "$WHEEL" build/838bbc1/installed
+export IAS_HARNESS=build/838bbc1
+"$LAB_PY" -m tools.validation.phase5.live A build/pilot/a838 --candidate build/838bbc1/installed --seconds 6
+"$LAB_PY" -m tools.validation.phase5.live D build/pilot/d838 --candidate build/838bbc1/installed --seconds 6 --envs 2
+unset IAS_HARNESS
+# For an independent review of saved results, place the installed SDK first.
+export PYTHONPATH="$PWD/build/838bbc1/installed:$PWD/build/efb0969:$PWD/build/deps:$PWD:$PWD/build/external"
+"$LAB_PY" tools/validation/phase5/recheck.py build/pilot --sensitivity build/review.csv
+```
+
+The pilot also ran all B estimators with `838bbc1` tools. For that pass
+replace `build/efb0969` in the last export with `build/838bbc1` and use
+`--rerun-motion` in place of `--sensitivity build/review.csv`. Keep CPU
+analysis off the live worker cores. The six-second timing samples are
+sensitive to startup, launch order and other host work. An offline replay
+overlapped a separate host timing experiment. Sampled GPU checks passed
+but cannot rule out CPU contention. No version or yaw speedup follows.
+
+### Observations and limits
+
+| Installed comparison | RGB-D Hz | Complete active sets | Also ready within 100 ms | Scheduled p95 ms | Processing p95 ms | Steady late | All checks |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| Release | 15 | 34/34 | 34 | 22.9 | 12.1 | 0 | Pass |
+| Filtered | 15 | 34/34 | 34 | 22.0 | 10.8 | 0 | Pass |
+| Filtered | 30 | 34/34 | 34 | 24.0 | 11.6 | 0 | Pass |
+| Release | 30 | 34/34 | 32 | 97.6 | 22.7 | 2 | Fail |
+| Unfiltered | 15 | 8/34 | 8 | 35.6 | 21.6 | 0 | Fail |
+| Adaptive audio | 15 | 34/34 | 34 | 19.6 | 8.4 | 0 | Pass |
+| Adaptive with yaw | 15 | 34/34 | 34 | 19.0 | 8.4 | 0 | Pass |
+
+**A.** All 14 measured runs produced the expected 90 or 180 frames. Both
+unfiltered trials retained all directional hits but added 58 estimates on
+resolvable windows. In the earlier batch the release failed at 15 Hz with
+seven late updates and passed at 30 Hz. In the installed comparison the
+release failed at 30 Hz despite processing p95 below 50 ms. Lateness was
+visible only by accounting for schedule. No live truncations or scalar
+discrepancies were observed. Scalar checks always used audio alone. Within
+each live batch, all saved observation fields matched exactly between the
+two adaptive arms despite the different yaw settings.
+
+**B.** In the reflective room, mean simultaneous-pair accuracy over twelve
+episodes with a −9 dB second voice was 27.1% for each adaptive arm. Second
+voice recall was 55.2% for each. At equal levels the means were 42.3%
+and 44.9%, respectively. In the joint-motion weak cell, adaptive audio
+minus filtered was +25 percentage points across three examples (paired
+bootstrap interval +12.5 to +37.5). This is descriptive. For one voice,
+SRP-PHAT averaged 48.2%, filtered 81.0%, WPE 63.2% and each adaptive arm
+88.3%. Both adaptive arms located all nine cues in each room but answered
+two after offset. WPE missed one cue in free field and two in the room.
+In the speech trials, the saved direction lists differed across the two
+adaptive arms at 15/720 rotation and 8/720 joint endpoints, including startup.
+No lists differed when the receiver was stationary. These counts describe
+changes in output, independent of whether either answer was correct.
+
+**C.** Two prior [Phase 1A recordings](sdk-paper-acoustics.md) at 0° and
+90° used 0.60 m range and a −0.135 m height offset. Room size (6 × 5 × 3 m),
+absolute center and ±0.05 m radial uncertainty were illustrative. At −6 dB,
+correct bearings covered 15/39 and 7/39 recorded blocks and none in simulation.
+The pilot provides no hardware calibration. The two direct controls each
+returned 36/40 correct blocks per simulator. Mean absolute error against
+geometric delay was 0.119 and 0.117 samples for static analytic and DynamicSound,
+respectively, and about 0.068 for both moving cases. No room equivalence follows.
+
+**D.** All twelve unpaced launches passed isolation, clock and camera checks
+with 180 shared frames and no missing updates. The installed cases also logged
+180 renders each. Earlier runs did not log render totals separately. Sixteen
+free-field listeners on the checkout sustained 58.4 updates/s per listener
+with audio and 55.5 with yaw. At two native rooms the installed candidate
+delivered 54.0 and 57.8, respectively. These are single short samples.
+
+### Evidence and open checks
+
+Find local data in `build/pilot` and tables and plots in `build/figures`.
+The eLab3 research-storage batch `audio-phase5-dev-20261218-elab1` retains
+the pilot tree, figures, audit logs, candidate wheel and generated fixture.
+On eLab1 the restore source is `~/outputs/ias-phase5-dev-20261218/pilot`.
+Restoring its 1,472 files and rerunning the readers reproduced all 12 CSVs
+and eight PNGs byte for byte. PDFs were also regenerated. The private
+development WAVs remain with the original experiment. To rerun those two
+placements, restore the original inputs at the paths in `legacy.json` and
+use the sheet as the session. The generated fixture is self-contained.
+
+The ledger includes 494 records across launches, inputs and analysis units.
+Keep four failed live checks, one prelaunch interruption with a separate
+retry and 16 excluded records from the quiet fixture and unmatched external
+gain checks. A first exact floating-point WPE comparison failed on one
+episode. A later pass was interrupted. The full installed replay of all 394
+B outputs passed the existing angular tolerance with no changed active
+decisions. The review scorer at `efb0969` verified 420 A/B/D outputs and
+816 sensitivity rows. It corrected 62 quiet SRP abstentions, leaving active
+numerators unchanged. The synthetic physical results and four external
+estimator outputs also matched the installed SDK.
+
+Full-duration repetitions, endurance, independent speech and measured
+placements in one or two rooms remain open. The pilots do not qualify any
+formal comparison, new supported load or physical transfer claim.

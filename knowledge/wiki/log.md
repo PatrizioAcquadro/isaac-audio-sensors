@@ -358,3 +358,12 @@ construction, independent examples and separate receiver-yaw condition.
 ## 2026-12-18 — update: Paired analysis and replay checks
 Documented the development tables, failure accounting, cluster intervals,
 matched capture checks, reference sensitivity and figure regeneration.
+
+## 2026-12-18 — experiment: Phase 5 development results and limits
+Recorded installed candidate checks, failed controls, physical assumptions,
+separate adaptive results, verified archive and remaining validation.
+
+## 2026-12-18 — lint: Development benchmark and evidence
+Checked the index, 63 pages, 696 internal links and targets, unchanged raw
+material and SDK, command paths and whitespace. Reconciled failure counts,
+paired results and plots with the independent restore.

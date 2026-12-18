@@ -1,6 +1,6 @@
 # Current Status
 
-Updated: 2026-12-16. Package version: `3.0.0`.
+Updated: 2026-12-18. Package version: `3.0.0`.
 
 Isaac Audio Sensors simulates what each microphone receives and derives activity
 and direction from the combined audio. **A ten-minute [combined-motion trial](experiments/sdk-paper-runtime.md#ten-minutes-of-combined-motion-at-30-hz-rgb-d)
@@ -21,6 +21,11 @@ microphone behavior remain open.
 | [Isaac Lab](topics/isaac-lab-integration.md) | Acquire from simulated entities and read fixed-shape, masked observations on CUDA. A scalar binding supplies a reference. On main, opt into batched received PCM, independent readers and [synchronized recording](topics/public-contracts-and-recording.md#recording-from-isaac-lab). |
 
 ## What has been demonstrated?
+
+The [Phase 5 development pilots](experiments/sdk-paper-phase5.md) cover live
+accuracy and latency, synthetic speech, archived captures, external controls
+and unpaced scaling. Rebuilding from restored inputs reproduced the tables
+and plots. Repeated timing trials and measured physical placements remain open.
 
 | Evidence | Result and scope |
 | --- | --- |
