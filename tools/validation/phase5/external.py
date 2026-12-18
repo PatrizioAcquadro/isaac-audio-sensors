@@ -11,7 +11,7 @@ import soundfile as sf
 from tools.validation.capture_check import pair_delays
 from tools.validation.lab_perception import FS
 from tools.validation.paired_audio import replay
-from tools.validation.phase5.common import attempt, save
+from tools.validation.phase5.common import attempt, check_attempts, save
 from tools.validation.phase5.signals import CENTER, POSITIONS, render
 
 
@@ -106,6 +106,7 @@ def main():
                     raise ValueError("Direct control would clip")
                 np.save(directory / "pcm.npy", x)
                 save(directory / "rows.json", compare(x, trajectory))
+    check_attempts(args.out)
 
 
 if __name__ == "__main__":

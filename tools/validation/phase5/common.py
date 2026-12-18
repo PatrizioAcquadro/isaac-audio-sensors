@@ -34,3 +34,14 @@ def attempt(directory, **metadata):
         result["wall_s"] = time.monotonic() - start
         save(path, result)
         print(directory, result["status"], result.get("error", ""), flush=True)
+
+
+def check_attempts(root):
+    """Finish independent cases first, then signal incomplete data to callers."""
+    failures = []
+    for path in root.rglob("attempt.json"):
+        status = read(path)["status"]
+        if status in ("failed", "invalid", "contaminated", "skipped"):
+            failures.append(path)
+    if failures:
+        raise SystemExit(f"{len(failures)} unusable attempts. First: {failures[0]}")

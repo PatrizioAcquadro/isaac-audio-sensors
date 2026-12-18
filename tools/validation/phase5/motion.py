@@ -15,7 +15,7 @@ from tools.validation import lab_perception as scoring
 from tools.validation.indoor_runtime_quality import channel_power
 from tools.validation.lab_perception import FS, HOP, direction
 from tools.validation.motion_response import cue_responses
-from tools.validation.phase5.common import attempt, read, save
+from tools.validation.phase5.common import attempt, check_attempts, read, save
 from tools.validation.phase5.signals import CENTER, POSITIONS, render
 
 ARMS = ("unfiltered", "filtered", "wpe", "adaptive", "adaptive-yaw")
@@ -277,6 +277,7 @@ def main():
                 generate(args.out, i, room, motion, sources, example["cluster"])
             if i == 0:
                 generate(args.out, i, room, "joint", [cue], "transients", True)
+    check_attempts(args.out)
 
 
 if __name__ == "__main__":

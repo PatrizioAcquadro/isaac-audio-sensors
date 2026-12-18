@@ -10,7 +10,7 @@ from contextlib import ExitStack, contextmanager
 from pathlib import Path
 
 from examples.isaac_lab.indoor_probe import write_probe
-from tools.validation.phase5.common import attempt, read, save
+from tools.validation.phase5.common import attempt, check_attempts, read, save
 
 HARNESS = Path(os.environ.get("IAS_HARNESS", "."))
 RUNNERS = HARNESS / "tools/validation"
@@ -275,6 +275,7 @@ def main():
             launch(case, directory, sdk, asset, result)
         if args.study == "D" and result["status"] in ("failed", "invalid"):
             stopped.add(case["room"])
+    check_attempts(args.out)
 
 
 if __name__ == "__main__":

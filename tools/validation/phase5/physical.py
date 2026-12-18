@@ -10,7 +10,7 @@ from scipy.signal import resample_poly
 from tools.validation.capture_check import inspect_capture, marker
 from tools.validation.lab_perception import FS, direction
 from tools.validation.paired_audio import mix_ambient, replay, signal_summary, summarize
-from tools.validation.phase5.common import attempt, read, save
+from tools.validation.phase5.common import attempt, check_attempts, read, save
 from tools.validation.phase5.external import geometric
 from tools.validation.phase5.signals import POSITIONS, render
 
@@ -289,6 +289,7 @@ def main():
         save(args.out, sheet(args.rooms))
     else:
         run(args.session, args.out)
+        check_attempts(args.out)
 
 
 if __name__ == "__main__":

@@ -195,3 +195,48 @@ counts as a miss and an extra. Warm-up and uncertain counts cannot pass.
 Report matched-only angular p95, longest continuous incomplete active span,
 and onsets not answered during the same source segment. Weak recall is the
 fraction of two-resolvable-voice endpoints with a hit on the second source.
+
+## Rebuild the comparisons
+
+Use a parent directory with one subdirectory per campaign. For example, all
+the short commands above write to `build/pilot`. Choose a new destination
+for tables. The [reader](../../../tools/validation/phase5/analysis.py) needs
+NumPy. The [plots](../../../tools/validation/phase5/figures.py) need Matplotlib
+and only their CSV inputs. The [recheck](../../../tools/validation/phase5/recheck.py)
+also needs the SDK, scoring tools and audio dependencies.
+
+```bash
+"$LAB_PY" -m tools.validation.phase5.analysis build/pilot build/figures
+"$LAB_PY" -m tools.validation.phase5.recheck build/pilot --sensitivity build/figures/sensitivity.csv
+"$LAB_PY" -m tools.validation.phase5.figures build/figures
+```
+
+Recheck A, B and D before using a comparison. It compares captured clocks,
+masks and estimates in A, rescored decisions in A and B, and quality in D.
+It also checks exact paired PCM and reference arrays in A and D. Use
+`--rerun-motion` to recompute B from microphone mixtures including the
+appropriate yaw input. Compare activity, availability, matches, misses and
+extras exactly. Compare unordered bearings with the existing 0.1° replay
+tolerance. Changing the reference floor by ±3 dB never resolves incomplete
+predictions. Join `sensitivity.csv` to A or B on `case`.
+
+Read `attempts.csv` first. A failed computation retains its traceback and
+returns a nonzero command status after independent cases finish. Interrupted
+directories, skips and explicit exclusions remain visible. A missed performance
+or accuracy target is still a measurement. The `live`, `motion`, `cues`,
+`scaling`, `physical`, `ambient` and `external` CSVs contain individual
+results. Columns prefixed with `all_` include startup. The accepted D launch
+count divided by summed launch hours in `cost.csv` includes failed work in
+the denominator. Unknown interrupted launch duration suppresses that rate.
+Only checked, uncontaminated measurements contribute to paired comparisons.
+
+In `differences.csv` subtract the reference arm from each paired value.
+The one exception is `recorded_delay_mae`, the absolute simulation-to-recording
+difference over available channel pairs in samples. Match by repetition, example
+or take within campaign and condition. In `paired.csv`, average within reused
+example or placement, then weight those clusters equally. Resample paired
+cluster means 10,000 times with seed 501 and report percentile 95% intervals
+for B and C separately for each room. Show ranges for timing repetitions
+and no interval for singletons or deterministic external controls. Three
+examples cannot establish generalization. An empty cell is unavailable.
+Inspect each campaign's PDF or PNG alongside the CSVs and attempt statuses.

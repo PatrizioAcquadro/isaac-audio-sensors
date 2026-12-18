@@ -354,3 +354,7 @@ arms and interrupted-run handling to the Phase 5 experiment.
 ## 2026-12-18 — experiment: Paired synthetic speech and cue replays
 Documented the shared activity rule, causal windows, per-source reference
 construction, independent examples and separate receiver-yaw condition.
+
+## 2026-12-18 — update: Paired analysis and replay checks
+Documented the development tables, failure accounting, cluster intervals,
+matched capture checks, reference sensitivity and figure regeneration.
