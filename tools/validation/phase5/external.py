@@ -97,9 +97,13 @@ def main():
             directory = args.out / f"{motion}-{arm}"
             with attempt(directory, study="external", motion=motion, arm=arm):
                 if arm == "analytic":
-                    x = render(path, seconds, trajectory)
+                    # SDK analytic pressure is 1/(4 pi r). Use the same
+                    # 1/r convention as DynamicSound, without fitting levels.
+                    x = render(path, seconds, trajectory) * (4 * np.pi)
                 else:
                     x = dynamic(directory / "output.wav", signal, trajectory, seconds)
+                if np.abs(x).max() >= 1:
+                    raise ValueError("Direct control would clip")
                 np.save(directory / "pcm.npy", x)
                 save(directory / "rows.json", compare(x, trajectory))
 

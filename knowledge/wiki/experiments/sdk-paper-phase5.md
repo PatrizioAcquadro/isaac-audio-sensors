@@ -62,7 +62,8 @@ requires the optional [DynamicSound](https://github.com/vlsi-nanocomputing/dynam
 1.1.0 package. Run its simulator and the analytic SDK on identical two-second
 16 kHz PCM16 noise with the same array and unity gain at one meter. Hold the
 source at (1.5, 0.75, 0) m relative to the array or move it at −1 m/s along Y.
-Set temperature for 343 m/s. DynamicSound retains a 33-tap air filter and
+Multiply the analytic pressure by 4π to convert its 1/(4πr) convention
+to 1/r before scoring. Set temperature for 343 m/s. DynamicSound retains a 33-tap air filter and
 int32 output. The analytic path uses floating point without this filter.
 Use midpoint geometry for 50 ms delay and channel-level comparisons and
 endpoint azimuth for the same detector on both. No speed comparison applies.

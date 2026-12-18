@@ -341,3 +341,8 @@ decisions. Checked the archive receipt and all 14,400 restored endpoints.
 ## 2026-12-18 — update: Phase 5 physical and external controls
 Added offline placement, alignment and signal comparison methods, including
 a synthetic reader check and static and moving DynamicSound controls.
+
+## 2026-12-18 — experiment: Normalize direct-path gain
+The initial static and moving comparisons exposed the analytic 1/(4πr)
+versus DynamicSound 1/r difference. Preserved the initial trials and checked
+the converted comparison with unchanged detector settings.

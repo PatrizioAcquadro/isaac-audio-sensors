@@ -239,8 +239,9 @@ def fixture(root):
     room = spec["sessions"][0]
     room.update(dimensions_m=[6, 5, 3], takes=room["takes"][:2])
     signal = np.zeros(15 * 48000)
-    signal[48000:96000] = rng.normal(0, 0.02, 48000)
-    burst = rng.normal(0, 0.01, 96000)
+    signal[48000:96000] = rng.normal(0, 0.09, 48000)
+    # Generate at the receiver rate and band-limit before 48 kHz playback.
+    burst = resample_poly(rng.uniform(-0.29, 0.29, 2 * FS), 3, 1)
     for i, level in enumerate(LEVELS):
         start = 48000 * (3 + i * 3)
         signal[start : start + len(burst)] = burst * 10 ** (level / 20)
@@ -264,7 +265,9 @@ def fixture(root):
         for j, d in enumerate(distance):
             t = np.arange(len(x)) - FS * (0.5 + d / 343)
             x[:, j + 2] += (
-                np.interp(t, np.arange(len(signal)), signal) * (0.95 + 0.05 * i) / d
+                np.interp(t, np.arange(len(signal)), signal)
+                * (0.95 + 0.05 * i)
+                / (4 * np.pi * d)
             )
         sf.write(root / take["wav"], x, FS, subtype="PCM_16")
     save(root / "fixture.json", spec)
