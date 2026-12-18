@@ -123,7 +123,7 @@ def listener(sim_utils, args, paths, stack, root, count):
             localization_peak_contrast=True,
             localization_dynamic=True,
             localization_adaptive=True,
-            localization_yaw_compensation=args.mics == 4,
+            localization_yaw_compensation=args.mics == 4 and not args.audio_only,
             **options,
         )
     ).bind_entities(
@@ -595,6 +595,7 @@ def main():
         help="Shared view, separate products, tiled per-room views, or off.",
     )
     p.add_argument("--native", action="store_true")
+    p.add_argument("--audio-only", action="store_true", help="Disable receiver yaw.")
     p.add_argument(
         "--disable-viewport",
         action="store_true",

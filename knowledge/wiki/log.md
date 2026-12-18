@@ -346,3 +346,7 @@ a synthetic reader check and static and moving DynamicSound controls.
 The initial static and moving comparisons exposed the analytic 1/(4πr)
 versus DynamicSound 1/r difference. Preserved the initial trials and checked
 the converted comparison with unchanged detector settings.
+
+## 2026-12-18 — update: Matched live and unpaced development plans
+Added the launch schedule, common evidence and scoring definitions, adaptive
+arms and interrupted-run handling to the Phase 5 experiment.
