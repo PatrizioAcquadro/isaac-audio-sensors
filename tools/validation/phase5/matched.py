@@ -36,7 +36,22 @@ def paired_rates(fast, slow):
     different = same_fields(*inputs, a["pcm"].shape[1])
     if different:
         raise ValueError(f"Acquisition mismatch across rates: {different}")
-    row = dict(acquisition_fields=len(inputs[0]))
+    # The 20 Hz window spans three acquisition chunks. Its start differs by
+    # design, and both boundaries are validated separately by read_trial.
+    observations = [
+        {
+            k: v[step - 1 :: step]
+            for k, v in data.items()
+            if k not in ACQUISITION and k != "observation_start_sample"
+        }
+        for data, step in ((a, 3), (b, 1))
+    ]
+    changes = same_fields(*observations, a["pcm"].shape[1])
+    row = dict(
+        acquisition_fields=len(inputs[0]),
+        observation_fields=len(observations[0]),
+        changed_observations=" ".join(changes),
+    )
     hits = []
     for name, run, stride in (("fast", fast, 1), ("slow", slow, 3)):
         # The common poses are at physics ticks 63, 66, ..., 480 for eight seconds.

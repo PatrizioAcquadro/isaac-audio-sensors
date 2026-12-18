@@ -262,6 +262,8 @@ def test_common_poses_charge_both_budgets_and_reject_changed_audio():
 
     def sample(stride):
         trace = {k: np.zeros((66, 4)) for k in ACQUISITION}
+        trace["observation_start_sample"] = np.arange(0, 66, stride)[:, None]
+        trace["bearing_deg"] = np.zeros((66 // stride, 4, 2))
         hits = np.zeros((66 // stride, 4), bool)
         hits[63 // stride - 1] = True
         delays = np.full((66 // stride, 3), 51.0)
@@ -273,6 +275,9 @@ def test_common_poses_charge_both_budgets_and_reject_changed_audio():
     b[3][-2, 1] = False
     counts = paired_rates(a, b)
     assert counts["sets"] == 8
+    assert counts["observation_fields"] == 1 and not counts["changed_observations"]
+    b[2]["bearing_deg"][-1, 0, 0] = 90
+    assert paired_rates(a, b)["changed_observations"] == "bearing_deg"
     assert counts["lost"] == counts["gained"] == 1
     assert counts["fast_ready_1tick"] == 4
     assert counts["slow_ready_1tick"] == 3

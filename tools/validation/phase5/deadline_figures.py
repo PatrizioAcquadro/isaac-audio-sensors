@@ -97,13 +97,16 @@ def write(fig, out, name):
     plt.close(fig)
 
 
+STAGES = [
+    ("complete", "Correct at any time", INK, "o"),
+    ("correct_ready", "Correct and ready", BLUE, "s"),
+    ("correct_copied", "Through host copy", TEAL, "^"),
+    ("correct_appended", "Through WAV append", RED, "D"),
+]
+
+
 def deadlines(rows, out):
-    stages = [
-        ("complete", "Correct at any time", INK, "o"),
-        ("correct_ready", "Correct and ready", BLUE, "s"),
-        ("correct_copied", "Through host copy", TEAL, "^"),
-        ("correct_appended", "Through WAV append", RED, "D"),
-    ]
+    stages = STAGES
     fig, axes = layout(
         "How many correct direction pairs meet one 60 Hz deadline?",
         "Same four listeners at every load   /   synchronized batch   /   shared "
@@ -239,9 +242,83 @@ def writer(pairs, out):
     write(fig, out, "writer")
 
 
+def cadence(rows, matched, out):
+    def identity(r):
+        return tuple(
+            r[k] for k in ("host", "block", "rooms", "record", "seed", "seconds")
+        )
+
+    lookup = {identity(r): r for r in matched}
+    if len(lookup) != len(rows) or len(rows) != len(matched):
+        raise ValueError("Expected one matched comparison per lower-rate run")
+    for r in rows:
+        m = lookup[identity(r)]
+        if (r["sets"], r["complete"], r["correct_ready"]) != (
+            m["sets"],
+            m["slow_complete"],
+            m["slow_ready_3ticks"],
+        ):
+            raise ValueError("Disagreement on the common pose grid")
+    fig, axes = layout(
+        "Can eLab3 deliver correct direction pairs at 20 Hz?",
+        "RTX 3090   /   same four listeners   /   recording on and off   /   "
+        "60 Hz physics and waveform capture",
+        STAGES,
+    )
+    comparisons = [
+        ("fast_ready_3ticks", "60/30 Hz at 50 ms", INK, "o"),
+        ("slow_ready_1tick", "20/15 Hz at 16.67 ms", PURPLE, "^"),
+        ("slow_ready_3ticks", "20/15 Hz at 50 ms", BLUE, "s"),
+    ]
+    for col, mode in enumerate(("True", "False")):
+        label = "WAV on" if mode == "True" else "WAV off"
+        panel(
+            axes[0, col],
+            [r for r in rows if r["record"] == mode],
+            STAGES if not col else STAGES[:-1],
+        )
+        panel(axes[1, col], [r for r in matched if r["record"] == mode], comparisons)
+        axes[0, col].set_title(
+            f"20 Hz audio · 15 Hz RGB-D · 50 ms   /   {label}",
+            loc="left",
+            color=INK,
+            weight="bold",
+        )
+        axes[1, col].set_title(
+            f"Ready by budget, same scheduled poses   /   {label}",
+            loc="left",
+            color=INK,
+            weight="bold",
+        )
+    axes[0, 0].set_ylabel("Scheduled sets (%)")
+    axes[1, 0].set_ylabel("Correct and ready (%)")
+    fig.legend(
+        handles=[
+            Line2D([], [], color=c, marker=m, label=label, ms=5, lw=1.2)
+            for _, label, c, m in comparisons
+        ],
+        ncol=3,
+        loc="lower center",
+        bbox_to_anchor=(0.5, 0.056),
+        frameon=False,
+        fontsize=9,
+    )
+    fig.text(
+        0.045,
+        0.03,
+        "Filled symbols show block means. Open dots and lines show runs and ranges. "
+        "Both rows use every third physics tick after the first second.",
+        fontsize=8,
+    )
+    write(fig, out, "cadence")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("folder", type=Path)
+    parser.add_argument(
+        "--matched", type=Path, help="For 20/15 use the matching rates.csv"
+    )
     args = parser.parse_args()
     out = args.folder
     attempts = [a for a in read(out / "attempts.csv") if a.get("excluded") != "True"]
@@ -264,6 +341,15 @@ def main():
             "pdf.fonttype": 42,
         }
     )
+    if args.matched:
+        if not rows or any(r.get("observation_hz") != "20" for r in rows):
+            parser.error("Use --matched only on the 20/15 tables")
+        cadence(rows, read(args.matched), out)
+        return
+    if {r["host"] for r in rows} != set(HOSTS):
+        parser.error(
+            "Both 60/30 hosts required. Use --matched for the eLab3 20/15 grid."
+        )
     deadlines(rows, out)
     utilization(rows, out)
     writer(read(out / "paired.csv"), out)
