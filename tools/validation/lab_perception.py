@@ -80,9 +80,12 @@ def score(found, truth):
         # First maximize cardinality inside the gate, then minimize total angle
         # among those assignments. Retain invalid-pair errors for honest p95.
         penalty = 180 * min(cost.shape) + 1
-        rows, cols = linear_sum_assignment(cost + (cost > 20) * penalty)
+        # A 20° separation can evaluate to 20.00000000000001° after
+        # rotation. Use the same inclusive edge for assignment and scoring.
+        inside = cost <= 20 + 1e-12
+        rows, cols = linear_sum_assignment(cost + ~inside * penalty)
         errors = cost[rows, cols].tolist()
-        matches = [int(c) for r, c in zip(rows, cols, strict=True) if cost[r, c] <= 20]
+        matches = [int(c) for r, c in zip(rows, cols, strict=True) if inside[r, c]]
     return dict(
         exact=len(matches) == len(found) == len(truth),
         count=len(found) == len(truth),
@@ -117,7 +120,9 @@ def received_reference(data, step, threshold_db=0.0):
     )
 
 
-def assess(found, diagnostic, data, step, threshold_db=0.0):
+def assess(
+    found, diagnostic, data, step, threshold_db=0.0, *, truncated=0, unresolved=0
+):
     reference = received_reference(data, step, threshold_db)
     result = score(found, reference["directions"])
     result["source_indices"] = np.flatnonzero(reference["direct"]).tolist()
@@ -134,6 +139,8 @@ def assess(found, diagnostic, data, step, threshold_db=0.0):
     result["available"] = diagnostic.get("status") != "unavailable"
     result["count_status"] = diagnostic.get("count_status", "unspecified")
     result["fully_resolvable"] = result["unresolved_received_count"] == 0
+    if truncated or unresolved:
+        result["count_status"] = "uncertain"
     if not result["available"] or result["count_status"] == "uncertain":
         result["exact"] = result["count"] = False
     # Directional count is not the number of audible contributors in diffuse tails.
@@ -216,7 +223,11 @@ def run_stream(
         if bool(data.get("azimuth_only", False)) and len(found):
             found[:, 2] = 0
             found /= np.maximum(np.linalg.norm(found, axis=1)[:, None], 1e-12)
-        result = assess(found, diag, data, step)
+        truncated = frame.diagnostics["perception"]["truncated_observation_count"]
+        unresolved = len(frame.observations) - len(found)
+        result = assess(
+            found, diag, data, step, truncated=truncated, unresolved=unresolved
+        )
         result.update(
             time_s=(step + 1) / 10,
             compute_ms=elapsed * 1000,
@@ -224,12 +235,8 @@ def run_stream(
             activity=activity,
             diagnostic=diag,
             ambiguity_count=sum(e.ambiguity_class is not None for e in events),
-            unresolved_observation_count=sum(
-                e.estimated_bearing_deg is None for e in events
-            ),
-            observations_truncated=frame.diagnostics["perception"][
-                "truncated_observation_count"
-            ],
+            unresolved_observation_count=unresolved,
+            observations_truncated=truncated,
         )
         rows.append(result)
     return rows
@@ -512,7 +519,16 @@ def rescore_report(report, inputs_dir):
                 if len(rows) != len(data["received_power"]):
                     raise ValueError("Rescoring requires complete --include-rows data.")
                 for step, row in enumerate(rows):
-                    row.update(assess(row["directions"], row["diagnostic"], data, step))
+                    row.update(
+                        assess(
+                            row["directions"],
+                            row["diagnostic"],
+                            data,
+                            step,
+                            truncated=row.get("observations_truncated", 0),
+                            unresolved=row.get("unresolved_observation_count", 0),
+                        )
+                    )
                 case[lane] = case_report(data, rows, context_samples=context_samples)
         summary.update(parity(summary["cases"]))
     report["rescored_saved_directions"] = True
@@ -640,7 +656,11 @@ def main():
                 diag = {"status": "events" if len(found) else "no_events"}
                 if (tick + 1) * HOP < context_samples:
                     diag = {"status": "unavailable"}
-                row = assess(found, diag, item, tick)
+                truncated = int(output.observations_truncated[i])
+                unresolved = int((output.observation_mask[i] & ~valid).sum())
+                row = assess(
+                    found, diag, item, tick, truncated=truncated, unresolved=unresolved
+                )
                 row.update(
                     time_s=(tick + 1) * PERIOD,
                     activity=bool(p.active[i]),
@@ -648,10 +668,8 @@ def main():
                     compute_ms=elapsed,
                     completion_delay_ms=backlog_ms,
                     ambiguity_count=int(output.ambiguity_mask[i].sum()),
-                    unresolved_observation_count=int(
-                        (output.observation_mask[i] & ~valid).sum()
-                    ),
-                    observations_truncated=int(output.observations_truncated[i]),
+                    unresolved_observation_count=unresolved,
+                    observations_truncated=truncated,
                 )
                 results[i].append(row)
         cases = [

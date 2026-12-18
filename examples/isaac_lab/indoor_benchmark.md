@@ -626,7 +626,13 @@ worker high-water marks, including shared pages and peaks at different times.
 Run isolation for each new sensor configuration before increasing the load.
 Inspect `isolation.json` and each trial's `result.json`, `ticks.csv` (milliseconds)
 and `trace.npz`. Trace PCM has one padded block per physics tick. Use
-`valid_samples` to remove padding. The observation fence includes due cameras.
+`valid_samples` to remove padding. Check actual render generations against the expected camera count.
+For paced runs, `timing_pass` requires valid data, clean monitoring and
+delivery within the existing limits. It is null for unpaced runs.
+`quality.all_pass` checks each room and `realtime` requires both tests.
+Truncated detections and additional unresolved events fail the quad
+complete-set check even when the selected rays alone look correct.
+The observation fence includes due cameras.
 The full tick includes public PCM reads, host copies and optional writing.
 Unpaced throughput includes these consumers. Finalization, verification and
 trace export are separate. Budget about 350 KiB per simulated second per

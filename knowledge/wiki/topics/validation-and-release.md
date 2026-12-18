@@ -140,7 +140,12 @@ gates on scalar agreement on identical samples outside the timed region. It
 still reports the nominal score. The smoke compares retained slots in order.
 For offline replay, [lab_perception.py](../../../tools/validation/lab_perception.py)
 matches directions one to one, maximizing matches within 20° before minimizing
-total angular error. Out-of-tolerance assignments still enter the percentile.
+total angular error. A 10⁻¹² degree allowance at the inclusive boundary
+covers double-precision rotation and inverse cosine roundoff. Reported
+angles are unchanged. Out-of-tolerance assignments still enter the percentile.
+A truncated or unresolved event prevents a complete set even if all visible
+rays match. Keep individual matches for source recall. The same rule applies
+when rescoring saved rows with those fields.
 
 Both checks require matching activity, at least 97% count agreement and a
 95th-percentile difference of at most 5°. Without any measured pairs the

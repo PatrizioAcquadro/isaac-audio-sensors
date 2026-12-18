@@ -386,3 +386,14 @@ A block carrying a different clock domain or microphone geometry was
 accepted with no break in two eLab3 injections. Reject both with the
 existing per-row fault. Fourteen CUDA fault tests passed on eLab3 and
 both new cases passed on eLab1 after the repair.
+
+## 2026-12-18 — update: Separate complete sets from delivery
+
+Applied the inclusive angular boundary consistently to assignment and
+scoring, kept incomplete event sets out of successes, checked render
+counts and separated paced timing from joint listener success.
+
+## 2026-12-18 — lint: Fault handling and scoring
+
+Checked 63 pages and 699 links, complete index coverage, raw sources and
+whitespace. Host suites passed 689 default, 464 integration and 56 release tests.

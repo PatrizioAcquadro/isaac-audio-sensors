@@ -311,6 +311,10 @@ def quality(trace, truth, args):
             )
             match[i, j, row["matched"]] = True
     exact = match.all(2) & (n == (2 if stereo else args.sources))
+    # Truncated events or unselected bearings cannot establish a complete set.
+    exact &= trace["observations_truncated"] == 0
+    if not stereo:
+        exact &= trace["observation_mask"].sum(2) == n
     rows = []
     for j in range(args.envs):
         ok = exact[skip:, j]
@@ -409,6 +413,7 @@ def run(args, sim, cameras, group, monitor, directory, paced):
         _, worker_start, _ = worker_usage(sensor)
         cpu = time.process_time()
         step = sim.get_physics_step_count()
+        render_start = sim.render_generation if cameras else None
         start = CLOCK()
         for tick in range(1, ticks + 1):
             deadline = start + tick / 60
@@ -474,6 +479,7 @@ def run(args, sim, cameras, group, monitor, directory, paced):
         )
         writer.verify(pcm)
     clock = check_clock(trace, ticks, stride, np.zeros(args.envs, bool), args.native)
+    renders = sim.render_generation - render_start if cameras else 0
     camera_checks = []
     for camera, samples in zip(cameras, stats, strict=True):
         output = camera.data.output
@@ -491,7 +497,7 @@ def run(args, sim, cameras, group, monitor, directory, paced):
                 depth=depth[view].cpu().numpy(),
             )
             valid = bool(
-                len(values) == args.seconds * args.camera_hz
+                renders == len(values) == args.seconds * args.camera_hz
                 and (np.diff(values[:, 0]) == 1).all()
                 and (values[:, 1:] > [30, 15, 0.1]).all()
                 and rgb.shape[1:3] == depth.shape[1:3] == (480, 640)
@@ -533,10 +539,9 @@ def run(args, sim, cameras, group, monitor, directory, paced):
         and all(c["valid"] for c in camera_checks)
         and all(np.isfinite(v).all() for v in trace.values())
     )
-    realtime = bool(
+    timing_pass = bool(
         paced
         and valid
-        and q["all_pass"]
         and details["scheduled"]["p95"] <= 1000 / args.hz
         and details["sdk"]["p95"] <= 50
         and not details["over100"]
@@ -550,7 +555,9 @@ def run(args, sim, cameras, group, monitor, directory, paced):
         wall=wall,
         **clock,
         valid=bool(valid),
-        realtime=realtime,
+        renders=renders,
+        timing_pass=timing_pass if paced else None,
+        realtime=timing_pass and q["all_pass"],
         hz=args.seconds * args.hz / wall,
         aggregate=args.envs * args.seconds / wall,
         gpu=usage,
@@ -571,7 +578,7 @@ def run(args, sim, cameras, group, monitor, directory, paced):
         "RESULT",
         directory,
         valid,
-        realtime,
+        result["realtime"],
         q["rate"],
         q["worst"],
         result["hz"],

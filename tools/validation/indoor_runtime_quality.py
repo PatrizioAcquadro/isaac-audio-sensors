@@ -255,7 +255,8 @@ def score_live(data, report, outputs):
         diag = {"status": "events" if found else "no_events"}
         if timing["audio_s"] < report["args"]["context_s"]:
             diag = {"status": "unavailable"}
-        row = evaluation.assess(found, diag, data, step)
+        truncated = int(outputs["observations_truncated"][step, 0])
+        row = evaluation.assess(found, diag, data, step, truncated=truncated)
         row.update(
             time_s=timing["audio_s"],
             activity=timing["activity_detected"],
@@ -263,7 +264,7 @@ def score_live(data, report, outputs):
             compute_ms=timing["sdk_ready_ms"],
             completion_delay_ms=timing["deadline_to_sdk_ms"],
             ambiguity_count=int(outputs["ambiguity_mask"][step, 0].sum()),
-            observations_truncated=int(outputs["observations_truncated"][step, 0]),
+            observations_truncated=truncated,
         )
         rows.append(row)
     return rows

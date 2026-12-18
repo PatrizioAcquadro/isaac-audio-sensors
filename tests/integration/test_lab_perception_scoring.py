@@ -8,6 +8,54 @@ pytest.importorskip("scipy")
 from tools.validation.lab_perception import score
 
 
+def test_inclusive_angular_gate_survives_rotation_and_wraparound():
+    from tools.validation.lab_perception import direction
+
+    for azimuth in (0, 80, 340, 359):
+        found = [direction(azimuth)]
+        assert score(found, [direction(azimuth + 20)])["exact"]
+        assert not score(found, [direction(azimuth + 20.000001)])["exact"]
+
+
+@pytest.mark.parametrize("extra", [{"truncated": 1}, {"unresolved": 1}])
+def test_correct_ray_cannot_hide_incomplete_output(extra):
+    from tools.validation.lab_perception import assess
+
+    data = dict(
+        directions=np.array([[[1.0, 0, 0]]]),
+        received_power=np.ones((1, 1)),
+        direct_power=np.ones((1, 1)),
+        noise_power=np.zeros(1),
+        scheduled_count=np.ones(1),
+    )
+    args = data["directions"][0], {"status": "events"}, data, 0
+    assert assess(*args)["exact"]
+    result = assess(*args, **extra)
+    assert not result["exact"] and result["matched"] == [0]
+
+
+def test_listener_set_requires_all_events_even_if_visible_ray_is_correct():
+    from types import SimpleNamespace
+
+    from tools.validation.listener_scaling import quality
+
+    args = SimpleNamespace(mics=4, sources=1, hz=10, envs=1)
+    selected = np.ones((10, 1, 1), bool)
+    trace = dict(
+        bearing_deg=np.zeros_like(selected, dtype=float),
+        bearing_deg_mask=selected,
+        observation_mask=selected.copy(),
+        observations_truncated=np.zeros((10, 1), int),
+    )
+    truth = np.zeros((61, 1, 1))
+    assert quality(trace, truth, args)["all_pass"]
+    trace["observations_truncated"][-1] = 1
+    assert quality(trace, truth, args)["rows"][0]["complete"] == 2
+    trace["observations_truncated"][-1] = 0
+    trace["observation_mask"] = np.repeat(selected, 2, axis=2)
+    assert quality(trace, truth, args)["rate"] == 0
+
+
 def test_matching_prioritizes_valid_edges_over_total_angle():
     from tools.validation.lab_perception import direction
 
