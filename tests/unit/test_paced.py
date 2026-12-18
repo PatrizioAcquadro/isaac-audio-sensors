@@ -29,3 +29,80 @@ def test_fresh_inputs_and_no_four_second_loop():
     for y in [probe(102, 0, 8), probe(101, 1, 8)]:
         assert not np.array_equal(x, y)
     assert not np.array_equal(x[:64000], x[64000:])
+
+
+def tiny_trace(n):
+    mask = np.ones((n, 1, 2), bool)
+    return {
+        "bearing_deg_mask": mask,
+        "bearing_deg": np.tile([100.0, 359.0], (n, 1, 1)),
+        "truth": np.tile([19.0, 100.0], (n + 1, 1, 1)),
+        "observation_mask": mask.copy(),
+        "observations_truncated": np.zeros((n, 1), int),
+        "ambiguity_mask": np.zeros_like(mask),
+        "episode_id": np.zeros((n, 1), int),
+    }
+
+
+def test_permutation_wrap_truncation_and_missing_events():
+    from tools.validation.phase5.deadlines import complete
+
+    t = tiny_trace(5)
+    t["observations_truncated"][1] = 1
+    t["bearing_deg_mask"][2, 0, 0] = False
+    t["ambiguity_mask"][3, 0, 1] = True
+    t["bearing_deg"][4, 0, 1] = 358.99
+    hits = complete(t, slice(None), t["truth"][1:])
+    assert hits[:, 0].tolist() == [True, False, False, False, False]
+
+
+def test_one_deadline_per_batch_and_not_product_of_marginals():
+    from tools.validation.phase5.deadlines import PERIOD, joined, streak
+
+    delay = np.array([[PERIOD, PERIOD, 20], [19, 20, 21]])
+    hits = np.array([[True, True], [False, False]])
+    row = joined(hits, delay, 1)
+    assert row["sets"] == 4 and row["ready"] == 1
+    assert row["correct_ready"] == row["correct_copied"] == 2
+    assert row["correct_done"] == 0
+    assert streak([True, False, True, True]) == 2
+
+
+def test_latest_never_skips_bad_output_or_carries_across_a_reset():
+    from tools.validation.phase5.deadlines import latest
+
+    t = tiny_trace(65)
+    due = np.arange(65, dtype=float)
+    ready = due + 1
+    t["observations_truncated"][60] = 1
+    t["episode_id"][63:] += 1
+    ready[62:] += 1
+    hits, present, age = latest(t, ready, due)
+    assert hits[:, 0].tolist() == [False, True, False, False]
+    assert present[:, 0].tolist() == [True, True, False, False]
+    assert age[:, 0].tolist() == [1, 1, 2, 2]
+
+
+def test_identical_except_for_constant_episode_offset():
+    from tools.validation.phase5.deadlines import same_fields
+
+    a, b = tiny_trace(2), tiny_trace(2)
+    b["episode_id"] += 4
+    assert same_fields(a, b, 1) == []
+    b["episode_id"][1] += 1
+    b["bearing_deg"][1, 0, 1] += 1e-6
+    assert set(same_fields(a, b, 1)) == {"episode_id", "bearing_deg"}
+
+
+def test_missing_tick_is_not_dropped():
+    import pytest
+
+    from tools.validation.phase5.deadlines import PERIOD, validate_ticks
+
+    x = np.tile(np.arange(1, 5)[:, None] * PERIOD, (1, 7))
+    validate_ticks(x, 4)
+    with pytest.raises(ValueError):
+        validate_ticks(x[[0, 2, 3]], 4)
+    x[3, 3] = x[2, 3]
+    with pytest.raises(ValueError):
+        validate_ticks(x, 4)
