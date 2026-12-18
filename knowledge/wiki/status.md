@@ -28,6 +28,11 @@ microphone behavior remain open.
 
 ## What has been demonstrated?
 
+The [Phase 5 development pilots](experiments/sdk-paper-phase5.md) cover live
+accuracy and latency, synthetic speech, archived captures, external controls
+and unpaced scaling. Rebuilding from restored inputs reproduced the tables
+and plots. Repeated timing trials and measured physical placements remain open.
+
 | Evidence | Result and scope |
 | --- | --- |
 | [Loaded indoor trial](experiments/consumer-audio-runtime-performance.md) | Two 30-second runs on an RTX 4090 delivered 600 observations with no lost windows. Complete direction sets were correct on **97.71% and 94.87%** of active windows. One planar array heard one line-of-sight voice at 2.25 m, with an Alex articulation, 60 Hz acquisition and 15 Hz RGB-D. This used an opt-in 16 kHz, 200 ms profile with WPE off and coherence 0.98. |

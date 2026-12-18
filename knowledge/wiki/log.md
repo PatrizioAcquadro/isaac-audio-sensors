@@ -441,3 +441,33 @@ sealed and both the 60 Hz failure and its passing repeat.
 Checked 64 pages, 718 links, index coverage, raw inputs, command syntax,
 table structure and whitespace. Perturbing hidden labels left all policy
 inputs unchanged on 1,260 recorded examples per host.
+
+## 2026-12-18 — update: Phase 5 physical and external controls
+Added offline placement, alignment and signal comparison methods, including
+a synthetic reader check and static and moving DynamicSound controls.
+
+## 2026-12-18 — experiment: Normalize direct-path gain
+The initial static and moving comparisons exposed the analytic 1/(4πr)
+versus DynamicSound 1/r difference. Preserved the initial trials and checked
+the converted comparison with unchanged detector settings.
+
+## 2026-12-18 — update: Matched live and unpaced development plans
+Added the launch schedule, common evidence and scoring definitions, adaptive
+arms and interrupted-run handling to the Phase 5 experiment.
+
+## 2026-12-18 — experiment: Paired synthetic speech and cue replays
+Documented the shared activity rule, causal windows, per-source reference
+construction, independent examples and separate receiver-yaw condition.
+
+## 2026-12-18 — update: Paired analysis and replay checks
+Documented the development tables, failure accounting, cluster intervals,
+matched capture checks, reference sensitivity and figure regeneration.
+
+## 2026-12-18 — experiment: Phase 5 development results and limits
+Recorded installed candidate checks, failed controls, physical assumptions,
+separate adaptive results, verified archive and remaining validation.
+
+## 2026-12-18 — lint: Development benchmark and evidence
+Checked the index, 63 pages, 696 internal links and targets, unchanged raw
+material and SDK, command paths and whitespace. Reconciled failure counts,
+paired results and plots with the independent restore.
