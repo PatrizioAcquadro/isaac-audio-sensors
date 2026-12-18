@@ -30,7 +30,7 @@ to generate a sensor frame without a simulator.
 
 ### SDK development studies
 
-- [Phase 5 development benchmark](experiments/sdk-paper-phase5.md) — matched live, speech, physical and scaling pilots with regeneration commands.
+- [Phase 5 development benchmark](experiments/sdk-paper-phase5.md) — live, speech, physical and scaling pilots plus the two-host deadline study.
 - [SDK paper baseline](experiments/sdk-paper-baseline.md) — Phase 0 audit, reproducible indoor workflow, comparison scope and failure diagnosis.
 - [SDK paper acoustic validation](experiments/sdk-paper-acoustics.md) — paired development measurements, replay and lab checks.
 - [SDK paper overlap and reflections](experiments/sdk-paper-overlap.md) — quieter voices, reflection decay, matched stops, shared spectra, delayed copies and peak contrast.
@@ -63,6 +63,7 @@ to generate a sensor frame without a simulator.
 
 ## Key Decisions
 
+- [Phase 5 protocol for approval](decisions/phase5-protocol.md) — workloads, primary contrast, matched inputs, consumer assumptions, exclusions and analysis.
 - [SDK Product and Publication Roadmap](decisions/publication-roadmap.md) — researcher workflow, live waveform access, portable examples, validation and submission plan.
 - [Product Boundary and Compatibility](decisions/product-boundary-and-compatibility.md) — supported interfaces and v3 migration.
 - [Robot-Audition Fidelity](decisions/robot-audition-fidelity.md) — supported domain, acceptance budgets, and provider limits.

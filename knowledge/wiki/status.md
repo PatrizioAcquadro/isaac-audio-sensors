@@ -23,9 +23,12 @@ microphone behavior remain open.
 ## What has been demonstrated?
 
 The [Phase 5 development pilots](experiments/sdk-paper-phase5.md) cover live
-accuracy and latency, synthetic speech, archived captures, external controls
-and unpaced scaling. Rebuilding from restored inputs reproduced the tables
-and plots. Repeated timing trials and measured physical placements remain open.
+accuracy and latency, synthetic speech, archived captures, external controls,
+unpaced scaling and a two-host paced comparison. The [fixed-listener study](experiments/sdk-paper-phase5.md#paced-deadline-study)
+found identical signals and directions could miss scheduled reads as load
+rose. The slower host missed the one-tick target even at four rooms. A
+retained-read model is an offline diagnostic. The [approval proposal](decisions/phase5-protocol.md)
+keeps live consumer behavior, physical placements and reserved evaluation open.
 
 | Evidence | Result and scope |
 | --- | --- |

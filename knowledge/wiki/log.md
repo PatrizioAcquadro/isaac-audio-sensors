@@ -367,3 +367,14 @@ separate adaptive results, verified archive and remaining validation.
 Checked the index, 63 pages, 696 internal links and targets, unchanged raw
 material and SDK, command paths and whitespace. Reconciled failure counts,
 paired results and plots with the independent restore.
+
+## 2026-12-18 — experiment: Matched paced delivery on two hosts
+Documented the 48 usable development trials, excluded graphics overlap,
+replacement and four separate SDK checks. Reconciled earlier benchmarks,
+reused speakers and channel errors. Added an approval proposal and
+reproduction commands. Reserved evaluation remains closed.
+
+## 2026-12-18 — lint: Phase 5 protocol and reproduction
+Checked 64 pages and 702 internal links, index coverage, scope, raw
+preservation, paths, commands, figures, version boundaries and whitespace.
+The restored pilot reproduced all six tables and three figure pairs.

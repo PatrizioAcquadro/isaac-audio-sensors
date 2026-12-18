@@ -3,6 +3,10 @@
 These pilots exercise the [matched comparison plan](../decisions/publication-roadmap.md#phase-5-run-matched-comparisons-on-dec-2528).
 All inputs are development inputs. No physical acquisition or formal evaluation
 is part of this workflow. Keep each attempt in a new directory.
+See the [approval proposal](../decisions/phase5-protocol.md) for the
+current design and the [paced comparison](#paced-deadline-study) for
+the distinct control and candidate builds. Use the [reproduction commands](../../../tools/validation/phase5/README.md)
+for the current overlay, verified archives and plots.
 
 ## Offline physical checks
 
@@ -235,9 +239,10 @@ The one exception is `recorded_delay_mae`, the absolute simulation-to-recording
 difference over available channel pairs in samples. Match by repetition, example
 or take within campaign and condition. In `paired.csv`, average within reused
 example or placement, then weight those clusters equally. Resample paired
-cluster means 10,000 times with seed 501 and report percentile 95% intervals
-for B and C separately for each room. Show ranges for timing repetitions
-and no interval for singletons or deterministic external controls. Three
+cluster means 10,000 times with seed 501 for larger independent groups
+within a room. Give ranges only for three or fewer clusters, timing
+repetitions and deterministic controls. The revised pilot tables suppress
+all intervals. The original files retain their exploratory intervals. Three
 examples cannot establish generalization. An empty cell is unavailable.
 Inspect each campaign's PDF or PNG alongside the CSVs and attempt statuses.
 
@@ -311,11 +316,15 @@ two adaptive arms despite the different yaw settings.
 episodes with a −9 dB second voice was 27.1% for each adaptive arm. Second
 voice recall was 55.2% for each. At equal levels the means were 42.3%
 and 44.9%, respectively. In the joint-motion weak cell, adaptive audio
-minus filtered was +25 percentage points across three examples (paired
-bootstrap interval +12.5 to +37.5). This is descriptive. For one voice,
+minus filtered was +25 percentage points. The three example differences
+were +37.5, +25 and +12.5 points. Examples 0 and 2 reuse the same voices
+in reverse order. Both disjoint voice groups average +25 points. The
+earlier +12.5 to +37.5 bootstrap limits treated all three as independent
+and are superseded. No interval is supported by these two groups. For one voice,
 SRP-PHAT averaged 48.2%, filtered 81.0%, WPE 63.2% and each adaptive arm
 88.3%. Both adaptive arms located all nine cues in each room but answered
-two after offset. WPE missed one cue in free field and two in the room.
+two after offset. This is a matched source at a simulation endpoint.
+Complete sets and actual delivery are separate. WPE missed one cue in free field and two in the room.
 In the speech trials, the saved direction lists differed across the two
 adaptive arms at 15/720 rotation and 8/720 joint endpoints, including startup.
 No lists differed when the receiver was stationary. These counts describe
@@ -328,7 +337,12 @@ correct bearings covered 15/39 and 7/39 recorded blocks and none in simulation.
 The pilot provides no hardware calibration. The two direct controls each
 returned 36/40 correct blocks per simulator. Mean absolute error against
 geometric delay was 0.119 and 0.117 samples for static analytic and DynamicSound,
-respectively, and about 0.068 for both moving cases. No room equivalence follows.
+respectively, and about 0.068 for both moving cases. In each arm all
+four unavailable bearings were the first four blocks. The revised level
+MAE uses channels 1–3 relative to channel 0. Earlier means included the
+reference against itself and were three quarters of the corrected values.
+Static analytic and DynamicSound errors are 1.126 and 1.112 dB, moving
+errors 0.411 and 0.404 dB. All six delay pairs remain. No room equivalence follows.
 
 **D.** All twelve unpaced launches passed isolation, clock and camera checks
 with 180 shared frames and no missing updates. The installed cases also logged
@@ -339,7 +353,8 @@ delivered 54.0 and 57.8, respectively. These are single short samples.
 
 ### Evidence and open checks
 
-Find local data in `build/pilot` and tables and plots in `build/figures`.
+Find the original data in `build/pilot` and earlier tables in `build/figures`.
+Use `build/phase5-d-review/analysis` for the corrected comparison tables.
 The eLab3 research-storage batch `audio-phase5-dev-20261218-elab1` retains
 the pilot tree, figures, audit logs, candidate wheel and generated fixture.
 On eLab1 the restore source is `~/outputs/ias-phase5-dev-20261218/pilot`.
@@ -347,7 +362,10 @@ Restoring its 1,472 files and rerunning the readers reproduced all 12 CSVs
 and eight PNGs byte for byte. PDFs were also regenerated. The private
 development WAVs remain with the original experiment. To rerun those two
 placements, restore the original inputs at the paths in `legacy.json` and
-use the sheet as the session. The generated fixture is self-contained.
+use the sheet as the session. The generated fixture is self-contained. In the prior checkout only,
+`build/fixture` holds the excluded quiet setup and `build/active` the
+active fixture. Regenerate into fresh directories. Both controls reproduced
+their own ten JSON results and six simulated PCM arrays byte for byte.
 
 The ledger includes 494 records across launches, inputs and analysis units.
 Keep four failed live checks, one prelaunch interruption with a separate
@@ -363,3 +381,236 @@ estimator outputs also matched the installed SDK.
 Full-duration repetitions, endurance, independent speech and measured
 placements in one or two rooms remain open. The pilots do not qualify any
 formal comparison, new supported load or physical transfer claim.
+
+## Paced deadline study
+
+**Yes, under a one-period deadline.** On the eLab1 RTX 4090, increasing
+the load from four to eight reflective rooms reduced the fraction of all
+scheduled pairs that were both correct and ready within 16.67 ms from
+**92.82% to zero** with WAV recording enabled. With recording disabled
+the fraction fell from 92.26% to zero. On the eLab3 RTX 3090, the workload already missed
+every steady deadline at four rooms. That floor prevents a second
+measurement of the decline at this budget.
+
+The December 18 development pilot used the installed SDK and shared runner
+at `d71ee53`, the launch code at `1311d2d` and the analysis at `c405eda`.
+Both hosts used CUDA 13.0, Torch 2.11.0+cu130 and driver 580.196.07.
+Each launch ran eight simulated seconds, with 60 Hz observations, two moving
+broadband sources per room, a moving quad with yaw input, one shared 30 Hz
+RGB-D camera and synchronous host trace capture in both modes.
+Only the recording mode appended WAV files. The same three new waveform
+pairs and motion phases, seeds 518000–518002, were matched across loads,
+recording modes and hosts.
+Order varied within host and reversed between hosts. Three blocks cover
+only part of the proposed balanced sequence.
+
+### Identical signals and different delivery times
+
+Across all 48 usable runs, all 32 saved fields agreed exactly within each
+input block on the shared listeners. Only the starting episode number was
+subtracted, to account for the isolation reset of the last slot. Raw PCM,
+sample clocks, observation masks, direction estimates and geometric
+references agreed. The first four listeners had 1,606, 1,610 and 1,623
+complete pairs per block, **4,839/5,040 (96.01%)** in every cell. The
+two bearings were separated by 76.3°–133.0° on those listeners. This
+workload tests well-separated continuous sounds.
+
+Each row below combines three equally weighted runs. After the first second
+each contributes 420 shared batch deadlines and 1,680 listener sets.
+Ready, copied and finished count complete sets meeting the deadline at
+that stage, out of all 5,040 scheduled sets. Ready follows device
+synchronization. Copied includes the host trace. Finished includes
+synchronous WAV append when enabled. It excludes file close and says
+nothing about disk durability. The p95 column averages three run-level
+scheduled readiness percentiles, including accumulated backlog.
+
+| Host | WAV | Rooms | Timely batches / 1,260 | Ready | Copied | Finished | Mean p95, ms |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| eLab1 | On | 4 | 1,216 | 4,678 | 4,600 | 4,429 | 16.1 |
+| eLab1 | On | 6 | 1,106 | 4,257 | 3,773 | 3,256 | 24.4 |
+| eLab1 | On | 7 | 685 | 2,611 | 1,962 | 1,421 | 48.0 |
+| eLab1 | On | 8 | 0 | 0 | 0 | 0 | 635.7 |
+| eLab1 | Off | 4 | 1,211 | 4,650 | 4,350 | 4,342 | 16.4 |
+| eLab1 | Off | 6 | 1,095 | 4,194 | 3,639 | 3,639 | 17.9 |
+| eLab1 | Off | 7 | 970 | 3,726 | 2,810 | 2,810 | 26.3 |
+| eLab1 | Off | 8 | 0 | 0 | 0 | 0 | 305.7 |
+| eLab3 | On | 4 | 0 | 0 | 0 | 0 | 2,785.7 |
+| eLab3 | On | 6 | 0 | 0 | 0 | 0 | 3,564.0 |
+| eLab3 | On | 7 | 0 | 0 | 0 | 0 | 4,032.8 |
+| eLab3 | On | 8 | 0 | 0 | 0 | 0 | 5,081.2 |
+| eLab3 | Off | 4 | 0 | 0 | 0 | 0 | 2,529.5 |
+| eLab3 | Off | 6 | 0 | 0 | 0 | 0 | 3,307.4 |
+| eLab3 | Off | 7 | 0 | 0 | 0 | 0 | 3,812.9 |
+| eLab3 | Off | 8 | 0 | 0 | 0 | 0 | 4,796.7 |
+
+At eight versus four rooms on eLab1 with WAV, the three paired changes
+were −92.80, −93.69 and −91.96 percentage points in input order. The
+mean was **−92.82 points**. With WAV disabled the mean was −92.26 points.
+At seven rooms with WAV, 1,295, 1,316 and zero sets were correct and
+timely. The last run missed 420 consecutive steady deadlines. Averaging
+those runs conceals a large change in behavior.
+
+The effect depends on budget. With WAV on eLab1, six rooms delivered
+4,257, 4,711 and 4,839 correct sets within one, two and three periods.
+At seven rooms the counts were 2,611, 3,510 and 3,976. At eight they
+remained zero. At six rooms, 2,033 of 2,520 sets met the first deadline
+on camera ticks versus 2,224 of 2,520 between them. This is a timing
+association in a shared loop. It cannot isolate camera cost.
+
+### Recording and read policy
+
+The writer comparison matches the same input at the same load. Positive
+differences favor recording on. The eLab1 changes in correct and ready
+sets, in percentage points, varied in sign. All eLab3 changes were zero
+at this deadline. A zero contrast under saturation cannot establish that
+the writer is free.
+
+| Rooms | Block 0 | Block 1 | Block 2 | Mean |
+| ---: | ---: | ---: | ---: | ---: |
+| 4 | +1.13 | +1.19 | −0.65 | +0.56 |
+| 6 | +0.36 | −1.31 | +4.70 | +1.25 |
+| 7 | −6.85 | +1.90 | −61.43 | −22.12 |
+| 8 | 0 | 0 | 0 | 0 |
+
+Recording stages matter even when writer effects are uncertain. At six
+rooms with recording enabled, host copying moved 484 correct sets past
+the deadline. Another 517 crossed it before append returned. These are
+within-run transitions. Only the on/off comparison tests how enabling
+writing affects the whole loop, including later ticks.
+
+For a separate reader model, evaluate the previous batch or the newest
+available batch against the **same current pose** at scheduled queries
+62–480. These 5,028 row-queries per cell have a different denominator and
+target from the original endpoint score. This model retains entire batches,
+including erroneous estimates. It never looks ahead or rotates old answers
+using later yaw.
+
+| eLab1 with WAV | Strict ready | Latest ready | Strict copied | Latest copied |
+| --- | ---: | ---: | ---: | ---: |
+| 4 rooms | 4,657 | 4,817 | 4,581 | 4,817 |
+| 6 rooms | 4,240 | 4,816 | 3,756 | 4,810 |
+| 7 rooms | 2,599 | 4,776 | 1,955 | 4,768 |
+| 8 rooms | 0 | 1,966 | 0 | 1,961 |
+
+At seven rooms, retaining past results preserved **94.99%** correct reads.
+At eight rooms it preserved **39.10%**. Median sample age at eight rooms
+was 23 periods in every recorded block, about 383 ms. With recording off
+at eight rooms the latest ready count was 3,184/5,028 and median ages were
+11, 11 and 14 periods. On eLab3 with WAV, strict reads were zero and
+latest ready fell from 658 to 416 correct reads between four and eight
+rooms. Old estimates can match periodic motion by chance. This offline
+model assumes retained snapshots and a reader running independently of
+simulation. The live buffer is mutable. No controller or robot task was tested.
+
+### Failures and independent units
+
+There were 49 starts for 48 planned measurements. GPU monitoring flagged
+external graphics activity during eLab1 attempt 015, block 1 at eight rooms
+with recording. The original queue returned a failure. Its separate
+repeat with the same input ran at queue end, outside its planned order. Both had
+1,610 complete and zero timely complete sets. Keep the original excluded
+and the repeat in the paired table. All 48 included trials passed isolation,
+clocks, RGB-D validation (240 frames each) and quality. Only the six eLab1
+four-room trials passed all timing gates. The 42 timing failures remain in
+the results. Every recorded channel matched its saved trace. Sampled GPU
+monitoring cannot exclude all host contention.
+
+The independent input count is **three**, reused on both machines. Four
+listeners share the same batch deadline. Time windows overlap and each room
+uses the same source pair with a phase offset. The two systems also differ
+in scheduling and CPU topology. No hardware ranking, confidence interval,
+endurance limit or population claim follows from this pilot.
+
+### Check against the newer SDK
+
+The integrated candidate `e0779f3` changed estimation, transfer and timing
+code during the study. Its four separate checks used only block 0 with WAV.
+The initial four listeners again produced 1,606/1,680 complete pairs.
+All 32 fields matched exactly within the candidate across loads and hosts
+on the shared rows after episode normalization. Against the control only
+the bearing values changed, by at most 0.000016°, with no changed complete
+sets. Exact cross-build equality would be incorrect. Receiver quaternion
+components and render generations reproduced the planned motion and camera
+ticks. Host-copy and append summaries agreed with raw clocks.
+
+| Candidate | Rooms | Ready / 1,680 | Copied | Appended | Scheduled p95, ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| eLab1 | 4 | 1,558 | 1,547 | 1,537 | 15.69 |
+| eLab1 | 8 | 0 | 0 | 0 | 373.91 |
+| eLab3 | 4 | 0 | 0 | 0 | 2,380.74 |
+| eLab3 | 8 | 0 | 0 | 0 | 4,910.67 |
+
+One candidate launch passed all checks. Three failed timing. These are
+compatibility checks, separate from the three-block recording comparison.
+A full comparison on the selected build remains necessary.
+
+The later runner `b6a51ed` changes the host memory allocator for trace
+storage while keeping the `e0779f3` wheel. The same 62 targeted checks
+passed and both endpoint tables reproduced from the archived traces.
+The new host buffer also preserved all 31 captured fields over 480 ticks
+at four and eight rooms in an offline copy check. Geometric truth is
+stored separately. Live transfer timing with that allocator remains
+untested in this matched design.
+
+### How the earlier studies carry forward
+
+Both isolated builds passed 62 targeted checks with the final Phase 5
+overlay. The combined scorer reproduced 420 saved A, B and D evaluations
+and 816 sensitivity rows on each build, with the same 62 quiet SRP
+abstention corrections. The historical ledger retains 494 records across
+attempts, inputs and analysis units, including four failed live checks,
+one interruption and 16 excluded setup records.
+
+- **5A · Single source.** The earlier installed filtered candidate at
+  `838bbc1` returned 34/34 active sets on time at both 15 and 30 Hz RGB-D.
+  The 30 Hz release trial returned 32/34 on time. Results varied across
+  batches. New-build rescoring cannot establish new live timing.
+- **5B · Speech.** Rerunning all 394 estimator cases on `e0779f3` changed
+  one case. At 1.6 s in the first weak joint-motion room example, the
+  yaw-assisted arm added a direction during an unresolved tail. No
+  resolvable active set was gained or lost. Examples 0 and 2 reuse the
+  same two Flite speakers in reverse. For the reflective −9 dB mixture,
+  both adaptive arms completed 27.1% of pairs when averaging the 12
+  episode rates. Weighting the two speaker groups equally gives 30.5%
+  (20.3% and 40.6%). Weak-source recall changes from 55.2% to 60.2%
+  under that weighting. Report both groups, with no population interval.
+  The speech figure shows episode means and ranges. Pairwise statistics
+  use the speaker groups. Cue matches, complete sets and live deadlines
+  are separate outcomes.
+- **5C · Physical and external controls.** The active synthetic fixture
+  reproduced six simulated PCM arrays and ten result files exactly on
+  both builds. The static and moving direct controls reproduced four
+  signals and all 160 estimator blocks. The revised level error averages
+  only the three nonreference channels relative to channel 0. Counting
+  the zero self-comparison understated error by 25%. The static analytic
+  and DynamicSound errors are 1.126 and 1.112 dB. All six delay pairs
+  remain. The older real placements are illustrative. No new physical
+  calibration or acquisition took place.
+- **5D · Throughput.** The twelve older unpaced launches exercised
+  single-source isolation and throughput. The earlier installed build
+  reached 54.0 and 57.8 updates/s per listener at two native rooms,
+  without and with yaw respectively. Rechecking saved quality cannot
+  establish current throughput or paced capacity.
+- **5E · Delivery.** The two-host matched signal results apply to fixed
+  inputs, CPU placement, propagation, camera and capture settings.
+  The older timing studies, the two SDK builds and other changing-spectrum
+  or lower-rate screens are separate experiments.
+
+### Evidence and next decision
+
+The eLab3 research-storage batch `audio-phase5e-dev-20261218-elab1`
+contains the eLab1 raw pilots, technical repeat, candidate checks,
+replay decisions, wheels and merged analyses. The eLab3 originals are
+under `~/projects/research-storage/audio/` in
+`phase5e-dev-20261218/pilot` and `phase5e-candidate-20261218/endpoint`.
+Restoring all 592 files in the eLab1 pilot and joining the eLab3 traces
+reproduced all six E CSVs and all three PNG/PDF figure pairs byte for byte.
+The corrected A–D rebuild reproduced 12 CSVs and eight PNGs. Use
+`phase5-d-review/analysis` with its sibling `sensitivity.csv` in the
+new batch. Earlier exploratory tables are preserved separately.
+
+The proposed evaluation uses eight new 60-second blocks with full order
+balance. Recheck both recording modes on the selected SDK in development
+first. Confirm the read policy, decide whether to add a separately labeled
+lower-rate comparison and obtain explicit protocol approval. No reserved
+input was opened and no formal result, freeze or release is implied.
