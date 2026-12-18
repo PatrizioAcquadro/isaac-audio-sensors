@@ -336,20 +336,38 @@ def collect(roots):
             raise ValueError("Duplicated host or unmatched design")
         spec = blocks, seconds
         seen.add(host)
+        jobs = [(i, root / f"{i:03}") for i in range(len(plan))]
+        for i, folder in jobs.copy():
+            replacement = root / f"{i:03}-repeat"
+            if replacement.is_dir():
+                if read(folder / "attempt.json")["status"] != "contaminated":
+                    raise ValueError("Only contamination can be replaced")
+                jobs.append((i, replacement))
         extras = set(root.rglob("attempt.json")) - {
-            root / f"{i:03}/attempt.json" for i in range(len(plan))
+            folder / "attempt.json" for _, folder in jobs
         }
         if extras:
             raise ValueError(f"Unplanned attempts: {extras}")
         prior_stop = 0
-        for i, case in enumerate(plan):
-            folder = root / f"{i:03}"
+        for i, folder in jobs:
+            case = plan[i]
             path = folder / "attempt.json"
             row = read(path) if path.exists() else dict(**case, status="not_launched")
-            info = dict(**row, order=i)
+            info = dict(**row, order=i, attempt=folder.name, excluded=False)
             tables["attempts"].append(info)
             if any(row.get(k) != v for k, v in case.items()):
                 raise ValueError(f"Wrong attempt in {folder}")
+            if (
+                row["status"] == "contaminated"
+                and (root / f"{i:03}-repeat").is_dir()
+                and folder.name == f"{i:03}"
+            ):
+                result = read(folder / "run/paced0/result.json")
+                if result["gpu"]["clean"] or row["start"] < prior_stop:
+                    raise ValueError("Invalid contamination record")
+                prior_stop = row["start"] + row["gpu_s"]
+                info.update(excluded=True, error="GPU contamination, separate repeat")
+                continue
             if row["status"] not in ("gate_failed", "measured"):
                 continue
             try:
@@ -386,7 +404,7 @@ def collect(roots):
                         )
                 if block not in anchors or n < case["rooms"]:
                     anchors[block] = trace
-                summarize(tables, dict(**case, order=i), validated)
+                summarize(tables, dict(**case, order=i, attempt=folder.name), validated)
             except (ValueError, KeyError, OSError, IndexError) as exc:
                 info.update(status="audit_failed", error=str(exc))
     if seen != set(HOSTS):
@@ -414,7 +432,9 @@ def main():
             writer.writerows(rows)
         print(name, len(rows))
     unusable = [
-        r for r in tables["attempts"] if r["status"] not in ("measured", "gate_failed")
+        r
+        for r in tables["attempts"]
+        if not r["excluded"] and r["status"] not in ("measured", "gate_failed")
     ]
     if unusable:
         raise SystemExit(f"{len(unusable)} unavailable attempts, see attempts.csv")

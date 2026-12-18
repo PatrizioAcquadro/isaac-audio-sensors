@@ -244,7 +244,7 @@ def main():
     parser.add_argument("folder", type=Path)
     args = parser.parse_args()
     out = args.folder
-    attempts = read(out / "attempts.csv")
+    attempts = [a for a in read(out / "attempts.csv") if a.get("excluded") != "True"]
     rows = [r for r in read(out / "runs.csv") if r["scope"] == "fixed"]
     if len(attempts) != len(rows) or any(
         r["status"] not in ("gate_failed", "measured") for r in attempts

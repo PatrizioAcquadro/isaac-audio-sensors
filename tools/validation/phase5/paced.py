@@ -144,6 +144,26 @@ def launch(directory, case, row):
         row["status"] = "gate_failed"
 
 
+def contaminated(root, cases):
+    """Only replace an externally contaminated measurement after a closed queue."""
+    retries = []
+    for i, case in enumerate(cases):
+        folder = root / f"{i:03}"
+        row = read(folder / "attempt.json")
+        if row["status"] in ("measured", "gate_failed"):
+            continue
+        if row["status"] != "contaminated" or any(row[k] != v for k, v in case.items()):
+            raise ValueError(f"Investigate {folder} before another launch")
+        result = read(folder / "run/paced0/result.json")
+        if result["gpu"]["clean"] or result["clock_errors"] or result["missed"]:
+            raise ValueError(f"Not an isolated contamination in {folder}")
+        replacement = root / f"{i:03}-repeat"
+        if replacement.exists():
+            raise FileExistsError(replacement)
+        retries.append((replacement, case))
+    return retries
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("out", type=Path)
@@ -152,6 +172,7 @@ def main():
     parser.add_argument("--host", choices=HOSTS, default=socket.gethostname())
     parser.add_argument("--plan", action="store_true")
     parser.add_argument("--resume", action="store_true", help="Continue an idle queue")
+    parser.add_argument("--retry-contaminated", action="store_true")
     args = parser.parse_args()
     if args.blocks < 1 or args.seconds < 3:
         parser.error("Need a positive block count and at least three seconds")
@@ -163,12 +184,18 @@ def main():
     if socket.gethostname() != args.host or not Path("installed").is_dir():
         parser.error("Check host and staged installation")
     plan = args.out / "plan.json"
-    if args.resume:
+    if args.resume or args.retry_contaminated:
         if read(plan) != cases:
             parser.error("Use the same plan")
     else:
         args.out.mkdir(parents=True)
         save(plan, cases)
+    if args.retry_contaminated:
+        for folder, case in contaminated(args.out, cases):
+            with attempt(folder, study="E", **case) as row:
+                launch(folder, case, row)
+            check_attempts(folder)
+        return
     for index, case in enumerate(cases):
         folder = args.out / f"{index:03}"
         if args.resume and folder.exists():

@@ -113,3 +113,27 @@ def test_second_cycle_inverts_writer_order_in_every_position():
     for a, b in zip(cases[:32], cases[32:], strict=True):
         assert a["rooms"] == b["rooms"] and a["record"] != b["record"]
         assert a["seed"] != b["seed"]
+
+
+def test_repeat_only_after_technical_contamination(tmp_path):
+    import pytest
+
+    from tools.validation.phase5.common import save
+    from tools.validation.phase5.paced import contaminated
+
+    cases = list(design("elab1", 1))[:2]
+    for i, case in enumerate(cases):
+        folder = tmp_path / f"{i:03}"
+        (folder / "run/paced0").mkdir(parents=True)
+        save(folder / "attempt.json", dict(**case, status="gate_failed"))
+    assert not contaminated(tmp_path, cases)
+    source = tmp_path / "001"
+    save(source / "attempt.json", dict(**cases[1], status="contaminated"))
+    save(
+        source / "run/paced0/result.json",
+        dict(clock_errors=0, missed=0, gpu=dict(clean=False)),
+    )
+    assert contaminated(tmp_path, cases) == [(tmp_path / "001-repeat", cases[1])]
+    (tmp_path / "001-repeat").mkdir()
+    with pytest.raises(FileExistsError):
+        contaminated(tmp_path, cases)
