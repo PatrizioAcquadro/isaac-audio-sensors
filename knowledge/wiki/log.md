@@ -337,3 +337,7 @@ Linked the previous study, status, index and publication roadmap.
 Verified the 62-page index, internal links and section targets, unchanged
 raw material, Markdown whitespace, paired scores, timing and isolation
 decisions. Checked the archive receipt and all 14,400 restored endpoints.
+
+## 2026-12-18 — update: Phase 5 physical and external controls
+Added offline placement, alignment and signal comparison methods, including
+a synthetic reader check and static and moving DynamicSound controls.
