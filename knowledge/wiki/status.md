@@ -3,11 +3,14 @@
 Updated: 2026-12-18. Package version: `3.0.0`.
 
 Isaac Audio Sensors simulates what each microphone receives and derives activity
-and direction from the combined audio. The [December 18 configuration guide](experiments/sdk-paper-operating-limits.md)
-reports the same installed candidate on two workstations. Start with 10 Hz
-for one recorded moving listener or 20 Hz for four rooms with continuous
-broadband pairs. Both use a single 15 Hz RGB-D view. The live speech
-test recovered 68.2% of overlapping pairs. A formal freeze is pending.
+and direction from the combined audio. The [installed development candidate](experiments/sdk-paper-candidate.md)
+improved live overlapping speech from 68.2% to 69.5%. Replaying the WAVs
+with receiver orientation reproduced every tested policy field. For short
+controls refer to the [configuration guide](experiments/sdk-paper-operating-limits.md).
+The ten-minute four-room runs did not qualify a common operating point.
+At 20 Hz every listener had an excessive gap. At 60 Hz the 4090 met
+the accuracy criteria, but desktop activity disqualified timing. Keep
+the freeze pending.
 
 On an earlier build, a ten-minute [combined-motion trial](experiments/sdk-paper-runtime.md#ten-minutes-of-combined-motion-at-30-hz-rgb-d)
 sustained 60 Hz perception and recording with 30 Hz RGB-D on one RTX 4090.

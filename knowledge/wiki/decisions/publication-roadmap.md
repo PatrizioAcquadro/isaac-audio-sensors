@@ -200,6 +200,12 @@ The 3090 missed the matched 60 Hz delivery gates and passed one of two
 30 Hz controls. Limit timing claims to the measured host and settings.
 The Kit target version and freeze remain open.
 
+The [December 18 installed comparison](../experiments/sdk-paper-candidate.md)
+preserved waveform and replay checks. The 20/15 endurance timing passed on
+the 3090 but the longest errors exceeded half a second. Desktop activity
+invalidated the 4090 endurance timings. Keep 20/15 as a short control
+only and obtain an isolated display-free slot before claiming endurance.
+
 **4I review prepared, freeze pending.** The [candidate checks](../experiments/sdk-paper-operating-limits.md#4i-readiness-decision)
 cover the measured readers, sample clocks, reset behavior, solo controls
 and host-specific failures. Review each proposed analysis and learning

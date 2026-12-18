@@ -491,3 +491,17 @@ Documented the difference between the serialized label and the
 right-handed Lab mount. The scaling runner retains measured render
 generations and the orientation driver outside policy data. Short runs
 on both hosts matched the scripted input and expected schedule.
+
+## 2026-12-18 — experiment: Compare the installed candidate under sustained load
+
+Linked the [speech, replay and endurance comparison](experiments/sdk-paper-candidate.md).
+The revised runner uses CPU-backed trace arrays. Speech gains and the
+five 4090 timing exclusions remain explicit. Both 3090 endurance trials
+passed timing and missed the maximum-gap criterion. Verified the eLab3
+collection, restored a complete trial and compared eight cross-host traces.
+
+## 2026-12-18 — lint: Check candidate evidence and operating boundaries
+
+Checked all 66 pages, 755 links and index coverage. Verified the two merge
+parents, unchanged raw materials, tested runner, archived evidence,
+timing exclusions, workspace changes, Ruff and whitespace.
