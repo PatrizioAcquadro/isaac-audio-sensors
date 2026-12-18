@@ -166,10 +166,28 @@ def place(scene, pose):
         scene[f"voice{i}"].data.root_state_w[:, :2] = pose[:, 3 + 2 * i : 5 + 2 * i]
 
 
-def capture(sensor, reader, tick, stride, frames):
-    """Copy all rows after the delivery fence, including clock and channel masks."""
+def _store_fields(trace, fields, row, count):
+    """One transfer per dtype. Keep the original field shapes and precision."""
+    import torch
+
+    groups = {}
+    for key, value in fields.items():
+        groups.setdefault(value.dtype, []).append((key, value))
+    for group in groups.values():
+        values = torch.cat([value.reshape(-1) for _, value in group]).cpu().numpy()
+        start = 0
+        for key, value in group:
+            end = start + value.numel()
+            if key not in trace:
+                trace[key] = np.empty((count, *value.shape), values.dtype)
+            trace[key][row] = values[start:end].reshape(value.shape)
+            start = end
+
+
+def capture(sensor, reader, data, tick, stride, ticks, trace):
+    """Own the waveform and every due observation before the next update."""
     block = reader.read(267)
-    frames["pcm"].append(block.samples.cpu().numpy())
+    fields = {"pcm": block.samples}
     for name in (
         "start_sample",
         "end_sample",
@@ -179,11 +197,10 @@ def capture(sensor, reader, tick, stride, frames):
         "discontinuity",
         "channel_validity",
     ):
-        frames[name].append(getattr(block, name).cpu().numpy())
-    if tick % stride == 0:
-        data = sensor.data
-        for key in data.__dataclass_fields__:
-            frames[key].append(getattr(data, key).cpu().numpy())
+        fields[name] = getattr(block, name)
+    _store_fields(trace, fields, tick - 1, ticks)
+    if data is not None:
+        fields = {key: getattr(data, key) for key in data.__dataclass_fields__}
         status = sensor.processing_status
         for key in (
             "observation_start_sample",
@@ -192,7 +209,8 @@ def capture(sensor, reader, tick, stride, frames):
             "activity_detected",
             "discontinuity_count",
         ):
-            frames[key].append(status[key].cpu().numpy())
+            fields[key] = status[key]
+        _store_fields(trace, fields, tick // stride - 1, ticks // stride)
 
 
 def check_clock(trace, ticks, stride, reset, native):
@@ -224,11 +242,10 @@ def check_clock(trace, ticks, stride, reset, native):
 
 def isolate(args, pair, solo):
     """Change row zero and reset the last row. Match native noise by physical slot."""
-    from collections import defaultdict
 
     def exercise(group, slots):
         sensor, entities, _ = group
-        frames = defaultdict(list)
+        trace = {}
         ticks = 78
         stride = 60 // args.hz
         pose, _ = trajectory(slots, ticks, args.sources, perturb=True)
@@ -241,11 +258,11 @@ def isolate(args, pair, solo):
                 sensor.reset(np.flatnonzero(restart).tolist())
             place(entities, pose[tick])
             sensor.update(1 / 60)
-            capture(sensor, reader, tick, stride, frames)
-        result = {k: np.stack(v) for k, v in frames.items()}
-        result["episode_id"] -= result["episode_id"][0].copy()
-        checks = check_clock(result, ticks, stride, restart, args.native)
-        return result, checks
+            data = sensor.data if tick % stride == 0 else None
+            capture(sensor, reader, data, tick, stride, ticks, trace)
+        trace["episode_id"] -= trace["episode_id"][0].copy()
+        checks = check_clock(trace, ticks, stride, restart, args.native)
+        return trace, checks
 
     batch, checks = exercise(pair, list(range(args.envs)))
     np.savez(args.out / "batch.npz", **batch)
@@ -387,8 +404,6 @@ def worker_usage(sensor):
 
 
 def run(args, sim, cameras, group, monitor, directory, paced):
-    from collections import defaultdict
-
     import torch
 
     sensor, entities, mics = group
@@ -397,9 +412,10 @@ def run(args, sim, cameras, group, monitor, directory, paced):
     place(entities, pose[0])
     sensor.reset()
     reader = sensor.audio_reader()
-    frames = defaultdict(list)
+    trace = {}
     stats = [[] for _ in cameras]
     rows = []
+    rendered = []
     stream = torch.cuda.Stream()
     torch.cuda.reset_peak_memory_stats()
     with ExitStack() as cleanup:
@@ -417,30 +433,33 @@ def run(args, sim, cameras, group, monitor, directory, paced):
         start = CLOCK()
         for tick in range(1, ticks + 1):
             deadline = start + tick / 60
-            if paced:
-                time.sleep(max(0, deadline - CLOCK()))
+            if paced and (remaining := deadline - CLOCK()) > 0:
+                time.sleep(remaining)
             wake = CLOCK()
             render = bool(cameras) and tick % (60 // args.camera_hz) == 0
             sim.step(render=render)
+            if render:
+                rendered.append((tick, sim.render_generation - render_start))
             place(entities, pose[tick])
             torch.cuda.synchronize()
             moved = CLOCK()
             sensor.update(1 / 60)
             torch.cuda.synchronize()
             acquired = CLOCK()
+            data = None
             if tick % stride == 0:
                 stream.wait_stream(torch.cuda.current_stream())
                 with torch.cuda.stream(stream):
-                    _ = sensor.data
+                    data = sensor.data
             if render:
                 read_cameras(cameras, args.camera_hz, stats)
             torch.cuda.synchronize()
             ready = CLOCK()
-            capture(sensor, reader, tick, stride, frames)
+            capture(sensor, reader, data, tick, stride, ticks, trace)
             copied = CLOCK()
             for i, writer in enumerate(writers):
-                length = int(frames["valid_samples"][-1][i])
-                writer.append({"tick": tick - 1}, frames["pcm"][-1][i, :, :length])
+                length = int(trace["valid_samples"][tick - 1, i])
+                writer.append({"tick": tick - 1}, trace["pcm"][tick - 1, i, :, :length])
             done = CLOCK()
             rows.append((wake, moved, acquired, ready, copied, done, deadline))
         wall = CLOCK() - start
@@ -467,7 +486,10 @@ def run(args, sim, cameras, group, monitor, directory, paced):
         fmt="%.6f",
         header="wake,posed,acquired,ready,copied,done,deadline",
     )
-    trace = {k: np.stack(v) for k, v in frames.items()}
+    # Input orientation belongs to the replay, never to the policy outputs.
+    # One level (w, z) root quaternion per acquisition, excluding pose zero.
+    if args.mics == 4 and not args.audio_only:
+        np.save(directory / "receiver_wz.npy", pose[1:, :, 1:3].cpu().numpy())
     np.savez(directory / "trace.npz", truth=truth, **trace)
     for i, writer in enumerate(writers):
         pcm = np.concatenate(
@@ -480,6 +502,17 @@ def run(args, sim, cameras, group, monitor, directory, paced):
         writer.verify(pcm)
     clock = check_clock(trace, ticks, stride, np.zeros(args.envs, bool), args.native)
     renders = sim.render_generation - render_start if cameras else 0
+    if cameras:
+        np.savetxt(
+            directory / "renders.csv",
+            rendered,
+            fmt="%d",
+            delimiter=",",
+            header="tick,generation",
+        )
+        for generation, (tick, actual) in enumerate(rendered, 1):
+            if generation != actual or tick != generation * (60 // args.camera_hz):
+                raise RuntimeError("RGB-D render cadence mismatch")
     camera_checks = []
     for camera, samples in zip(cameras, stats, strict=True):
         output = camera.data.output
@@ -527,7 +560,10 @@ def run(args, sim, cameras, group, monitor, directory, paced):
     if paced:
         details.update(
             scheduled=dist(delay),
+            copied=dist((copied - due)[obs]),
             full=dist((done - due)[obs]),
+            # WAV append runs on every physics tick, even at lower read rates.
+            append_all_ticks=dist(done - due) if args.record else None,
             late=int((delay > 1000 / args.hz).sum()),
             over100=int((delay > 100).sum()),
             backlog=int(max(0, done[-1] - due[-1]) * 60 / 1000),
