@@ -160,12 +160,17 @@ to follow small movements.
 
 Each beam must contribute coherent bins that favor it over the other
 beam. For independent rises the bin energy must also exceed four times
-the opposite beam's maximum over the preceding 64 ms. A new split
-requires recent spectral flatness below 0.25, recent support and
-accumulated rises on both sides. Accept either overlapping, sufficiently
-balanced rises in three-slice groups or strong independent rises on both
-sides within the last 112 ms. This second route helps a voice returning
-after a pause.
+the opposite beam's maximum over the preceding 64 ms. A new split requires recent support and accumulated
+rises on both sides. With recent spectral flatness below 0.25, accept
+either overlapping, sufficiently balanced rises in three-slice groups
+or strong independent rises on both sides within the last 112 ms.
+
+A voice can be masked over the longer history yet clear right now.
+Allow overlapping rises even without the flatness and balance conditions
+when each lobe has more than one full vote in the last 112 ms and over
+64 times the background power after discounting the opposite beam's
+recent energy. Ordinary presence requires 16 times background. These
+are empirical criteria. A recently stopped voice can still pass.
 
 For an existing wide pair, a severe imbalance of independent rises in
 a sparse spectrum can still remove one direction. Also check for a

@@ -1005,30 +1005,39 @@ def _intermittent_pair(
         fresh = recent * power**2 / (power + earlier[:, :, -6:] + 1e-18)
         # Require stronger support when none of it is an independent rise.
         amount = recent.sum((1, 2))
-        present = (amount > 0.25) & (fresh.sum((1, 2)) > 16 * background)
+        power_support = fresh.sum((1, 2))
+        present = (amount > 0.25) & (power_support > 16 * background)
+        # One coherent bin can be a reflection. To corroborate an uneven
+        # pair require more than one full vote and four times the ordinary
+        # power support, independently in each direction.
+        strong_now = (amount > 1) & (power_support > 64 * background)
         rises = direct[:, -6:].sum(1)
         present &= (amount > 0.25 + margin) | (rises > 0)
         # Positive excess power pointing into this lobe, including
         # less coherent bins that low-level speech may still occupy.
         selected = local[:, :, -6:] * xp.clip(advantage[:, :, -6:], 0, None)
-        return direct, present, rises, (selected * power).sum((1, 2))
+        return direct, present, rises, (selected * power).sum((1, 2)), strong_now
 
-    a, now_a, rises_a, energy_a = evidence(first, contrast, previous)
-    b, now_b, rises_b, energy_b = evidence(second, -contrast, past)
+    a, now_a, rises_a, energy_a, strong_a = evidence(first, contrast, previous)
+    b, now_b, rises_b, energy_b, strong_b = evidence(second, -contrast, past)
 
     # Two peaks in disjoint intervals can describe a single moving source.
     def adjacent(values):
         return values[:, :-2] + values[:, 1:-1] + values[:, 2:]
 
     overlap = xp.minimum(adjacent(a), adjacent(b)).sum(1) / 3
-    add = sparse & (count == 1) & clear & now_a & now_b
+    add = (count == 1) & clear & now_a & now_b
     # With less spectral sparsity demand better balanced rises. A small
     # collection of outlying bins may just follow the dominant sound.
     left, right = a.sum(1), b.sum(1)
     weak, strong = xp.minimum(left, right), xp.maximum(left, right)
     independent = xp.minimum(rises_a, rises_b)
     sustained = (overlap > 0.75) & (weak > flat * strong)
-    add &= (weak > 2.5) & (sustained | (independent > 0.5 + margin))
+    # Strong recent evidence in both lobes can corroborate overlapping
+    # rises even when one talker dominated the longer history.
+    confirmed = (overlap > 0.75) & strong_a & strong_b
+    usual = sparse & (sustained | (independent > 0.5 + margin))
+    add &= (weak > 2.5) & (usual | confirmed)
 
     # Follow small motion inside the proposed lobe with the last 112 ms.
     recent = _histogram(xp, index[..., -6:], (weight * distinct)[..., -6:])

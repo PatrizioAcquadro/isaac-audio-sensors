@@ -477,3 +477,9 @@ paired results and plots with the independent restore.
 Merged the pinned Phase 5 tools through 96bacd1, preserving both validation
 histories. The adaptive planar solver now keeps the residual in one kernel
 for the correction step. All 69 batched audio tests passed on the RTX 4090.
+
+## 2026-12-18 — update: Corroborate intermittent pairs from recent energy
+
+Development GPU replay recovered 33 additional complete human pairs with
+one additional false partner during partial speech. Keep this tradeoff
+visible in the installed comparison.
