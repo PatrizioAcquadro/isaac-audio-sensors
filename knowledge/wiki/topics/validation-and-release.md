@@ -147,7 +147,11 @@ A truncated or unresolved event prevents a complete set even if all visible
 rays match. Keep individual matches for source recall. The same rule applies
 when rescoring saved rows with those fields.
 
-Both checks require matching activity, at least 97% count agreement and a
+For matched live listener trials, use the [offline comparison](../../../examples/isaac_lab/indoor_benchmark.md#compare-listener-signals-offline).
+It shares the indoor tensor checks, validates clock ranges and reopens each
+requested recording. It does not assign a timing or acoustic verdict.
+
+Both smoke and offline perception checks require matching activity, at least 97% count agreement and a
 95th-percentile difference of at most 5°. Without any measured pairs the
 report records `direction_pairs=0` and a null percentile. Directional parity
 then fails even when both lanes agree on silence. Successful parity can

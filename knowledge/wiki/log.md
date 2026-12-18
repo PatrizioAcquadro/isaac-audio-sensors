@@ -407,3 +407,13 @@ remains active. Checked checkout and nested archive behavior.
 ## 2026-12-18 — lint: Archive instructions
 
 Checked the benchmark guide, 63 pages, 699 links, index, raw inputs and whitespace.
+
+## 2026-12-18 — update: Compare independently recorded listener trials
+
+Added an offline trace comparison with the same observation checks as the
+indoor replay. Confirmed agreement on 14,400 recorded updates and detection
+of a different episode, invalid padding and a changed PCM sample.
+
+## 2026-12-18 — lint: Listener comparison
+
+Verified 63 pages, 700 links, guide anchors, index, raw sources and whitespace.

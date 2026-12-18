@@ -58,6 +58,49 @@ def check_timeline(measurement, *, mode, camera_hz, depth, observation_hz=10):
             raise ValueError(f"Recording clock mismatch at step {i}")
 
 
+def check_observation_fields(outputs, shape):
+    """Validate the saved policy tensors without requiring Lab or CUDA."""
+    import numpy as np
+
+    expected = {
+        "observation_mask": shape,
+        "doa_mask": shape,
+        "ambiguity_mask": shape,
+        "observations_truncated": shape[:2],
+        "candidate_bearings_truncated": shape,
+        "candidate_elevations_truncated": shape,
+    }
+    for name in (
+        "detection_score",
+        "bearing_deg",
+        "elevation_deg",
+        "bearing_confidence",
+        "candidate_bearing_deg",
+        "candidate_elevation_deg",
+    ):
+        expected[name] = expected[name + "_mask"] = (
+            shape + (2,) if name.startswith("candidate") else shape
+        )
+    if outputs.keys() != expected.keys():
+        raise ValueError("Missing or unexpected Lab observation fields")
+    for name, dims in expected.items():
+        values = outputs[name]
+        dtype = (
+            bool
+            if name.endswith("_mask")
+            else np.int64
+            if name.endswith("_truncated")
+            else np.float32
+        )
+        if (
+            values.shape != dims
+            or values.dtype != dtype
+            or (dtype is np.int64 and (values < 0).any())
+            or (dtype is np.float32 and values[~outputs[name + "_mask"]].any())
+        ):
+            raise ValueError(f"Invalid Lab field or unavailable value: {name}")
+
+
 class LiveWaveform:
     """Record received CUDA blocks synchronously. Finalize and read back separately."""
 

@@ -641,3 +641,23 @@ Unpaced throughput includes these consumers. Finalization, verification and
 trace export are separate. Budget about 350 KiB per simulated second per
 listener for the four-channel trace, plus 250 KiB for WAV. Use short probes
 before longer runs because the launcher retains the trace in host memory.
+
+### Compare listener signals offline
+
+Use corresponding trials from two launches with the same stimuli, room,
+trajectory and reset order. Run from the checkout with NumPy and, for
+recordings, SoundFile. Pass the trial directories under each output root.
+
+```bash
+python -m tools.validation.listener_parity build/host1/paced0 build/host2/paced0
+```
+
+The comparator checks sample and observation clocks, decodes recorded WAVs,
+and compares every trace field. Masks, PCM, reference angles, episode IDs
+and padded values must agree exactly. Only selected or candidate bearings
+(0.1° circular) and present confidence values (0.00001 absolute) have
+tolerances. An empty differences map means exact numerical equality.
+Comparing different repetitions in the same launch can correctly flag
+a different episode ID. Exit status covers signal agreement alone. Check
+`isolation.json`, camera validity, GPU activity, delivery and quality on
+each host separately. Identical estimates can be wrong or late.

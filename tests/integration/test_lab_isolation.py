@@ -94,3 +94,27 @@ def test_scalar_replay_uses_scoring_annotations_only_after_inference():
             "time_s",
         ):
             assert a[k] == b[k]
+
+
+def test_listener_parity_never_applies_angle_tolerance_to_pcm_or_padding():
+    from tools.validation.listener_parity import compare_fields
+
+    left = dict(
+        bearing_deg=np.array([359.99, 0.0]),
+        bearing_deg_mask=np.array([True, False]),
+        bearing_confidence=np.array([0.5, 0.0]),
+        bearing_confidence_mask=np.array([True, False]),
+        pcm=np.array([0.0]),
+    )
+    right = {k: v.copy() for k, v in left.items()}
+    right["bearing_deg"][0] = 0.01
+    right["bearing_confidence"][0] += 1e-6
+    assert not compare_fields(left, right)["failed"]
+    right["bearing_deg"][1] = 360.0
+    right["bearing_confidence"][0] += 1e-4
+    right["pcm"][0] = 1e-9
+    assert compare_fields(left, right)["failed"] == [
+        "bearing_deg",
+        "bearing_confidence",
+        "pcm",
+    ]
