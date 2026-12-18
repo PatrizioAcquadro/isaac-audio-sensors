@@ -25,7 +25,7 @@ def design(host, blocks=3, seconds=8):
         if reverse:
             order.reverse()
         for rooms in order:
-            first = bool((block + LOADS.index(rooms) + reverse) % 2)
+            first = bool((block + block // 4 + LOADS.index(rooms) + reverse) % 2)
             for record in (first, not first):
                 yield dict(
                     host=host,

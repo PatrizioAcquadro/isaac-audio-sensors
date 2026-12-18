@@ -78,9 +78,21 @@ def same_fields(a, b, width):
     return differences
 
 
+def schedule(case):
+    """Reconstruct poses independently of estimates, in the signed atan2 convention."""
+    time = np.arange(60 * case["seconds"] + 1)[:, None] / 60
+    phase = np.random.default_rng([case["seed"], 2]).uniform(0, 2 * np.pi)
+    phase = phase + 0.3 * np.arange(case["rooms"])
+    yaw = 90 * np.sin(time + phase)
+    center = 0.75j * np.sin(time / 0.75 + phase)
+    angle = 35 * np.sin(time / (2.25 * np.radians(35)) + phase)
+    sources = 2.25 * np.exp(1j * np.radians(angle[..., None] + [0, 100]))
+    truth = np.angle(sources - center[..., None], deg=True) - yaw[..., None]
+    return yaw, truth
+
+
 def validate(folder, case):
     import soundfile as sf
-
     from tools.validation.listener_parity import read_trial
 
     run = folder / "run"
@@ -88,6 +100,9 @@ def validate(folder, case):
     cfg = read(run / "config.json")
     result = read(path / "result.json")
     rooms, seconds = case["rooms"], case["seconds"]
+    device = {"elab1": "RTX 4090", "elab3": "RTX 3090"}[case["host"]]
+    if device not in cfg["gpu"] or Path(cfg["sdk"]).parents[1].name != "installed":
+        raise ValueError("Unexpected GPU or SDK")
     expected = dict(
         envs=rooms,
         seconds=seconds,
@@ -143,6 +158,10 @@ def validate(folder, case):
     trace = read_trial(path, cfg)
     if not all(np.isfinite(x).all() for x in trace.values()):
         raise ValueError("Nonfinite signal")
+    _, truth = schedule(case)
+    # Double-precision trig and different expression order only.
+    if not np.allclose(trace["truth"], truth, rtol=0, atol=1e-10):
+        raise ValueError("Reference disagrees with the assigned motion")
     hits = complete(trace, slice(None), trace["truth"][1:])
     for cut, key in ((0, "all_complete"), (45, "complete")):
         counts = [r[key] for r in result["quality"]["rows"]]
@@ -202,6 +221,7 @@ def summarize(tables, key, validated):
         base = dict(**key, scope=scope)
         available = present[:, :width]
         ages = age[:, :width][available]
+        host_ages = copy_age[:, :width][copy_present[:, :width]]
         core = joined(steady, delays[STEADY:], 1)
         tables["runs"].append(
             dict(
@@ -211,7 +231,12 @@ def summarize(tables, key, validated):
                 correct_appended=core["correct_done"] if key["record"] else None,
                 separation_min=separation[:, :width].min(),
                 separation_max=separation[:, :width].max(),
+                strict_copy_read_correct=int(
+                    (retained[:, :width] & (copy_age[:, :width] == 1)).sum()
+                ),
                 copy_read_correct=int(retained[:, :width].sum()),
+                copy_age_median=np.median(host_ages) if len(host_ages) else None,
+                copy_age_p95=np.percentile(host_ages, 95) if len(host_ages) else None,
                 copy_older=int(
                     ((copy_age[:, :width] > 1) & copy_present[:, :width]).sum()
                 ),
@@ -220,9 +245,13 @@ def summarize(tables, key, validated):
                 all_complete=int(values.sum()),
                 all_ready=int(values[delays[:, 0] <= PERIOD].sum()),
                 read_sets=available.size,
+                strict_read_correct=int(
+                    (reads[:, :width] & (age[:, :width] == 1)).sum()
+                ),
                 read_correct=int(reads[:, :width].sum()),
                 absent=int((~available).sum()),
                 older=int((ages > 1).sum()),
+                age_median=np.median(ages) if len(ages) else None,
                 age_p95=np.percentile(ages, 95) if len(ages) else None,
                 age_max=ages.max() if len(ages) else None,
             )
@@ -280,6 +309,8 @@ def contrasts(rows):
                 "correct_done",
                 "read_correct",
                 "copy_read_correct",
+                "strict_read_correct",
+                "strict_copy_read_correct",
             ):
                 denom = "read_sets" if field.endswith("read_correct") else "sets"
                 delta[field + "_pp"] = 100 * (row[field] - base[field]) / row[denom]
@@ -339,6 +370,20 @@ def collect(roots):
                 )
                 if differences:
                     raise ValueError(f"Signal mismatch: {differences}")
+                if case["rooms"] == 8 and (block not in anchors or n < 8):
+                    yaw, truth = schedule(case)
+                    for tick, listener in np.ndindex(yaw.shape):
+                        tables["schedule"].append(
+                            dict(
+                                block=block,
+                                seed=case["seed"],
+                                tick=tick,
+                                listener=listener,
+                                yaw_deg=yaw[tick, listener],
+                                source0_deg=truth[tick, listener, 0],
+                                source1_deg=truth[tick, listener, 1],
+                            )
+                        )
                 if block not in anchors or n < case["rooms"]:
                     anchors[block] = trace
                 summarize(tables, dict(**case, order=i), validated)

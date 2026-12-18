@@ -106,3 +106,10 @@ def test_missing_tick_is_not_dropped():
     x[3, 3] = x[2, 3]
     with pytest.raises(ValueError):
         validate_ticks(x, 4)
+
+
+def test_second_cycle_inverts_writer_order_in_every_position():
+    cases = list(design("elab1", 8))
+    for a, b in zip(cases[:32], cases[32:], strict=True):
+        assert a["rooms"] == b["rooms"] and a["record"] != b["record"]
+        assert a["seed"] != b["seed"]
