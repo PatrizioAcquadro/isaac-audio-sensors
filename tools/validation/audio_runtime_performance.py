@@ -20,6 +20,20 @@ from pathlib import Path
 from types import SimpleNamespace
 
 
+def runner_revision(root):
+    """Report the runner checkout only. An extracted kit may sit inside another repo."""
+    if not (root / ".git").exists() or not shutil.which("git"):
+        return {"branch": None, "commit": None}
+    return {
+        "branch": subprocess.check_output(
+            ["git", "branch", "--show-current"], cwd=root, text=True
+        ).strip(),
+        "commit": subprocess.check_output(
+            ["git", "rev-parse", "HEAD"], cwd=root, text=True
+        ).strip(),
+    }
+
+
 def distribution(values):
     """Linear percentiles, retaining sample count and maximum for finite runs."""
     ordered = sorted(values)
@@ -1392,12 +1406,7 @@ def main():
             evidence.update(
                 sdk_import=str(module),
                 sdk_version=isaac_audio_sensors.__version__,
-                branch=subprocess.check_output(
-                    ["git", "branch", "--show-current"], text=True
-                ).strip(),
-                commit=subprocess.check_output(
-                    ["git", "rev-parse", "HEAD"], text=True
-                ).strip(),
+                **runner_revision(root),
                 gpu=torch.cuda.get_device_name(),
                 torch=torch.__version__,
                 cuda=torch.version.cuda,

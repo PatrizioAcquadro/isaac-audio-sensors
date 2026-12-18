@@ -397,3 +397,13 @@ counts and separated paced timing from joint listener success.
 
 Checked 63 pages and 699 links, complete index coverage, raw sources and
 whitespace. Host suites passed 689 default, 464 integration and 56 release tests.
+
+## 2026-12-18 — update: Run the timing probe from an archive
+
+The indoor timing runner now checks its own checkout and leaves Git
+fields null in an extracted package. The installed SDK import guard
+remains active. Checked checkout and nested archive behavior.
+
+## 2026-12-18 — lint: Archive instructions
+
+Checked the benchmark guide, 63 pages, 699 links, index, raw inputs and whitespace.

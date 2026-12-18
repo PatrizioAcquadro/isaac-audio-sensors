@@ -28,7 +28,10 @@ PYTHONPATH="$PWD" "$py" tools/validation/indoor_runtime_quality.py \
 
 For checkout replay, use `PYTHONPATH="$PWD/src:$PWD"`. The wheel and development
 tree both say 3.0.0. Identify them by the actual import location, wheel hash and
-source revision. The replay checks PCM against the scoring archive, array order,
+source revision. The report's branch and commit describe the runner checkout.
+They are null for an extracted source archive or when Git is unavailable.
+Record the wheel identity separately, including when using `--sdk-root`.
+The replay checks PCM against the scoring archive, array order,
 60 Hz ticks, 10 Hz readouts, planar masks, returned bearings and the reset
 prefix. It repeats scalar inference on the mixture, compares it to saved CUDA
 observations and recalculates quality. Timing comes from the live report.

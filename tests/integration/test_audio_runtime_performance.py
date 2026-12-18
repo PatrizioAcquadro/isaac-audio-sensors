@@ -11,9 +11,14 @@ from tools.validation.audio_runtime_performance import (
     defer_full_collection,
     distribution,
     onsets,
+    runner_revision,
     summarize,
     window_work,
 )
+
+
+def test_extracted_runner_does_not_claim_caller_checkout(tmp_path):
+    assert runner_revision(tmp_path) == {"branch": None, "commit": None}
 
 
 def rows():
