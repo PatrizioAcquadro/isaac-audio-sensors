@@ -15,19 +15,18 @@ from tools.validation import lab_perception as scoring
 from tools.validation.indoor_runtime_quality import channel_power
 from tools.validation.lab_perception import FS, HOP, direction
 from tools.validation.motion_response import cue_responses
-from tools.validation.phase5.common import attempt, check_attempts, read, save
+from tools.validation.phase5.common import (
+    SENTENCES,
+    attempt,
+    check_attempts,
+    read,
+    save,
+    voice_group,
+)
 from tools.validation.phase5.signals import CENTER, POSITIONS, render
 
 ARMS = ("unfiltered", "filtered", "wpe", "adaptive", "adaptive-yaw")
 MOTIONS = ("static", "source", "rotation", "joint")
-SENTENCES = [
-    ("slt", "The blue train left the station as the first light reached the river"),
-    ("awb", "Four apple trees stand behind the old school building across the park"),
-    ("rms", "Heavy rain is likely this evening so please bring your umbrella"),
-    ("kal", "There is a yellow bicycle near the wooden bridge on the northern trail"),
-    ("awb", "Every morning the birds start singing before the sun has risen"),
-    ("slt", "Bring your favorite book to the library when you return from the market"),
-]
 
 
 def speech(path, index, clip=None):
@@ -243,7 +242,8 @@ def main():
         read(args.clips)
         if args.clips
         else [
-            dict(cluster=f"flite-{i}", clips=[None, None]) for i in range(args.examples)
+            dict(cluster=voice_group(i), clips=[None, None])
+            for i in range(args.examples)
         ]
     )
     if args.clips:

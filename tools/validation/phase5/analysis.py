@@ -8,7 +8,7 @@ from pathlib import Path
 
 import numpy as np
 
-from tools.validation.phase5.common import read
+from tools.validation.phase5.common import read, voice_group
 
 
 def ratio(x, n):
@@ -19,6 +19,16 @@ def p95(values):
     return float(np.percentile(values, 95)) if values else None
 
 
+def complete(r):
+    return bool(
+        r["exact"]
+        and r["fully_resolvable"]
+        and r["available"]
+        and not r.get("unresolved_observation_count", 0)
+        and not r.get("observations_truncated", 0)
+    )
+
+
 def summary(rows):
     resolved = [r for r in rows if r["fully_resolvable"]]
     active = [r for r in resolved if r["received_count"]]
@@ -26,18 +36,11 @@ def summary(rows):
     pairs = [r for r in active if r["expected"] == 2]
     matched = [e for r in resolved for e in r["errors"] if e <= 20 + 1e-12]
 
-    def complete(r):
-        return (
-            r["exact"]
-            and not r.get("unresolved_observation_count", 0)
-            and not r.get("observations_truncated", 0)
-        )
-
     def gap(r):
         return r["fully_resolvable"] and r["received_count"] > 0 and not complete(r)
 
     runs = [len(list(g)) for failed, g in groupby(rows, key=gap) if failed]
-    good = sum(bool(complete(r)) for r in active)
+    good = sum(complete(r) for r in active)
     return dict(
         windows=len(rows),
         active=len(active),
@@ -91,16 +94,16 @@ def live(folder):
     onsets = q["live"]["direction_onset_responses"]
     delays = [r["response_delay_ms"] for r in onsets]
     wall = [r["scheduled_response_ms"] for r in m["onsets"]]
+    joint = sum(
+        complete(r) and r["received_count"] > 0 and r["completion_delay_ms"] <= 100
+        for r in rows[7:]
+    )
     return dict(
         **common,
         **{"all_" + k: v for k, v in summary(rows).items()},
         **latency,
-        joint=sum(
-            r["exact"] is True
-            and r["received_count"] > 0
-            and r["completion_delay_ms"] <= 100
-            for r in rows[7:]
-        ),
+        joint=joint,
+        joint_rate=ratio(joint, common["active"]),
         startup_s=report["startup_to_measurement_s"],
         app_s=report["app_startup_s"],
         frames=m["camera_frames"][0],
@@ -178,11 +181,16 @@ def mae(found, expected):
     return float(np.mean(errors)) if errors else None
 
 
+def level_mae(found, expected):
+    """Channel 0 sets the reference level, so its residual is zero by construction."""
+    return mae(found[1:], expected[1:])
+
+
 def external(folder):
     rows = read(folder / "rows.json")
     result = {}
-    for key in ("level", "delay"):
-        differences = [mae(r[key], r["geometry"][key]) for r in rows]
+    for key, metric in (("level", level_mae), ("delay", mae)):
+        differences = [metric(r[key], r["geometry"][key]) for r in rows]
         result[key + "_mae"] = np.mean([v for v in differences if v is not None])
     return dict(
         **result,
@@ -212,12 +220,13 @@ def physical(folder):
             sensitivity_max=max(mae(delay, g["delay"]) for g in checks["sensitivity"])
             if any(v is not None for v in delay)
             else None,
-            level_mae=mae(np.subtract(db, db[0]), checks["nominal"]["level"]),
+            level_mae=level_mae(np.subtract(db, db[0]), checks["nominal"]["level"]),
         )
 
 
 def collect(root):
     tables = defaultdict(list)
+    examples = {}
     for path in sorted(root.rglob("attempt.json")):
         folder = path.parent
         row = read(path)
@@ -239,6 +248,16 @@ def collect(root):
         if study == "D":
             tables["scaling"].append({**row, **scale(folder / "run")})
         if study == "B":
+            if row["condition"] != "cues":
+                if batch not in examples:
+                    examples[batch] = read(root / batch / "examples.json")
+                idx = row["example"]
+                source = examples[batch][idx]
+                if source["cluster"] != row["cluster"]:
+                    raise ValueError("Example and replay disagree on source group")
+                if source["clips"] == [None, None]:
+                    # Also repair historical grouping in derived tables only.
+                    row = dict(row, cluster=voice_group(idx))
             data = read(folder / "result.json")
             rows = data["rows"]
             onset = data["onsets"]
@@ -264,6 +283,9 @@ def collect(root):
                     dict(
                         **row,
                         **cue,
+                        complete_missing=cue["complete_ms"] is None,
+                        complete_after_offset=cue["complete_ms"] is not None
+                        and cue["complete_ms"] > last - first,
                         miss=response is None,
                         after_offset=response is not None and response > last - first,
                     )
@@ -287,7 +309,8 @@ def paired_interval(differences):
     if not n:
         return dict(clusters=0)
     low = high = None
-    if n >= 2:
+    # Three-example cells and the two development placements are descriptive.
+    if n > 3:
         rng = np.random.default_rng(501)
         draws = rng.choice(means, (10000, n)).mean(axis=1)
         low, high = np.percentile(draws, [2.5, 97.5])
@@ -321,7 +344,11 @@ def contrasts(table, row):
 
 def paired(tables):
     specs = {
-        "live": ("camera seconds", "rep", "rate hz scheduled_p95_ms processing_p95_ms"),
+        "live": (
+            "camera seconds",
+            "rep",
+            "rate joint_rate hz scheduled_p95_ms processing_p95_ms",
+        ),
         "scaling": ("room envs seconds", "rep", "hz aggregate work_p95_ms rate"),
         "motion": (
             "room motion condition",
@@ -356,6 +383,8 @@ def paired(tables):
                         continue
                     info = dict(table=table, **dict(key), arm=arm, reference=ref)
                     cluster = r.get("cluster", identity)
+                    if cluster != base.get("cluster", identity):
+                        raise ValueError("Paired inputs have different clusters")
                     for field in metrics.split():
                         if r[field] is None or base[field] is None:
                             continue
