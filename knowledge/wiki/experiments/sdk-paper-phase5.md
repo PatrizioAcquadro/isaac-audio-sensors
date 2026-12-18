@@ -138,3 +138,60 @@ reset. Stop the affected backend on isolation, invalid measurements or
 resource failure. Report quality separately from validity. Unpaced rates
 measure throughput without a delivery deadline. They do not estimate policy
 training speed.
+
+## Motion, speech and brief cues
+
+```bash
+# Install the room extra. Use FFmpeg with the Flite source filter.
+"$LAB_PY" -m tools.validation.phase5.motion build/pilot/speech --examples 3
+# Optional alternative for other development inputs
+"$LAB_PY" -m tools.validation.phase5.motion build/pilot/clips --clips build/pairs.json
+```
+
+The [motion driver](../../../tools/validation/phase5/motion.py) generates
+three distinct utterance pairs. The optional JSON file instead contains
+a list of objects like `{"cluster":"pair1","clips":["voice1.wav","voice2.wav"]}`.
+Use distinct mono 16 kHz WAVs of at least two seconds. Paths resolve from
+the checkout. Reused material must have the same cluster. Keep all conditions
+for each pair together. The synthetic voices can recur across pairs, so the
+pilot does not estimate speaker generalization.
+
+Each example crosses analytic free field and a fixed six-wall Geometry room
+with four motions and three speech conditions. The first source starts at
+0.6 s, the second at 0.9 s. Each emits one second, pauses, resumes at 2 s
+and stops at 3 s. RMS before attenuation is 0.045 over the source excerpt.
+Use one voice, both at equal level or both with the second at −9 dB. At
+1.7 m horizontal range, vary source azimuth by up to 28° and receiver yaw
+by up to 85°, individually and together. Update poses at 60 Hz. The two
+additional eight-second joint-motion probes use the public nine-burst
+schedule. Keep activation at restart, missed bursts, correct responses
+after offset and quiet-gap detections separate.
+
+For each source independently render the mixture contribution and the direct
+component. Mix linearly and add the same seeded −65 dBFS channel noise for all
+conditions of a scene. The 100 ms reference bin uses maximum per-channel
+mean square. A source is present above noise and resolvable if its direct
+component is also above noise. Tails with any present but unresolved source
+are excluded from set accuracy. Quiet bins count false activations and
+extra estimates. The scheduled track count in the archive includes pauses
+and is never a reference for audibility. Score bearings at the current
+endpoint, without reassigning a late answer to an earlier direction.
+
+Each estimator receives only the identical four-channel mixture and local
+geometry. The assisted estimator additionally receives per-sample receiver
+yaw held over each tick. Gate all arms with the same causal −60 dBFS Auditok
+detector in 100 ms hops. Use Core estimators directly so adaptive onset
+overrides cannot change that gate. Compare unfiltered and 0.98 coherence
+200 ms fits, 750 ms WPE, and the two adaptive 200 ms fits with up to 1.6 s
+of past evidence. Use the SDK's [Pyroomacoustics SRP-PHAT adapter](../../../src/isaac_audio_sensors/core/plugins/pyroomacoustics.py)
+with 200 ms and its fixed one-direction model only on the 24 single-voice
+episodes. No estimator sees the true count. The first eligible endpoints
+are 0.2 s or 0.8 s with WPE.
+
+Use the [shared assignment](../../../tools/validation/lab_perception.py).
+Maximize one-to-one hits within 20° and then minimize angular cost. All
+references must match without extras for a complete set. A wrong angle
+counts as a miss and an extra. Warm-up and uncertain counts cannot pass.
+Report matched-only angular p95, longest continuous incomplete active span,
+and onsets not answered during the same source segment. Weak recall is the
+fraction of two-resolvable-voice endpoints with a hit on the second source.
