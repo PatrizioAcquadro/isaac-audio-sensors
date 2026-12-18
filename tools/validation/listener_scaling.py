@@ -179,7 +179,11 @@ def _store_fields(trace, fields, row, count):
         for key, value in group:
             end = start + value.numel()
             if key not in trace:
-                trace[key] = np.empty((count, *value.shape), values.dtype)
+                # Large NumPy allocations can request huge pages on Linux.
+                # Avoid synchronous compaction as the timed trace grows.
+                trace[key] = torch.empty(
+                    (count, *value.shape), dtype=value.dtype, device="cpu"
+                ).numpy()
             trace[key][row] = values[start:end].reshape(value.shape)
             start = end
 
