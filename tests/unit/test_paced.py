@@ -160,3 +160,124 @@ def test_interleaved_profiles_keep_inputs_and_balance_rate_order(tmp_path):
         args[args.index("--camera-hz") + 1] = "15"
         assert args == command(b, "here")
         assert dict(a, observation_hz=20, camera_hz=15) == b
+
+
+def test_lower_rate_reads_use_observation_poses_and_episode_ids():
+    from tools.validation.phase5.deadlines import latest
+
+    # 23 observations at ticks 3, 6, ..., 69. The two queries are at 66 and 69.
+    trace = tiny_trace(23)
+    trace["truth"] = np.zeros((70, 1, 2))
+    trace["truth"][[66, 69]] = [19, 100]
+    trace["episode_id"] = np.zeros((69, 1), int)
+    trace["episode_id"][67:] = 1
+    due = np.arange(1, 24) * 50.0
+    hits, present, age = latest(trace, due + 50, due, 20)
+    assert hits[:, 0].tolist() == present[:, 0].tolist() == [True, False]
+    assert age[:, 0].tolist() == [1, 1]
+
+
+def test_lower_rate_separates_observation_and_waveform_deadlines():
+    from collections import defaultdict
+
+    from tools.validation.phase5.deadlines import PERIOD, summarize
+
+    trace = tiny_trace(24)
+    trace["truth"] = np.repeat(trace["truth"][:1], 73, axis=0)
+    trace["episode_id"] = np.zeros((72, 1))
+    ticks = np.tile(np.arange(1, 73)[:, None] * PERIOD, (1, 7))
+    ticks[62::3, 3:6] += np.array(
+        [[49, 50, 51], [51, 52, 53], [49, 50, 50], [12, 13, 14]]
+    )
+    obs = ticks[2::3]
+    delays = obs[:, 3:6] - obs[:, 6:7]
+    cfg = dict(hz=20, camera_hz=15, envs=1, gpu="test", startup_s=1)
+    result = dict(
+        renders=18,
+        hz=20,
+        timing_pass=False,
+        quality=dict(all_pass=True),
+        realtime=False,
+        close_ms=0,
+        backlog=0,
+        drift=0,
+        over100=0,
+        sdk=dict(p95=1),
+        copy=dict(p95=1),
+        record=dict(p95=1),
+    )
+    tables = defaultdict(list)
+    summarize(
+        tables,
+        dict(record=True),
+        (cfg, result, trace, np.ones((24, 1), bool), ticks, delays),
+    )
+    run = tables["runs"][0]
+    assert (run["sets"], run["read_sets"], run["physics_ticks"]) == (4, 3, 12)
+    assert (run["ready"], run["copied"], run["done"], run["finished_1tick"]) == (
+        3,
+        3,
+        2,
+        9,
+    )
+    assert sum(t["complete_fixed"] is None for t in tables["ticks"]) == 48
+    assert [
+        r["sets"]
+        for r in tables["sweep"]
+        if r["periods"] == 1 and r["scope"] == "fixed"
+    ] == [4, 1, 3]
+
+
+def test_lower_rate_checks_render_phase_and_all_append_ticks(tmp_path):
+    import pytest
+
+    from tools.validation.phase5.deadlines import PERIOD, check_sidecars, schedule
+    from tools.validation.phase5.paced import lower_rate
+
+    case = lower_rate(list(design("elab3", 1, 3)))[0]
+    yaw = np.radians(schedule(case)[0][1:] / 2)
+    np.save(
+        tmp_path / "receiver_wz.npy",
+        np.stack([np.cos(yaw), np.sin(yaw)], axis=2).astype("float32"),
+    )
+    frames = np.arange(1, 46)
+    path = tmp_path / "renders.csv"
+    np.savetxt(path, np.column_stack([frames * 4, frames]), delimiter=",")
+    ticks = np.tile(np.arange(1, 181)[:, None] * PERIOD, (1, 7))
+    ticks[::3, 5] += 10.0
+    result = dict(copied=dict(n=40, p95=0), append_all_ticks=dict(n=120, p95=10))
+    check_sidecars(tmp_path, case, result, ticks)
+    result["append_all_ticks"]["n"] = 40
+    with pytest.raises(ValueError, match="append_all_ticks"):
+        check_sidecars(tmp_path, case, result, ticks)
+    np.savetxt(path, np.column_stack([frames * 4 - 1, frames]), delimiter=",")
+    with pytest.raises(ValueError, match="Render ticks"):
+        check_sidecars(tmp_path, case, result, ticks)
+
+
+def test_common_poses_charge_both_budgets_and_reject_changed_audio():
+    import pytest
+
+    from tools.validation.phase5.matched import ACQUISITION, paired_rates
+
+    def sample(stride):
+        trace = {k: np.zeros((66, 4)) for k in ACQUISITION}
+        hits = np.zeros((66 // stride, 4), bool)
+        hits[63 // stride - 1] = True
+        delays = np.full((66 // stride, 3), 51.0)
+        delays[63 // stride - 1] = [16, 17, 50]
+        return None, None, trace, hits, np.empty((66, 7)), delays
+
+    a, b = sample(1), sample(3)
+    b[3][-1, 0] = True
+    b[3][-2, 1] = False
+    counts = paired_rates(a, b)
+    assert counts["sets"] == 8
+    assert counts["lost"] == counts["gained"] == 1
+    assert counts["fast_ready_1tick"] == 4
+    assert counts["slow_ready_1tick"] == 3
+    assert counts["fast_copied_1tick"] == 0
+    assert counts["slow_done_3ticks"] == 3
+    b[2]["pcm"][0, 0] = 0.01
+    with pytest.raises(ValueError, match="pcm"):
+        paired_rates(a, b)

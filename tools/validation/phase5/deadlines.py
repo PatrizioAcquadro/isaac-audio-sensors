@@ -8,7 +8,7 @@ from pathlib import Path
 import numpy as np
 
 from tools.validation.phase5.common import read
-from tools.validation.phase5.paced import HOSTS, WORKERS, design, probe
+from tools.validation.phase5.paced import HOSTS, WORKERS, design, lower_rate, probe
 
 PERIOD = 1000 / 60
 STEADY = 60
@@ -35,14 +35,15 @@ def complete(trace, index, truth):
     return valid & (inside(truth) | inside(truth[..., ::-1]))
 
 
-def latest(trace, ready, due):
+def latest(trace, ready, due, hz=60):
     """Read at the next scheduled tick, without looking beyond the prior batch."""
-    query = np.arange(STEADY + 1, len(due))
+    stride = 60 // hz
+    query = np.arange(hz + 1, len(due))
     last = np.minimum(query - 1, np.searchsorted(ready, due[query], side="right") - 1)
     index = last.clip(min=0)
-    episode = trace["episode_id"]
+    episode = trace["episode_id"][stride - 1 :: stride]
     present = (last[:, None] >= 0) & (episode[index] == episode[query])
-    hits = complete(trace, index, trace["truth"][query + 1]) & present
+    hits = complete(trace, index, trace["truth"][(query + 1) * stride]) & present
     age = np.broadcast_to((query - last)[:, None], hits.shape)
     return hits, present, age
 
@@ -54,11 +55,11 @@ def streak(late):
     )
 
 
-def joined(hits, delays, budget):
+def joined(hits, delays, budget, period=PERIOD):
     """One completion time per tick. The joint denominator includes misses."""
     row = dict(sets=hits.size, complete=int(hits.sum()), batches=len(hits))
     for stage, elapsed in zip(STAGES, delays.T, strict=True):
-        within = elapsed <= budget * PERIOD
+        within = elapsed <= budget * period
         row[stage] = int(within.sum())
         row["correct_" + stage] = int(hits[within].sum())
     return row
@@ -91,7 +92,35 @@ def schedule(case):
     return yaw, truth
 
 
-def validate(folder, case):
+def check_sidecars(path, case, result, ticks):
+    """Verify stored yaw, render cadence and the two distinct capture clocks."""
+    yaw = np.radians(schedule(case)[0][1:] / 2)
+    expected = np.stack([np.cos(yaw), np.sin(yaw)], axis=2).astype("float32")
+    if not np.array_equal(np.load(path / "receiver_wz.npy"), expected):
+        raise ValueError("Receiver yaw differs from schedule")
+    rate = case.get("camera_hz", 30)
+    frames = np.arange(1, case["seconds"] * rate + 1)
+    if not np.array_equal(
+        np.loadtxt(path / "renders.csv", delimiter=","),
+        np.column_stack([(60 // rate) * frames, frames]),
+    ):
+        raise ValueError("Render ticks differ from schedule")
+    stride = 60 // case.get("observation_hz", 60)
+    copy = ticks[STEADY + stride - 1 :: stride]
+    checks = [("copied", copy, 4)]
+    if case["record"]:
+        checks.append(("append_all_ticks", ticks[STEADY:], 5))
+    elif result["append_all_ticks"] is not None:
+        raise ValueError("Unexpected WAV timing with recording disabled")
+    for key, samples, col in checks:
+        values = samples[:, col] - samples[:, 6]
+        if result[key]["n"] != len(values) or not np.isclose(
+            np.percentile(values, 95), result[key]["p95"], rtol=0, atol=1e-5
+        ):
+            raise ValueError(f"Incorrect {key} clock")
+
+
+def validate(folder, case, *, sidecars=False):
     import soundfile as sf
     from tools.validation.listener_parity import read_trial
 
@@ -100,18 +129,21 @@ def validate(folder, case):
     cfg = read(run / "config.json")
     result = read(path / "result.json")
     rooms, seconds = case["rooms"], case["seconds"]
+    hz = case.get("observation_hz", 60)
+    camera_hz = case.get("camera_hz", 30)
+    stride = 60 // hz
     device = {"elab1": "RTX 4090", "elab3": "RTX 3090"}[case["host"]]
     if device not in cfg["gpu"] or Path(cfg["sdk"]).parents[1].name != "installed":
         raise ValueError("Unexpected GPU or SDK")
     expected = dict(
         envs=rooms,
         seconds=seconds,
-        hz=60,
+        hz=hz,
         mics=4,
         sources=2,
         native=True,
         camera="shared",
-        camera_hz=30,
+        camera_hz=camera_hz,
         record=case["record"],
         isolate=True,
         probe="broadband",
@@ -137,7 +169,7 @@ def validate(folder, case):
         and result["worker_count"] == rooms
     ):
         raise ValueError("Invalid launch, isolation, delivery or GPU measurement")
-    frames = seconds * 30
+    frames = seconds * camera_hz
     camera = np.loadtxt(path / "camera0.csv", delimiter=",")
     if (
         result["renders"] != frames
@@ -162,18 +194,21 @@ def validate(folder, case):
     # Double-precision trig and different expression order only.
     if not np.allclose(trace["truth"], truth, rtol=0, atol=1e-10):
         raise ValueError("Reference disagrees with the assigned motion")
-    hits = complete(trace, slice(None), trace["truth"][1:])
-    for cut, key in ((0, "all_complete"), (45, "complete")):
+    hits = complete(trace, slice(None), trace["truth"][stride::stride])
+    for cut, key in ((0, "all_complete"), (int(0.75 * hz), "complete")):
         counts = [r[key] for r in result["quality"]["rows"]]
         if not np.array_equal(hits[cut:].sum(0), counts):
             raise ValueError("Independent bearing score disagrees with runner")
     ticks = np.loadtxt(path / "ticks.csv", delimiter=",")
     validate_ticks(ticks, seconds * 60)
-    delays = ticks[:, 3:6] - ticks[:, 6:7]
-    if (delays[STEADY:, 0] > PERIOD).sum() != result["late"]:
+    if sidecars or hz != 60 or "copied" in result:
+        check_sidecars(path, case, result, ticks)
+    obs = ticks[stride - 1 :: stride]
+    delays = obs[:, 3:6] - obs[:, 6:7]
+    if (delays[hz:, 0] > 1000 / hz).sum() != result["late"]:
         raise ValueError("Late count disagrees with runner")
     for i, key in ((0, "scheduled"), (2, "full")):
-        if abs(np.percentile(delays[STEADY:, i], 95) - result[key]["p95"]) > 1e-5:
+        if abs(np.percentile(delays[hz:, i], 95) - result[key]["p95"]) > 1e-5:
             raise ValueError("Scheduled p95 disagrees with runner")
     return cfg, result, trace, hits, ticks, delays
 
@@ -191,10 +226,17 @@ def validate_ticks(ticks, n):
 
 def summarize(tables, key, validated):
     cfg, result, trace, hits, ticks, delays = validated
-    reads, present, age = latest(trace, ticks[:, 3], ticks[:, 6])
-    retained, copy_present, copy_age = latest(trace, ticks[:, 4], ticks[:, 6])
-    separation = np.abs((np.diff(trace["truth"][1:], axis=2) + 180) % 360 - 180)
-    due = np.arange(1, len(ticks) + 1) % 2 == 0
+    hz = cfg["hz"]
+    stride = 60 // hz
+    period = 1000 / hz
+    obs = ticks[stride - 1 :: stride]
+    reads, present, age = latest(trace, obs[:, 3], obs[:, 6], hz)
+    retained, copy_present, copy_age = latest(trace, obs[:, 4], obs[:, 6], hz)
+    separation = np.abs(
+        (np.diff(trace["truth"][stride::stride], axis=2) + 180) % 360 - 180
+    )
+    due = np.arange(1, len(ticks) + 1) % (60 // cfg["camera_hz"]) == 0
+    camera_obs = due[stride - 1 :: stride]
     meta = dict(
         gpu=cfg["gpu"],
         frames=result["renders"],
@@ -211,18 +253,26 @@ def summarize(tables, key, validated):
         copy_p95=result["copy"]["p95"],
         append_p95=result["record"]["p95"] if key["record"] else None,
     )
-    for stage, elapsed in zip(STAGES, delays[STEADY:].T, strict=True):
-        meta[stage + "_late_streak"] = streak(elapsed > PERIOD)
+    if hz != 60:
+        # Append still runs at 60 Hz. Keep its per-physics-tick check separate.
+        all_done = ticks[STEADY:, 5] - ticks[STEADY:, 6]
+        meta.update(
+            physics_ticks=len(all_done),
+            finished_1tick=int((all_done <= PERIOD).sum()),
+            all_done_p95=np.percentile(all_done, 95),
+        )
+    for stage, elapsed in zip(STAGES, delays[hz:].T, strict=True):
+        meta[stage + "_late_streak"] = streak(elapsed > period)
         for q in (50, 95, 99):
             meta[f"{stage}_p{q}"] = np.percentile(elapsed, q)
     for scope, width in (("fixed", 4), ("all", cfg["envs"])):
         values = hits[:, :width]
-        steady = values[STEADY:]
+        steady = values[hz:]
         base = dict(**key, scope=scope)
         available = present[:, :width]
         ages = age[:, :width][available]
         host_ages = copy_age[:, :width][copy_present[:, :width]]
-        core = joined(steady, delays[STEADY:], 1)
+        core = joined(steady, delays[hz:], 1, period)
         tables["runs"].append(
             dict(
                 **base,
@@ -243,7 +293,7 @@ def summarize(tables, key, validated):
                 copy_absent=int((~copy_present[:, :width]).sum()),
                 all_sets=values.size,
                 all_complete=int(values.sum()),
-                all_ready=int(values[delays[:, 0] <= PERIOD].sum()),
+                all_ready=int(values[delays[:, 0] <= period].sum()),
                 read_sets=available.size,
                 strict_read_correct=int(
                     (reads[:, :width] & (age[:, :width] == 1)).sum()
@@ -257,28 +307,29 @@ def summarize(tables, key, validated):
             )
         )
         for phase, select in (
-            ("both", np.ones(len(due), bool)),
-            ("camera", due),
-            ("between", ~due),
+            ("both", np.ones(len(obs), bool)),
+            ("camera", camera_obs),
+            ("between", ~camera_obs),
         ):
-            keep = select[STEADY:]
+            keep = select[hz:]
             for budget in (1, 2, 3):
                 tables["sweep"].append(
                     dict(
                         **base,
                         phase=phase,
                         periods=budget,
-                        **joined(steady[keep], delays[STEADY:][keep], budget),
+                        **joined(steady[keep], delays[hz:][keep], budget, period),
                     )
                 )
-    for i, (row, batch) in enumerate(zip(delays, hits, strict=True)):
+    for i, row in enumerate(ticks[:, 3:6] - ticks[:, 6:7]):
+        batch = hits[i // stride] if (i + 1) % stride == 0 else None
         tables["ticks"].append(
             dict(
                 **key,
                 tick=i + 1,
                 camera_due=bool(due[i]),
-                complete_fixed=int(batch[:4].sum()),
-                complete_all=int(batch.sum()),
+                complete_fixed=int(batch[:4].sum()) if batch is not None else None,
+                complete_all=int(batch.sum()) if batch is not None else None,
                 ready_ms=row[0],
                 copied_ms=row[1],
                 done_ms=row[2],
@@ -319,7 +370,7 @@ def contrasts(rows):
             yield delta
 
 
-def collect(roots):
+def collect(roots, *, low=False, sidecars=False):
     tables = defaultdict(list)
     anchors = {}
     spec = None
@@ -328,9 +379,10 @@ def collect(roots):
         plan = read(root / "plan.json")
         host, seconds = plan[0]["host"], plan[0]["seconds"]
         blocks = len(plan) // 8
+        expected = list(design(host, blocks, seconds))
         if (
             host in seen
-            or plan != list(design(host, blocks, seconds))
+            or plan != (lower_rate(expected) if low else expected)
             or spec not in (None, (blocks, seconds))
         ):
             raise ValueError("Duplicated host or unmatched design")
@@ -374,8 +426,10 @@ def collect(roots):
                 if row["start"] < prior_stop or row["exit"] != 0:
                     raise ValueError("Overlapping or unsuccessful launch")
                 prior_stop = row["start"] + row["gpu_s"]
-                validated = validate(folder, case)
-                trace = validated[2]
+                validated = validate(folder, case, sidecars=sidecars)
+                cfg, result, trace = validated[:3]
+                if result["realtime"] != (row["status"] == "measured"):
+                    raise ValueError("Attempt status disagrees with joint gate")
                 block = case["block"]
                 anchor = anchors.get(block, trace)
                 n = min(anchor["pcm"].shape[1], case["rooms"])
@@ -404,10 +458,29 @@ def collect(roots):
                         )
                 if block not in anchors or n < case["rooms"]:
                     anchors[block] = trace
-                summarize(tables, dict(**case, order=i, attempt=folder.name), validated)
+                key = dict(**case, order=i, attempt=folder.name)
+                if sidecars or low:
+                    key.update(observation_hz=cfg["hz"], camera_hz=cfg["camera_hz"])
+                    for listener, q in enumerate(result["quality"]["rows"]):
+                        onset0, onset1 = q["onset_ticks"]
+                        tables["quality"].append(
+                            dict(
+                                **key,
+                                listener=listener,
+                                complete=q["complete"],
+                                total=q["total"],
+                                max_gap_ticks=q["max_gap_ticks"],
+                                onset0=onset0,
+                                onset1=onset1,
+                                misses=q["misses"],
+                                extras=q["extras"],
+                                passed=q["passed"],
+                            )
+                        )
+                summarize(tables, key, validated)
             except (ValueError, KeyError, OSError, IndexError) as exc:
                 info.update(status="audit_failed", error=str(exc))
-    if seen != set(HOSTS):
+    if seen != ({"elab3"} if low else set(HOSTS)):
         raise ValueError("Supply one plan per host")
     tables["paired"] = list(contrasts(tables["runs"]))
     return tables
@@ -415,11 +488,22 @@ def collect(roots):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("elab1", type=Path)
+    parser.add_argument("elab1", type=Path, nargs="?", help="Omit for --lower-rate")
+    parser.add_argument(
+        "--lower-rate", action="store_true", help="Audit the separate eLab3 20/15 grid"
+    )
+    parser.add_argument(
+        "--sidecars",
+        action="store_true",
+        help="Require yaw, render and host-copy records",
+    )
     parser.add_argument("elab3", type=Path)
     parser.add_argument("out", type=Path)
     args = parser.parse_args()
-    tables = collect([args.elab1, args.elab3])
+    if args.lower_rate != (args.elab1 is None):
+        parser.error("Use both hosts for 60/30 and only eLab3 for --lower-rate")
+    roots = [args.elab3] if args.lower_rate else [args.elab1, args.elab3]
+    tables = collect(roots, low=args.lower_rate, sidecars=args.sidecars)
     args.out.mkdir(parents=True)
     for name, rows in tables.items():
         if not rows:

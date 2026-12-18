@@ -6,8 +6,6 @@ import socket
 from collections import defaultdict
 from pathlib import Path
 
-import numpy as np
-
 from tools.validation.phase5.common import attempt, check_attempts, read, save
 from tools.validation.phase5.paced import design, launch
 
@@ -15,7 +13,7 @@ from tools.validation.phase5.paced import design, launch
 def audit(control, out, cases, report):
     from tools.validation.listener_parity import compare_fields
 
-    from tools.validation.phase5.deadlines import schedule, summarize, validate
+    from tools.validation.phase5.deadlines import summarize, validate
 
     if read(out / "plan.json") != list(cases.values()):
         raise ValueError("Wrong endpoint plan")
@@ -28,24 +26,8 @@ def audit(control, out, cases, report):
         ):
             raise ValueError(f"Invalid attempt {folder}")
         original = validate(control / folder.name, case)
-        new = validate(folder, case)
+        new = validate(folder, case, sidecars=True)
         compared = compare_fields(original[2], new[2])
-        path = folder / "run/paced0"
-        yaw = np.radians(schedule(case)[0][1:] / 2)
-        expected = np.stack([np.cos(yaw), np.sin(yaw)], axis=2).astype("float32")
-        np.testing.assert_array_equal(np.load(path / "receiver_wz.npy"), expected)
-        frames = np.arange(1, case["seconds"] * 30 + 1)
-        np.testing.assert_array_equal(
-            np.loadtxt(path / "renders.csv", delimiter=","),
-            np.column_stack([2 * frames, frames]),
-        )
-        for key, column in (("copied", 1), ("append_all_ticks", 2)):
-            np.testing.assert_allclose(
-                new[1][key]["p95"],
-                np.percentile(new[5][60:, column], 95),
-                rtol=0,
-                atol=1e-5,
-            )
         if compared["failed"]:
             raise ValueError(f"Replay tolerance exceeded in {folder}: {compared}")
         summarize(
