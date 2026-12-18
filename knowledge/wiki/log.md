@@ -378,3 +378,15 @@ reproduction commands. Reserved evaluation remains closed.
 Checked 64 pages and 702 internal links, index coverage, scope, raw
 preservation, paths, commands, figures, version boundaries and whitespace.
 The restored pilot reproduced all six tables and three figure pairs.
+
+## 2026-12-18 — experiment: Candidate repeat and lower observation rate
+Recorded all 72 development launches on the installed candidate, including
+51 timing failures. Compared identical scheduled inputs across builds,
+loads, WAV settings and shared observation endpoints. Documented the eLab3
+short-run limit and separate sustained failures. Evaluation remains sealed.
+
+## 2026-12-18 — lint: Candidate repeat and commands
+Checked 64 pages and 707 links, index coverage, source preservation,
+commands, paired counts and revision boundaries. The restored evidence
+reproduced 16 CSVs and four figure pairs. The review bundle regenerated
+the eight figure files and five report tables.

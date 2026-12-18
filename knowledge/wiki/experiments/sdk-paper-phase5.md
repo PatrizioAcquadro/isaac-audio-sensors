@@ -3,10 +3,12 @@
 These pilots exercise the [matched comparison plan](../decisions/publication-roadmap.md#phase-5-run-matched-comparisons-on-dec-2528).
 All inputs are development inputs. No physical acquisition or formal evaluation
 is part of this workflow. Keep each attempt in a new directory.
-See the [approval proposal](../decisions/phase5-protocol.md) for the
-current design and the [paced comparison](#paced-deadline-study) for
-the distinct control and candidate builds. Use the [reproduction commands](../../../tools/validation/phase5/README.md)
-for the current overlay, verified archives and plots.
+See the [selected runner repeat](#repeat-on-the-selected-runner) and
+[commands](../../../tools/validation/phase5/repeat.md) for the current
+60/30 comparison and the eLab3 20/15 sensitivity study. The earlier
+[paced comparison](#paced-deadline-study) and [original commands](../../../tools/validation/phase5/README.md)
+cover the control and endpoint checks. The [approval proposal](../decisions/phase5-protocol.md)
+keeps evaluation separate.
 
 ## Offline physical checks
 
@@ -542,15 +544,14 @@ ticks. Host-copy and append summaries agreed with raw clocks.
 
 One candidate launch passed all checks. Three failed timing. These are
 compatibility checks, separate from the three-block recording comparison.
-A full comparison on the selected build remains necessary.
 
 The later runner `b6a51ed` changes the host memory allocator for trace
 storage while keeping the `e0779f3` wheel. The same 62 targeted checks
 passed and both endpoint tables reproduced from the archived traces.
 The new host buffer also preserved all 31 captured fields over 480 ticks
 at four and eight rooms in an offline copy check. Geometric truth is
-stored separately. Live transfer timing with that allocator remains
-untested in this matched design.
+stored separately. The repeat below measures live transfer timing
+with that allocator.
 
 ### How the earlier studies carry forward
 
@@ -610,7 +611,164 @@ The corrected A–D rebuild reproduced 12 CSVs and eight PNGs. Use
 new batch. Earlier exploratory tables are preserved separately.
 
 The proposed evaluation uses eight new 60-second blocks with full order
-balance. Recheck both recording modes on the selected SDK in development
-first. Confirm the read policy, decide whether to add a separately labeled
-lower-rate comparison and obtain explicit protocol approval. No reserved
+balance. Confirm the read policy, decide whether to add a separately
+labeled lower-rate comparison and obtain explicit protocol approval. No reserved
 input was opened and no formal result, freeze or release is implied.
+
+## Repeat on the selected runner
+
+**The deadline effect reproduced.** With recording on, increasing
+eLab1 from four to eight rooms reduced the fraction of scheduled pairs
+that were correct and ready within 16.67 ms from **92.30% to zero**.
+With recording off the fraction fell from **91.96% to 11.35%**. The
+earlier pilot had zero at eight rooms in both recording modes. On
+eLab3, reducing observation and camera rates to 20/15 Hz made a
+50 ms target feasible in short runs at four and six rooms.
+
+The repeat used the installed SDK wheel from `e0779f3` and shared runner
+`b6a51ed`, including its revised host allocation. The benchmark launcher
+was `ca3aad9` on eLab1 and `01f23f9` on eLab3. The latter interleaved
+the two rates, preserving the original order within each rate. All 48
+eLab3 starts were serialized in the planned order. Analysis used `cb3e2a7`.
+The final handoff `95ed4f6` changed documentation only.
+
+The same three development inputs (518000–518002) ran for eight simulated
+seconds each at four, six, seven and eight reflective rooms. Each room
+had a moving four-microphone array and two moving broadband sources.
+Both recording modes retained the host trace. WAV writing was the only
+recording toggle. The first second was excluded from the joint counts.
+All four common listeners share one deadline per batch. The effective
+input count remains **three**. Reusing these inputs across builds, rates
+and machines does not add independent observations. Three blocks cannot
+fully balance load order. Treat these comparisons as descriptive.
+
+A correct pair has exactly two unambiguous estimates matched one-to-one
+to the two true bearings within 20° each. Truncated outputs fail. The
+ready deadline is one observation period after the scheduled endpoint,
+including accumulated delay. Run counts use separate checks. Each
+listener must reach 90% complete pairs after 0.75 s, avoid error runs
+of 0.5 s or more and detect both sources within 400 ms of onset. Timing
+requires at least 98% of real time, scheduled p95 within one period,
+SDK p95 at most 50 ms, no steady delay over 100 ms, drift at most
+100 ms and final backlog at most five physics ticks.
+
+### Both hosts at 60 Hz audio and 30 Hz RGB-D
+
+Every condition gave **4,839 correct pairs out of 5,040 (96.01%)** on
+the first four listeners. All 32 trace fields were identical on common
+listeners for each input, after removing the initial episode number.
+Compared with the earlier `d71ee53` build, only bearing values changed,
+by at most 0.000016°. No set decision changed, including startup and
+additional listeners.
+
+| Rooms | eLab1 ready with WAV | eLab1 also appended | eLab1 ready without WAV | eLab1 runs passing, on / off | eLab3 ready, either mode |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 4 | 4,652 (92.30%) | 4,626 | 4,635 (91.96%) | 3/3 · 2/3 | 0 |
+| 6 | 4,421 (87.72%) | 4,259 | 4,488 (89.05%) | 0/3 · 1/3 | 0 |
+| 7 | 2,675 (53.08%) | 1,933 | 3,552 (70.48%) | 0/3 · 0/3 | 0 |
+| 8 | 0 | 0 | 572 (11.35%) | 0/3 · 0/3 | 0 |
+
+Counts above require a correct set by the indicated stage and use all
+5,040 scheduled sets per condition as the denominator. Ready follows
+synchronized GPU work. Appended includes copying and synchronous WAV
+writes. Of 48 runs, six passed all gates and 42 failed timing. All
+passed quality. One four-room run without WAV had scheduled readiness
+p95 of 17.16 ms, above the one-period limit.
+
+**Recording and variability.** The paired eight-minus-four differences
+on eLab1 were −91.31, −92.74 and −92.86 percentage points with recording
+and −73.10, −82.80 and −85.95 without it. At seven rooms the recorded
+timely counts were 159, 1,031 and 1,485 of 1,680. At eight rooms the
+three runs without recording delivered 332, 116 and 124. Recording
+reduced the timely fraction in all three blocks at seven and eight rooms.
+The sign varied at four and six. Independent endurance jobs held the
+GPU lock between some early launches, sometimes for over ten minutes.
+These waits are outside the measured clocks. The recording comparison
+includes normal system variation and carryover from previous writes.
+The data do not isolate a disk cost or establish a build speedup.
+
+**Retained estimates.** In an offline model, eLab1 at eight rooms with
+recording gave zero correct strict reads but 4,033/5,028 (80.21%) using
+the latest ready batch. Without recording the corresponding counts
+were 572 and 4,786 (95.19% latest). Both readers used the same current
+pose at each next scheduled query. Median age with recording was 9, 9
+and 5 observation periods across blocks. An older answer may still fit
+these smooth trajectories. No robot controller or live retained reader
+was tested.
+
+### eLab3 at 20 Hz audio and 15 Hz RGB-D
+
+**Six rooms was the highest tested load that passed every short trial
+with and without recording.** All 12 four- and six-room runs passed.
+At seven rooms three of six passed. At eight rooms all six failed timing.
+All 24 passed the runner's quality criteria. Every row below uses 1,680
+scheduled direction pairs, with 1,613 correct regardless of delay.
+
+| Rooms | Correct and ready with WAV | Also appended | Correct and ready without WAV | Runs passing both gates, on / off |
+| ---: | ---: | ---: | ---: | ---: |
+| 4 | 1,588 (94.52%) | 1,584 | 1,593 (94.82%) | 3/3 · 3/3 |
+| 6 | 1,581 (94.11%) | 1,581 | 1,597 (95.06%) | 3/3 · 3/3 |
+| 7 | 1,411 (83.99%) | 1,395 | 1,533 (91.25%) | 1/3 · 2/3 |
+| 8 | 0 | 0 | 116 (6.90%) | 0/3 · 0/3 |
+
+**Equal deadlines and poses.** At each shared observation endpoint,
+the two eLab3 settings agreed on all nine acquisition and geometry
+fields and all 22 comparable observation fields. Observation start
+samples differ as expected because a 20 Hz window spans three acquisition
+chunks. Both windows ended on the same sample. The first four listeners
+gave 534, 540 and 539 complete pairs out of 560 in the three blocks on
+both settings. No scored pair changed at these shared poses.
+
+Giving 60/30 the same **50 ms** budget still produced zero timely correct
+pairs at every load. At 20/15, four and six rooms delivered over 94% with
+that budget. Tightening the 20/15 cutoff to 16.67 ms left only 16 and 19
+timely correct pairs at four rooms with and without recording, respectively,
+and zero at the higher loads. Both the lower workload and the longer
+deadline mattered. Audio inference and camera frequency changed together,
+so this comparison cannot identify their individual contributions.
+
+At seven rooms, all six runs averaged about 19.93 observations/s, yet
+scheduled readiness p95 ranged from 28.4 to 92.6 ms. The sole recorded
+timing pass was just inside the limit at 49.97 ms. The recorded runs
+produced 420, 480 and 511 timely correct pairs versus 523, 491 and 519
+without recording. The magnitude varied substantially across inputs.
+
+The 50 ms result applies to observations. PCM capture and enabled WAV
+writes continued on **all 60 physics ticks per second**. At six rooms
+with recording, only 473 of 1,260 steady loop iterations finished within
+one physics tick, even though all three runs passed the observation gates.
+File close and disk durability are outside the measured append deadline.
+
+### What passed and what remains open
+
+The 72 launches had no exclusions, technical repeats or missing cells.
+All passed the isolation exercise, GPU monitor, sample and observation
+clocks, pose and camera checks, waveform verification where enabled and
+quality criteria. The 51 timing failures are included. All 67
+targeted tests passed with the combined SDK, runner and benchmark tools.
+The eLab3 raw copies passed checksum comparison. The eLab1 batch
+`audio-phase5e-b6a51ed-dev-20261218-elab1` was verified at the eLab3
+project home and its 610 pilot files were restored for a second analysis.
+The restored runs reproduced
+all 16 CSVs and the four PDF and PNG figure pairs byte for byte.
+
+**Keep six rooms at 20/15 as a short development operating point on
+eLab3.** Keep seven as a variability check and eight as overload.
+D's two separate ten-minute eLab3 trials in the candidate report at
+`95ed4f6` used a changing broadband input at four rooms. Both passed
+timing but failed sustained quality, with gaps of 11–14 observations
+(550–700 ms). The five eLab1 endurance timing measurements were excluded
+for desktop GPU interference. The short runs here cannot establish
+sustained operation. D found just one direction at 46 of the 50 missed
+endpoints in the excessive gaps. Match bandwidth and motion separately
+on development inputs to investigate these misses. Repeat the sustained
+timing check with the GPU isolated from the desktop.
+
+The 20/15 comparison is a sensitivity study. It leaves the proposed
+60/30 primary contrast unchanged. No reserved data was read, no physical
+recording was made, and the protocol remains open for approval.
+
+See the [reproduction commands](../../../tools/validation/phase5/repeat.md)
+for the exact stages, archived inputs, per-listener checks and common
+time grid. The [approval proposal](../decisions/phase5-protocol.md)
+remains separate from the development results.

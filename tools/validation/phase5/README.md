@@ -1,5 +1,9 @@
 # Reproduction and integration checks
 
+For the [selected runner repeat](repeat.md) on both hosts and the eLab3
+20/15 comparison, use the newer instructions. This page covers the first
+pilot, the earlier phase analyses and the separate SDK checks.
+
 All commands below use **development** inputs. The ZIP is a local review copy.
 It includes lab paths and must be reviewed before redistribution.
 Never add a reserved directory to these searches. Run one full comparison queue per host.

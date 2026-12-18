@@ -10,23 +10,24 @@ blocks. Results are conditional on these machines, inputs and paths.
 ## Decision requested
 
 Approve the workloads, unit of analysis, exclusions and primary contrast
-below, or narrow the claim before releasing any reserved material. The pilot
-uses D's integrated control `d71ee53` with a local Phase 5 overlay. The
-separate endpoint checks use D’s candidate `e0779f3`. The later runner
-`b6a51ed` changes host buffer allocation and needs a new timing check
-if selected. The selected final
-build must pass the same compatibility checks. Before opening evaluation
+below, or narrow the claim before releasing any reserved material. The initial
+pilot used D's integrated control `d71ee53` with a local Phase 5 overlay.
+The [matched repeat](../experiments/sdk-paper-phase5.md#repeat-on-the-selected-runner)
+used the `e0779f3` SDK and `b6a51ed` runner with revised host buffer
+allocation on both hosts. Before opening evaluation
 inputs, record the approved SDK wheel, shared runner, overlay, native libraries,
 host versions, schedules and disjoint input groups. Changing acquisition,
 render order, copying or writing requires a new development timing comparison.
 Never mix timings from different builds in a matched block.
 
 **Recommended disposition.** Retain both 60/30 Hz hosts and both writer
-modes. Repeat the full development comparison on the selected build before
-release. Keep the slower host as a stress test. Use a separate development
-screen at 20 Hz audio and 15 Hz RGB-D to check whether a lower-rate
-comparison is worth proposing. Adding it to the evaluation would require
-an explicit amendment. Do not search the evaluation runs for a usable rate.
+modes. The eLab3 60/30 runs serve as overload tests. In a separate
+development comparison at 20 Hz audio and 15 Hz RGB-D, all short runs
+at four and six rooms passed. Seven rooms had mixed results and eight
+overloaded the host. Longer trials on changing inputs failed sustained
+quality at four rooms. Keep 20/15 exploratory. Adding this setting to
+evaluation would require an explicit amendment. Do not search evaluation
+runs for a usable rate.
 The current launcher generates development seeds only, including when
 `--blocks` is increased. Its output cannot serve as reserved evidence.
 
@@ -222,8 +223,8 @@ that the direction of the mean persists when leaving out each block. An interval
 or touching zero is inconclusive. Never treat a zero floor as equivalence.
 
 **Release decision remains open.** Before evaluation, obtain explicit
-approval, confirm disjoint materials and acquisition permission, verify the
-selected build on both hosts, and record whether an amended secondary
-comparison was approved. Keep the 60 Hz comparison intact.
+approval, confirm disjoint materials and acquisition permission, check
+that the build matches the verified candidate on both hosts and record
+whether an amended secondary comparison was approved. Keep the 60 Hz comparison intact.
 None of the development seeds, clips, placements or repeated runs count
 toward the reserved sample.

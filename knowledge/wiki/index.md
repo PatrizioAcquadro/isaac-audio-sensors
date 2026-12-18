@@ -30,7 +30,7 @@ to generate a sensor frame without a simulator.
 
 ### SDK development studies
 
-- [Phase 5 development benchmark](experiments/sdk-paper-phase5.md) — live, speech, physical and scaling pilots plus the two-host deadline study.
+- [Phase 5 development benchmark](experiments/sdk-paper-phase5.md) — live, speech, physical and scaling pilots, a matched 60/30 repeat on both hosts and a 20/15 test on eLab3.
 - [SDK paper baseline](experiments/sdk-paper-baseline.md) — Phase 0 audit, reproducible indoor workflow, comparison scope and failure diagnosis.
 - [SDK paper acoustic validation](experiments/sdk-paper-acoustics.md) — paired development measurements, replay and lab checks.
 - [SDK paper overlap and reflections](experiments/sdk-paper-overlap.md) — quieter voices, reflection decay, matched stops, shared spectra, delayed copies and peak contrast.
