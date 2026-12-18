@@ -117,6 +117,18 @@ warm up again. Invalid configuration, a closed session or a provider exception
 can still raise. This interface cannot detect a plausible but stale external
 pose without an independent timestamp.
 
+## Array axes in Lab
+
+For the tested level array, Lab uses right-handed axes, with forward
+along local +X and up along +Z. Both the binding and the direction
+estimate use the unreflected coordinates. The local angle is
+`atan2(dy, dx) - yaw` in degrees modulo 360. A source on the left gives
+90° and one on the right gives 270°, also after turning the receiver
+from +X to +Y. Convert with `(-bearing_deg) % 360` for a clockwise,
+right-positive controller. Convert every valid candidate and preserve
+the masks. Other mounts need their own frame transform. See the
+[coordinate label caveat](public-contracts-and-recording.md).
+
 ## Observation cadence
 
 Call `update(dt)` at every physics step, including steps between policy reads.
@@ -257,6 +269,18 @@ adaptive four-microphone horizontal profile with `bind_entities`. This
 optional input uses the array quaternion at each acquisition. It works with
 free field and native Geometry. The default uses audio alone. Source
 poses, labels and scoring references never enter the bearing correction.
+
+For replay, save the received signal, array geometry, settings, sample
+clock, validity, reset and gap boundaries, read schedule and acquisition
+orientations. A pose only at the end of each observation can miss motion.
+For the level, identity-mounted quad,
+[listener_scaling](../../../tools/validation/listener_scaling.py) saves
+`receiver_wz.npy` as float32 `[physics ticks, listeners, 2]` when yaw
+is enabled. Entry zero drives the first acquired block. The two values
+are the scripted root quaternion's w and z components before normalization.
+The other components are zero. Keep this input separate from policy tensors.
+`renders.csv` records actual render generations and one-based physics ticks.
+Neither file supplies source directions to the estimator.
 
 For [intermittent speech](direction-estimation.md#adaptive-localization),
 Lab stores yaw alongside 800 ms of valid audio, including a partial final

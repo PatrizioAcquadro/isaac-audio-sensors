@@ -483,3 +483,11 @@ for the correction step. All 69 batched audio tests passed on the RTX 4090.
 Development GPU replay recovered 33 additional complete human pairs with
 one additional false partner during partial speech. Keep this tradeoff
 visible in the installed comparison.
+
+## 2026-12-18 — update: Clarify Lab azimuth and yaw replay inputs
+
+Checked independent left and right sources at two receiver headings.
+Documented the difference between the serialized label and the
+right-handed Lab mount. The scaling runner retains measured render
+generations and the orientation driver outside policy data. Short runs
+on both hosts matched the scripted input and expected schedule.

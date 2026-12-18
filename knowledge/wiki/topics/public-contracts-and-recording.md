@@ -26,7 +26,14 @@ Every frame identifies its producer, array, required time window, selected-array
 
 Allowed provenance values remain `synthetic/core`, `room_acoustics`, `isaac_live`, `replay/trace`, and `physical_capture`. `room_acoustics` is historical serialized provenance, not a selectable runtime backend.
 
-The coordinate convention is `x_forward_y_right_z_up_clockwise_bearing`: local `+X` is array forward, local `+Y` is right, local `+Z` is up, positions use meters, orientations use XYZW quaternions, and bearing is clockwise degrees from array forward.
+The serialized label is `x_forward_y_right_z_up_clockwise_bearing`.
+It describes local `+X` forward, `+Y` right and `+Z` up, with clockwise
+bearings in degrees. Positions use meters and orientations use XYZW
+quaternions. Check the physical mount before using the label. The
+[unreflected Lab binding](isaac-lab-integration.md#array-axes-in-lab)
+measures positive angles toward local `+Y`, which is **left** on the
+tested right-handed mount. The label alone would reverse steering on
+that mount. Keep the original angles and metadata in archived data.
 
 `AudioObservation` contains exactly `observation_id`, `origin`, `detector_id`, optional finite `detection_score`, optional `doa`, and non-privileged diagnostics. `ObservationOrigin` has only `signal_derived` and `external_system`. Observations contain no source identity, class, source pose, oracle geometry, asset reference, occlusion truth, or per-source delay/RMS. A missing DOA means localization was not run; a present unresolved `DoaEstimate` records that localization ran without a unique valid direction.
 
