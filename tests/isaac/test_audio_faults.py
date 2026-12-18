@@ -155,7 +155,7 @@ def test_scene_update_is_local_and_shutdown_joins_workers(audio):
 
 
 @pytest.mark.parametrize("audio", ["native"], indirect=True)
-@pytest.mark.parametrize("fault", ["channel", "stale", "absent"])
+@pytest.mark.parametrize("fault", ["channel", "stale", "absent", "clock", "layout"])
 def test_native_channel_and_timestamp_faults(audio, fault, monkeypatch):
     backend, _ = audio
     h = _AudioHistory(backend, 3200)
@@ -167,6 +167,12 @@ def test_native_channel_and_timestamp_faults(audio, fault, monkeypatch):
 
     def inject(*args):
         block = propagate(*args)
+        if fault == "clock":
+            return replace(block, clock_domain="wall")
+        if fault == "layout":
+            return replace(
+                block, microphone_positions_m=block.microphone_positions_m[::-1]
+            )
         if fault == "stale":
             return replace(
                 block,

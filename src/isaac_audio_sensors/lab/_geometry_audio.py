@@ -32,6 +32,9 @@ class GeometryEntityAudio:
             self.array = replace(self.array, microphones=binding.cfg.microphones)
 
         self.mic_ids = tuple(m.mic_id for m in self.array.microphones)
+        self.mic_positions = tuple(
+            m.relative_position_m for m in self.array.microphones
+        )
         self.validity = [(True,) * binding.num_mics] * binding.num_envs
         self.channel_clipping = [(None,) * binding.num_mics] * binding.num_envs
 
@@ -170,9 +173,11 @@ class GeometryEntityAudio:
                     if (
                         block is None
                         or block.time_window != window
+                        or block.clock_domain != "simulation"
                         or block.sample_rate_hz != self.rate
                         or block.array_id != "array"
                         or block.microphone_ids != self.mic_ids
+                        or block.microphone_positions_m != self.mic_positions
                         or not any(block.channel_validity)
                     ):
                         fault = AcquisitionFault.INVALID_BLOCK

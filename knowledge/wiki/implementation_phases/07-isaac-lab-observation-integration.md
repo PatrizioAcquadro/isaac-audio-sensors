@@ -150,6 +150,13 @@ singleton tone correction. The shared echo predictor operates on a
 temporary localization buffer. The read still uses the same PCM history,
 acquisition clock and fixed observation slots.
 
+#### Paper 4I preparation
+
+The integrated native Lab path also rejects a block labeled with a
+different clock domain or different local microphone positions. This
+uses the existing [row-local fault and recovery contract](../topics/isaac-lab-integration.md#acquisition-faults-and-recovery)
+before the mixture reaches perception or a recording.
+
 ## Artifacts
 
 The [36-recording reference](../experiments/lab-perception-runtime.md)

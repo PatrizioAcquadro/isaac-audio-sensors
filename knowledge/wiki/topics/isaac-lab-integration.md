@@ -100,7 +100,7 @@ context and discontinuity counter. The device integers correspond to
 | `OK` (0) | Received samples can be silent. Zero amplitude, zero degrees and a zero score are all possible measurements. Inspect the respective masks. |
 | `POSE_GAP` (1) | An update exceeded 100 ms. The missing interval advances the clock without allocating or returning gap-sized silence. |
 | `INVALID_POSE` (2) | An unusable runtime pose breaks only its row. Free field needs two valid endpoints for interpolation. Native Geometry restarts its session on return. |
-| `INVALID_BLOCK` (3) | A missing, stale, incompatible or entirely unavailable native block is discarded. |
+| `INVALID_BLOCK` (3) | A missing, stale, incompatible or entirely unavailable native block is discarded. The simulation clock domain, window, rate, array ID, microphone order and array-local offsets must match the binding. |
 | `PARTIAL_CHANNELS` (4) | The native block retains some channels. Invalid channels are zero-filled and masked. A change in the valid set starts new context. The fixed-array localizer waits for all microphones and fresh context. |
 
 Use the snapshot's `channel_validity` for its own samples. The status mask

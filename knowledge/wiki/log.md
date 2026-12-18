@@ -379,3 +379,10 @@ refer to the earlier SDK.
 
 Checked 63 pages and 698 links, complete index coverage, unchanged raw
 sources and whitespace. The replay example and release checks passed (62).
+
+## 2026-12-18 — update: Validate the native input before CUDA ingestion
+
+A block carrying a different clock domain or microphone geometry was
+accepted with no break in two eLab3 injections. Reject both with the
+existing per-row fault. Fourteen CUDA fault tests passed on eLab3 and
+both new cases passed on eLab1 after the repair.
