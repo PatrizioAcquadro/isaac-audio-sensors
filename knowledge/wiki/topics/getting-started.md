@@ -126,13 +126,30 @@ The Core examples use generated audio identifiers, write no persistent output, a
 
 Isaac examples under `examples/isaac_sim/` and `examples/isaac_lab/` are concise recipes for initialized compatible runtimes. Use the [moving-array benchmark](../../../examples/isaac_lab/indoor_benchmark.md) for a timed indoor workload and offline replay.
 
+### Python 3.12 on a minimal Ubuntu host
+
+Check that `python3.12 -m venv` has its matching `python3.12-venv` package.
+When `ensurepip` is missing and the system Python already has pip with
+`--python` support, these commands create a fresh environment without
+changing system packages. Substitute the environment path from your guide.
+
+```bash
+python3.12 -m venv --without-pip replay-env
+python3.12 -m pip --python replay-env/bin/python install pip
+replay-env/bin/python -m pip --version
+```
+
 ## Isaac runtime and development
 
 Start from the checkout root, outside activated environments. Use a working
 `isaaclab -p` or substitute the path to `isaaclab.sh -p`. This recipe uses
 Linux x86-64, Python 3.12 and an existing CUDA Sim/Lab environment with
 NumPy, SciPy, Torch, Click, CFFI, pycparser and typing extensions. Check the
-launcher first. Use a separate Python of the same ABI to stage just the audio
+launcher first. For noninteractive SSH, check the launcher's usual Kit
+license and writable cache configuration in the actual job shell. Interactive
+shell exports may be absent. Kit can exit with status zero at an unanswered
+license prompt. Verify the expected output files before proceeding.
+Use a separate Python of the same ABI to stage just the audio
 modules. Never add a full host environment to Isaac's import path.
 
 ```bash

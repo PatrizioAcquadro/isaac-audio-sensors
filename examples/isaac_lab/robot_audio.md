@@ -22,7 +22,9 @@ cp -R examples/isaac_lab "$run/examples/"
 cd "$run"
 ```
 
-For standalone replay, use a new environment outside Isaac. The base wheel
+For standalone replay, use a new environment outside Isaac.
+On a minimal Ubuntu installation, see the [venv fallback](../../knowledge/wiki/topics/getting-started.md#python-312-on-a-minimal-ubuntu-host)
+if Python lacks `ensurepip`. The base wheel
 runs the scan and reads the saved SDK results. The room extra also allows
 recomputing the built-in quad localizer with `--core`.
 
@@ -46,6 +48,11 @@ fi
 Use a working Isaac Lab launcher with Kit, Newton, RTX cameras, a CUDA GPU
 and writable runtime caches. Tested with Lab 3 revision 67fe128, Sim 6.2
 and Python 3.12. Replace `isaaclab` with your `isaaclab.sh` path if needed.
+An SSH job needs the same Kit license configuration as your interactive
+session. A prompt without input can stop Kit with exit code zero. Check
+for `SUMMARY` and a nonempty sync file before replay. First-use shader
+compilation can take several minutes.
+
 Check that the command below prints `True`. Stage just the missing audio
 modules and SDK in a new directory using the same Python ABI.
 
@@ -123,8 +130,7 @@ can differ. A Python plugin does not automatically run in the CUDA sensor.
 perception settings fixed. Supply separate qualified Steam Audio and
 specular builds from the matching checkout's
 `knowledge/wiki/topics/geometry-acoustics.md`, under “Build the qualified
-providers”. The bundle includes those instructions in `native-build.md` and
-the build tools. It excludes native libraries. Set `IAS_STEAM_LIBRARY`
+providers”. Use the native instructions and build tools included with your bundle. It excludes native libraries. Set `IAS_STEAM_LIBRARY`
 to the absolute path of `libphonon.so` and `IAS_PRA_LIBRARY` to
 `libias_specular.so`. Both are required even at reflection order zero.
 

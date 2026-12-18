@@ -1,6 +1,6 @@
 # Current Status
 
-Updated: 2026-12-16. Package version: `3.0.0`.
+Updated: 2026-12-17. Package version: `3.0.0`.
 
 Isaac Audio Sensors simulates what each microphone receives and derives activity
 and direction from the combined audio. **A ten-minute [combined-motion trial](experiments/sdk-paper-runtime.md#ten-minutes-of-combined-motion-at-30-hz-rgb-d)
@@ -36,6 +36,11 @@ The [direction profiles](topics/direction-estimation.md) are opt-in. Changes aft
 the [release](#distribution) require a matching checkout or a build from it. The following measurements
 guided development and use different inputs and denominators.
 
+- **Second workstation.** [Phase 4H](experiments/sdk-paper-reproduction.md)
+  rebuilt all three native providers and reproduced both robot recordings
+  on an RTX 3090. The four-room one-minute quality results transferred.
+  The 3090 missed 60 Hz and passed one of two 30 Hz controls. Keep
+  throughput claims host-specific.
 - **Independent listeners.** On one RTX 4090, [concurrent CUDA and native rooms](experiments/sdk-paper-pipeline.md)
   sustained 60 Hz for five minutes with 20 listeners without cameras,
   nine sharing a 30 Hz RGB-D view or four with one tiled view each.
@@ -115,7 +120,7 @@ guided development and use different inputs and denominators.
    response, source identity and general speech separation remain unsupported.
 3. **Delivery and scale.** Repeat near-capacity trials with varied rooms,
    independently rendered robots, intermittent speech and longer recordings.
-   Check exposure timing and native installation on another workstation. [Consumer trials](implementation_phases/squadbot-audio-runtime-readiness.md)
+   Check exposure timing and sustained delivery on each claimed host. [Consumer trials](implementation_phases/squadbot-audio-runtime-readiness.md)
    leave optimizer throughput, learned behavior and physical success open.
 4. **Evaluation.** Keep development inputs separate from reserved comparisons.
    The [publication roadmap](decisions/publication-roadmap.md) targets a first
@@ -124,7 +129,8 @@ guided development and use different inputs and denominators.
 
 ## Distribution
 
-- **Robot examples.** The [guide](../../examples/isaac_lab/robot_audio.md)
+- **Robot examples.** The [second-host bundle](experiments/sdk-paper-reproduction.md)
+  includes a current SDK build and synthetic sessions. The original [guide](../../examples/isaac_lab/robot_audio.md)
   uses an unpublished wheel from `7a757e8` and the examples at `997bbab`.
   The extracted bundle includes two standalone sessions. Use the matching
   [development build](experiments/sdk-paper-portability.md#retained-failure-and-reproduction)

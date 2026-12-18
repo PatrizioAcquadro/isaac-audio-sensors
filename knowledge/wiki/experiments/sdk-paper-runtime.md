@@ -365,8 +365,8 @@ Local evidence under `build/validation/sdk-install-20261215/` includes
 The eLab3 batch `audio-sdk-install-20261215-elab1` verified 487 files.
 Restoring the session to a new eLab1 directory passed dataset validation
 with zero warnings or errors. Standalone replay and the control comparison
-passed again. This transfer tested storage. Phase 4H still requires an
-independent build and live execution on another machine.
+passed again. This transfer tested storage. [Phase 4H](sdk-paper-reproduction.md) subsequently
+rebuilt and ran a later candidate on the second machine.
 
 ## Streaming at 60 Hz
 

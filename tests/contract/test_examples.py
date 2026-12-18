@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import ast
+import json
 import os
 import subprocess
 import sys
@@ -54,3 +55,20 @@ def test_replacement_scan_preserves_stereo_ambiguity(monkeypatch):
     assert event.estimated_bearing_deg is None
     assert event.bearing_confidence is None
     assert set(event.candidate_bearing_deg) == {0, 180}
+
+
+def test_robot_replay_rejects_missing_and_unexpected_rows(monkeypatch, tmp_path):
+    from argparse import Namespace
+
+    monkeypatch.syspath_prepend(str(REPOSITORY_ROOT / "examples" / "isaac_lab"))
+    from replay_robot_audio import evaluate
+
+    args = Namespace(path=tmp_path)
+    with pytest.raises(ValueError, match="Incomplete capture"):
+        evaluate(args)
+    for row in range(3):
+        (tmp_path / f"row-{row}").mkdir()
+    entries = [json.dumps({"row": row}) + "\n" for row in range(3)] * 120
+    (tmp_path / "sync.jsonl").write_text("".join(entries) + '{"row": 3}\n')
+    with pytest.raises(ValueError, match="three complete"):
+        evaluate(args)

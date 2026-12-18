@@ -151,10 +151,16 @@ def evaluate(args):
     if sessions == [root] and (args.score or args.against):
         raise ValueError("--score and --against require full robot run directories")
     if sessions != [root]:
+        expected = [root / f"row-{i}" for i in range(3)]
+        if sessions != expected or not (root / "sync.jsonl").is_file():
+            raise ValueError(
+                f"Incomplete capture at {root}. Expected row-0 through row-2 "
+                "and sync.jsonl. Check the launcher log for SUMMARY."
+            )
         with (root / "sync.jsonl").open() as stream:
             for entry in map(json.loads, stream):
                 sync[entry["row"]].append(entry)
-        if len(sessions) != 3 or [len(sync[i]) for i in range(3)] != [120] * 3:
+        if set(sync) != {0, 1, 2} or any(len(rows) != 120 for rows in sync.values()):
             raise ValueError("Expected three complete four-second sessions")
         for i in range(1, 41):
             image = np.load(root / f"rgb-{i:03}.npy", allow_pickle=False)

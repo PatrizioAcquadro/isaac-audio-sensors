@@ -337,3 +337,45 @@ Linked the previous study, status, index and publication roadmap.
 Verified the 62-page index, internal links and section targets, unchanged
 raw material, Markdown whitespace, paired scores, timing and isolation
 decisions. Checked the archive receipt and all 14,400 restored endpoints.
+
+## 2026-12-17 — update: Launch and replay on minimal Ubuntu
+
+Documented local CMake, Eigen and pip setup, the noninteractive Kit
+startup check and the import path for independent listeners. Robot replay
+now reports incomplete captures and rejects extra synchronization rows.
+
+## 2026-12-17 — update: Isolated wheel checks without ensurepip
+
+The release audit now uses the host pip to install into an empty temporary
+environment when the Python distribution omits ensurepip. Verified both
+development wheels and the original release test on the affected host.
+
+## 2026-12-17 — update: Scaling asset prerequisites
+
+Documented the default Lab ground plane and texture cache seen during
+headless scaling. Kept the measured workload and rendering settings.
+
+## 2026-12-17 — experiment: Second workstation reproduction
+
+[Phase 4H](experiments/sdk-paper-reproduction.md) rebuilt the native
+providers and repeated the paired fixture, both robot examples and live
+CUDA trials on eLab3. The development scores transferred. Both primary
+runs missed 60 Hz and only one of two 30 Hz controls passed. Kept the
+reflective failure and limited 4I recommendations to measured modes.
+
+## 2026-12-17 — lint: Second workstation report
+
+Checked 61 wiki pages, 649 internal links, the six new section references
+and 39 trial entries across both workstations. Reconciled the report
+against the raw trace scores and timing verdicts.
+
+## 2026-12-18 — update: Integrate the second-host work with speech improvements
+
+Applied the four eLab3 changes through `a99dbc6` to `6fe6f48`. Kept the
+later speech studies and their opt-in profiles. The 4H measurements still
+refer to the earlier SDK.
+
+## 2026-12-18 — lint: Integrated 4H evidence
+
+Checked 63 pages and 698 links, complete index coverage, unchanged raw
+sources and whitespace. The replay example and release checks passed (62).

@@ -386,4 +386,5 @@ were compared with the corresponding local commits.
 
 Both committed implementations passed 688 core, 457 integration, 56 release
 and 83 Lab CUDA tests. These are checkout results on one workstation.
-The physical, second-machine and held-out evaluations remain open.
+[Phase 4H](sdk-paper-reproduction.md) repeated selected final-build workloads
+on a second host. Physical and held-out evaluations remain open.

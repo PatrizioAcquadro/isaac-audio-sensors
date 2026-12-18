@@ -229,6 +229,11 @@ The `dev` extra installs the build frontend, Setuptools 77 or newer, and wheel, 
 
 The source-distribution audit requires safe tar paths, exact source and generated-metadata inventories, matching root files, package metadata, licenses, console entry point, and README description. It rejects repository-only and project-specific content. The wheel audit derives the complete package and schema inventory from the maintained source tree, then installs the exact wheel without dependency downloads or checkout import paths and verifies the import, CLI, schemas, exact Core requirements, and `room` metadata.
 
+On minimal Python installations without `ensurepip`, run the audit with
+a host pip that supports `--python`. The host installer targets a fresh
+virtual environment with the index disabled. The import and CLI probes run
+inside that environment. See [minimal Ubuntu setup](getting-started.md#python-312-on-a-minimal-ubuntu-host).
+
 The Kit build creates `PatrizioAcquadro-isaac-audio-sensors-linux-x86_64-v<version>.zip`. The explicit wheelhouse must match the hashes and exact eight-distribution inventory in `tools/release/kit_dependencies.lock`: Auditok, NARA-WPE, Click, `pyroomacoustics`, SciPy, SoundFile, CFFI, and pycparser. Acquisition verifies hashes while downloading; the preflight, builder, and post-build audit independently validate their input or artifact boundary.
 
 Temporary staging contains the direct Python package, Kit configuration/resources/docs/entrypoint, licenses, and the locked Auditok/room/FLAC dependencies under `isaac_audio_sensors/_bundled`. The audit derives the complete first-party inventory from source, reconstructs the complete bundled inventory from the eight hash-locked wheels, and compares both file-for-file. It also verifies Auditok's module, metadata, and MIT license; required native libraries; no bundled NumPy or `typing_extensions`; and no retired release surface.

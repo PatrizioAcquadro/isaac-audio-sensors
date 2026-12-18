@@ -15,7 +15,7 @@ to generate a sensor frame without a simulator.
 
 ## Topics
 
-- [Getting Started](topics/getting-started.md) — installation choices, first audio, Isaac dependencies and troubleshooting.
+- [Getting Started](topics/getting-started.md) — installation, first audio, minimal Ubuntu setup and SSH launcher checks.
 - [System Architecture](topics/system-architecture.md) — component responsibilities, data flow, and dependencies.
 - [Acoustic Modeling](topics/acoustic-modeling.md) — microphone geometry, analytic propagation, effects and fidelity limits.
 - [Direction Estimation](topics/direction-estimation.md) — Core and Lab profiles, supported geometries, motion, ambiguity and waveform filtering.
@@ -23,7 +23,7 @@ to generate a sensor frame without a simulator.
 - [Public Contracts and Recording](topics/public-contracts-and-recording.md) — signals, measured intervals, asynchronous recording, recovery, truth and learning datasets.
 - [Isaac Sim and Kit](topics/isaac-sim-and-kit.md) — live sensors, authoring, instruments, and lifecycle.
 - [Isaac Lab Integration](topics/isaac-lab-integration.md) — CUDA waveform readers, tensors, masks, clocks and localization.
-- [Validation and Release](topics/validation-and-release.md) — host and GPU checks, reference parity, directional accuracy, and release audits.
+- [Validation and Release](topics/validation-and-release.md) — host and GPU checks, reference parity, directional accuracy and isolated wheel audits.
 - [ONR Video Production](topics/onr-video-production.md) — delivered demonstrations, evidence, and remaining reviews.
 
 ## Experiments
@@ -42,6 +42,7 @@ to generate a sensor frame without a simulator.
 - [Intermittent voices](experiments/sdk-paper-speech.md) — quieter voice recovery, false partners, recorded speech in simulated rooms and 60 Hz repeats.
 - [Turning arrays and speech pauses](experiments/sdk-paper-motion-echo.md) — receiver rotation, long echo prediction, weak voices, false partners and live timing.
 - [Native rooms with concurrent CUDA and RGB-D](experiments/sdk-paper-pipeline.md) — five-minute listening trials, per-room cameras, timing tails, quality checks and launch settings.
+- [Second-workstation reproduction](experiments/sdk-paper-reproduction.md) — clean native builds, robot and CUDA replay, speed by hardware and 4I scope.
 - [SDK paper robot portability](experiments/sdk-paper-portability.md) — matched providers, live and offline estimators, two robot mounts, synchronized recordings and selective learning resets.
 
 ### Acoustic providers and physical references

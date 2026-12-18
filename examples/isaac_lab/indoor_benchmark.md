@@ -44,11 +44,11 @@ Use a writable Kit cache. Honor the host scheduler and GPU locks. Set
 launcher in place of `isaaclab -p` and set `LAB_PY` to its Python interpreter.
 The latter needs USD Python bindings for the reference pass.
 
-1. Obtain the [qualified Steam Audio build](../../knowledge/wiki/topics/geometry-acoustics.md#native-build-and-reproduction)
-   and set `STEAM` to the absolute path of its `libphonon.so`. The tested SHA-256 is
+1. Obtain the [qualified Steam Audio build](../../knowledge/wiki/topics/geometry-acoustics.md#build-the-qualified-providers)
+   and set `STEAM` to the absolute path of its `libphonon.so`. The historical release comparison used SHA-256
    `eaf2a6420d8c8e7822795a79dab455df70512e367a70d2d0d53ffc32dd0fd445`.
-   The SDK enforces binary qualification. An arbitrary build of the same tag
-   can fail. The library is outside the Python package.
+   Use the original binary for that comparison. Current reproducible builds
+   require the matching development SDK. The library is outside the Python package.
 2. Install a C++ compiler, Eigen and nanoflann headers. Set `NANOFLANN` to
    the directory containing `nanoflann.hpp`. Build the bridge once for both
    lanes. Use the clean environment above to supply the PRA sources.
@@ -551,18 +551,32 @@ the response was missing through the end of that segment.
 
 ## Independent listeners
 
-Use the same CUDA launcher and native library environment as above. Run one
-job at a time on an idle GPU. Choose a new output directory inside the checkout.
+Start at the matching checkout root. Use the [Lab staging commands](../../knowledge/wiki/topics/getting-started.md#isaac-runtime-and-development)
+to set `audio` to the SDK and audio dependencies. For the installed
+[robot bundle](robot_audio.md), set `audio="$deps"` and return to the checkout.
+The runner imports both `tools` and `examples` from that root. A wheel alone
+does not supply them. For native trials, export the two library paths from
+[the current build](../../knowledge/wiki/topics/geometry-acoustics.md#build-the-qualified-providers).
+The historical release comparison above is optional.
+
+Run one job at a time on an idle GPU. Choose a new output directory inside the checkout.
 The following development checks generate continuous band-limited noise and
 scripted entity poses. They use the public reader and adaptive observations at
 60 Hz, one shared 640 × 480 RGB-D view at 30 Hz and 64 moving bodies in total.
-The acoustic rooms are independent of the visual workload.
+The acoustic rooms are independent of the visual workload. The shared
+physics scene uses Lab's default ground plane even with cameras off.
+Provide access to Isaac assets. On Sim 6.2 the launcher loaded
+`default_ground_plane_checker_v1/default_ground_plane.usda` and its albedo
+and roughness textures. The asset service may check cached files against
+the server. Allow for first-use downloads and shader compilation.
 
 ```bash
+export PYTHONPATH="${audio:?Set the staged SDK path}:$PWD"
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
 runner=tools/validation/listener_scaling.py
+isaaclab -p "$runner" --help
 isaaclab -p "$runner" --envs 16 --out build/free16 --isolate --seconds 30 --unpaced 3
 isaaclab -p "$runner" --envs 2 --native --out build/room2 --isolate --seconds 60 --paced 1
-export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
 isaaclab -p "$runner" --native --envs 4 --workers 4 --out build/room4 --isolate --seconds 60 --paced 1
 ```
 

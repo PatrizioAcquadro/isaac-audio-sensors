@@ -377,7 +377,7 @@ output directory under the checkout. The CPU lists describe this host's
 physical topology. Check it before reusing them on a different machine.
 
 ```bash
-export PYTHONPATH="$PWD/src:${PYTHONPATH:-}"
+export PYTHONPATH="$PWD/src:$PWD:${PYTHONPATH:-}"
 export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 CUDA_VISIBLE_DEVICES=0
 runner=tools/validation/listener_scaling.py
 shared=(--native --isolate --paced 1 --cpus 2 --pin-workers --worker-cpus 4 6 8 10 12 14 0 16 17 18 19 20 21 22 23 24)

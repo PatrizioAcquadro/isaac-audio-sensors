@@ -160,7 +160,26 @@ The tested toolchain used GCC/G++ 13.3.0-6ubuntu2~24.04.2, binutils
 2.42-4ubuntu2.11, glibc development files 2.39-0ubuntu8.13, CMake 3.28.3
 and Eigen 3.4.0. Provide Git, Bash, Make, curl, patch, tar and standard GNU
 tools. Allow several GiB of scratch space and access to GitHub and PyPI.
-Use a path without spaces. Start at the checkout root.
+Use a path without spaces. Start at the checkout root. Check
+`cmake --version`, the Eigen include directory and [Python venv support](getting-started.md#python-312-on-a-minimal-ubuntu-host)
+before starting the downloads. On minimal Ubuntu 24.04 systems with the
+compiler toolchain and standard runtime libraries already installed,
+you can stage missing CMake and Eigen packages locally in a fresh shell.
+
+```bash
+prefix=$(mktemp -d)
+(
+  cd "$prefix" || exit 1
+  apt-get download cmake cmake-data libjsoncpp25 librhash0 libeigen3-dev || exit 1
+  for deb in *.deb; do dpkg-deb -x "$deb" root || exit 1; done
+)
+export PATH="$prefix/root/usr/bin:$PATH"
+export LD_LIBRARY_PATH="$prefix/root/usr/lib/x86_64-linux-gnu${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+export EIGEN_INCLUDE="$prefix/root/usr/include/eigen3"
+cmake --version
+```
+
+Build both providers in a new directory.
 
 ```bash
 set -e
@@ -179,7 +198,7 @@ echo "e91b910b6fcdeaefb0253d50438c519de675980cbf3374397da730dfc23bbfe7  $work/na
 export IAS_PRA_LIBRARY="$work/libias_specular.so"
 python tools/native/build_specular.py \
   --source "$work/host/lib/python3.12/site-packages/pyroomacoustics/libroom_src" \
-  --eigen /usr/include/eigen3 --nanoflann "$work" --output "$IAS_PRA_LIBRARY"
+  --eigen "${EIGEN_INCLUDE:-/usr/include/eigen3}" --nanoflann "$work" --output "$IAS_PRA_LIBRARY"
 echo "850120cb90e72353a6caba2a7d8f37a9ea30e0641f453e9e661257f379e5172c  $IAS_PRA_LIBRARY" | sha256sum -c -
 deactivate
 ```

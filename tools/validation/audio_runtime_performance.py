@@ -286,7 +286,7 @@ def write(path, value):
 
 
 def scene(sim_utils, envs, workload, array_position):
-    """Local primitives keep the declared load independent of asset downloads."""
+    """Non-audio workloads use Lab's default ground asset and procedural bodies."""
     import omni.usd
     import torch
     from pxr import Gf, UsdPhysics

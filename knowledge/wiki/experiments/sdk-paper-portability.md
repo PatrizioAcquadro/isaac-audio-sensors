@@ -142,8 +142,8 @@ again returned two estimates for one source in each environment.
 **0/2 complete sets within 20°**, nearest-direction p95 20.17°. Agreement
 on all four scalar/CUDA count checks did not fix accuracy. The original
 and rerun remain separate from the direct-path comparisons. No reserved
-evaluation inputs were used. Independent reproduction on a second machine
-and the evaluation freeze remain open.
+evaluation inputs were used. [Phase 4H](sdk-paper-reproduction.md) subsequently repeated
+the examples and this failure on a second machine. The evaluation freeze remains open.
 
 - Use the [guide](../../../examples/isaac_lab/robot_audio.md) at `997bbab`
   and the SDK wheel built from `7a757e8`. All 195 packaged Python modules

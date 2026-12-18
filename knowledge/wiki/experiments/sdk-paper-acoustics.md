@@ -134,7 +134,9 @@ failed exact qualification. The build ID, compiler comment and debug link
 differed. The SDK rejected it. [Phase 4D](sdk-paper-runtime.md#clean-installation-on-december-15)
 subsequently verified a [new public build](../topics/geometry-acoustics.md#build-the-qualified-providers)
 with separate exact identities. The Phase 1 rebuild remains rejected.
-Independent access and live replay on a second workstation remain open.
+[Phase 4H](sdk-paper-reproduction.md) subsequently reproduced the synthetic
+pair and native builds on a second host. Transfer of the physical study
+remains open.
 
 **Local evidence.** Under `build/validation/sdk-phase1-20261214/`, see
 `plan.md`, `REPORT.md`, `COMMANDS.md`, `paired/inventory.csv`, `effects.csv`,

@@ -187,8 +187,11 @@ verified clean Python, launcher, local Kit and native builds on the same host.
 [4E and 4G](../experiments/sdk-paper-portability.md) reproduced two robot
 mounts, matched direct-path providers, live and offline model comparisons
 and selective resets from the installed bundle. The combined-screen failure
-remains at 0/2 complete sets. The Kit target version, independent workstation
-and evaluation freeze remain open.
+remains at 0/2 complete sets. [Phase 4H](../experiments/sdk-paper-reproduction.md)
+reproduced the development signals and both robot examples on eLab3.
+The 3090 missed the matched 60 Hz delivery gates and passed one of two
+30 Hz controls. Limit timing claims to the measured host and settings.
+The Kit target version and freeze remain open.
 
 | Step | Acceptance test |
 | --- | --- |

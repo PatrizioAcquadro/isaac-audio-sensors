@@ -12,6 +12,7 @@ import tempfile
 import venv
 from email import policy
 from email.parser import BytesParser
+from importlib.util import find_spec
 from pathlib import Path, PurePosixPath
 
 try:
@@ -345,7 +346,9 @@ def _require_installed_contract(wheel: Path, version: str) -> None:
     with tempfile.TemporaryDirectory(prefix="isaac-audio-sensors-wheel-") as root:
         root_path = Path(root)
         environment_path = root_path / "venv"
-        venv.EnvBuilder(with_pip=True).create(environment_path)
+        # Minimal distro Pythons may ship venv without ensurepip.
+        bootstrap = find_spec("ensurepip") is not None
+        venv.EnvBuilder(with_pip=bootstrap).create(environment_path)
         scripts = environment_path / ("Scripts" if os.name == "nt" else "bin")
         python = scripts / ("python.exe" if os.name == "nt" else "python")
         cli = scripts / (f"{PROJECT}.exe" if os.name == "nt" else PROJECT)
@@ -359,11 +362,14 @@ def _require_installed_contract(wheel: Path, version: str) -> None:
             PYTHONNOUSERSITE="1",
         )
 
+        installer = (
+            [python, "-m", "pip"]
+            if bootstrap
+            else [sys.executable, "-m", "pip", "--python", python]
+        )
         _run(
             [
-                python,
-                "-m",
-                "pip",
+                *installer,
                 "install",
                 "--no-index",
                 "--no-deps",
