@@ -165,6 +165,13 @@ speech stops. Missed onsets and weak overlap still preclude a reliable
 two-voice claim.
 These single-workstation measurements remain separate from Phase 5.
 
+**3H completed for the measured development settings on December 18.**
+The [configuration guide](../experiments/sdk-paper-operating-limits.md) separates
+signal agreement, processing, scheduled delivery and completion through
+recording. The two workstations shared a short 10 Hz recorded control and
+a four-room 20 Hz broadband control with 15 Hz shared RGB-D. The
+integrated candidate did not sustain the 60 Hz pair criterion consistently.
+
 | Step | Development work and decision |
 | --- | --- |
 | 3A · Profile | Compare audio off, acquisition only, full perception and recording enabled on the [same workload](../experiments/consumer-audio-runtime-performance.md). Measure propagation, copies, localization, rendering and writing. Count valid camera frames. |
@@ -192,6 +199,12 @@ reproduced the development signals and both robot examples on eLab3.
 The 3090 missed the matched 60 Hz delivery gates and passed one of two
 30 Hz controls. Limit timing claims to the measured host and settings.
 The Kit target version and freeze remain open.
+
+**4I review prepared, freeze pending.** The [candidate checks](../experiments/sdk-paper-operating-limits.md#4i-readiness-decision)
+cover the measured readers, sample clocks, reset behavior, solo controls
+and host-specific failures. Review each proposed analysis and learning
+path, endurance requirements and exact claim boundaries before approving
+the protocol. Keep the formal inputs sealed.
 
 | Step | Acceptance test |
 | --- | --- |

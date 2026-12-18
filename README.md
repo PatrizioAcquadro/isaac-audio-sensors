@@ -138,6 +138,8 @@ The [technical wiki](knowledge/wiki/index.md) is the full reference. The [websit
 
 ## Validation and scope
 
+Use the [measured operating limits](knowledge/wiki/experiments/sdk-paper-operating-limits.md) to choose a development configuration for a moving array, recorded audio and shared RGB-D. The guide compares signal agreement and delivery time on two workstations.
+
 Software tests establish contracts and behavior in their tested environments. Localization is qualified for bounded simulated cases; weak speech, rapid motion, reverberation, and latency remain limitations. Geometry's selected-route diffraction is uncalibrated, and full-room moving equivalence is not established.
 
 The demonstrations illustrate individual sensing workflows. They do not establish physical acoustic fidelity, general multisource performance, hardware calibration, or sim-to-real transfer. See [verified status](knowledge/wiki/status.md) for the measured domains and remaining work.

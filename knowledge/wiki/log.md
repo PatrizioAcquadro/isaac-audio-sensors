@@ -427,3 +427,17 @@ energy reference changes. Checked both cases at all three thresholds.
 ## 2026-12-18 — lint: Sensitivity checks
 
 Checked 63 pages and 700 links, complete index, raw inputs and whitespace.
+
+## 2026-12-18 — experiment: Integrated 3H controls and 4I review
+
+Recorded the same installed candidate on eLab1 and eLab3. All six paired
+listener traces matched across hosts, including the speech failure.
+Published measured configurations, independent timing decisions, replay
+and restore results and the remaining scope decisions. Kept formal inputs
+sealed and both the 60 Hz failure and its passing repeat.
+
+## 2026-12-18 — lint: Operating limits and readiness
+
+Checked 64 pages, 718 links, index coverage, raw inputs, command syntax,
+table structure and whitespace. Perturbing hidden labels left all policy
+inputs unchanged on 1,260 recorded examples per host.

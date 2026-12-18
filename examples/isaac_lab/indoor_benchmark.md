@@ -5,6 +5,11 @@ same audio. It uses two noise bursts, silence and a level change. Speech needs
 a separate run with a licensed mono WAV and a new output directory. Keep future
 evaluation clips and placements separate.
 
+For a recorded 10 Hz trial or four moving listeners, start with the
+[measured configurations on two hosts](../../knowledge/wiki/experiments/sdk-paper-operating-limits.md).
+The guide includes scheduled delivery, completion through WAV append,
+offline signal comparison and limits on the speech results.
+
 ## Start with a saved run
 
 Run commands from the source checkout on Linux. A completed run directory

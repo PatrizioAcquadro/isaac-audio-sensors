@@ -1,10 +1,16 @@
 # Current Status
 
-Updated: 2026-12-17. Package version: `3.0.0`.
+Updated: 2026-12-18. Package version: `3.0.0`.
 
 Isaac Audio Sensors simulates what each microphone receives and derives activity
-and direction from the combined audio. **A ten-minute [combined-motion trial](experiments/sdk-paper-runtime.md#ten-minutes-of-combined-motion-at-30-hz-rgb-d)
-sustained 60 Hz perception and recording with 30 Hz RGB-D on one RTX 4090.**
+and direction from the combined audio. The [December 18 configuration guide](experiments/sdk-paper-operating-limits.md)
+reports the same installed candidate on two workstations. Start with 10 Hz
+for one recorded moving listener or 20 Hz for four rooms with continuous
+broadband pairs. Both use a single 15 Hz RGB-D view. The live speech
+test recovered 68.2% of overlapping pairs. A formal freeze is pending.
+
+On an earlier build, a ten-minute [combined-motion trial](experiments/sdk-paper-runtime.md#ten-minutes-of-combined-motion-at-30-hz-rgb-d)
+sustained 60 Hz perception and recording with 30 Hz RGB-D on one RTX 4090.
 Scheduled p99 was 15.55 ms. Full-tick p99 was 16.99 ms. Individual
 deadlines, weak overlapping voices, transfer to new motion and physical
 microphone behavior remain open.
