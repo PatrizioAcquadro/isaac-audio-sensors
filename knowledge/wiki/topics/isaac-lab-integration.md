@@ -300,8 +300,10 @@ Use `--yaw-compensation --trace-poses` in the loaded benchmark.
   Each invocation packs ready environments into groups of up to 32. A
   larger batch reuses one workspace in stream order. Only occupied rows
   reach the outputs. A sparse read still pays for the padded group.
-  With Triton and compute capability 8.0 or newer, two kernels
-  per iteration handle group shrinkage and convergence. The planar
+  With Triton and compute capability 8.0 or newer, each iteration
+  projects 74 coefficients to a 32-component residual and applies
+  its correction in one kernel per batch. Each frequency runs
+  independently until group shrinkage and convergence. The planar
   projection computes all 72 double-precision beam powers per frequency
   and time slice and stores just the maximum and first winning index.
   Tiles of 64 and eight directions avoid padding the scan to 128.
@@ -313,8 +315,7 @@ Use `--yaw-compensation --trace-poses` in the loaded benchmark.
   computes the primary ray directly for comparison with the winning ray.
   A separate kernel selects planar peaks in score order after computing candidate centroids
   in parallel. It retains the grid exclusion, angular separation and tie
-  rules of the eager solver. PyTorch performs
-  the matrix operations and provides the CUDA path without Triton. Reduction
+  rules of the eager solver. PyTorch provides the CUDA path without Triton. Reduction
   order can differ. Compare masks and directions as well as fit tolerances.
 - In four-channel planar adaptive CUDA mode, motion and refinement
   use the same four raw 25 ms beam maps within a read. Whitening and
@@ -444,6 +445,8 @@ measures delivery and direction quality under load. See [Phase 7](../implementat
 for the original validation scope.
 
 ## Version Notes
+
+- December 18, 2026. Combined the planar residual and correction on CUDA.
 
 - December 16, 2026. Reused beam powers and fixed steering terms for
   four-channel planar CUDA localization.

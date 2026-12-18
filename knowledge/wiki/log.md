@@ -471,3 +471,9 @@ separate adaptive results, verified archive and remaining validation.
 Checked the index, 63 pages, 696 internal links and targets, unchanged raw
 material and SDK, command paths and whitespace. Reconciled failure counts,
 paired results and plots with the independent restore.
+
+## 2026-12-18 — update: Integrate benchmark controls and fuse the CUDA projection
+
+Merged the pinned Phase 5 tools through 96bacd1, preserving both validation
+histories. The adaptive planar solver now keeps the residual in one kernel
+for the correction step. All 69 batched audio tests passed on the RTX 4090.

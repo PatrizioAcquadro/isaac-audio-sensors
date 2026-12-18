@@ -11,6 +11,26 @@ from isaac_audio_sensors.core.plugins.multisource import (
 
 
 @triton.jit
+def _project_update(dictionary, correction, observed, value, update):
+    # Each frequency is independent until the group shrinkage. Keep the
+    # 32-component covariance residual on chip for the second product.
+    band = tl.program_id(0)
+    row = tl.arange(0, 32)
+    col = tl.arange(0, 128)
+    valid = col < 74
+    base = band * 32 * 74
+    x = tl.load(value + band * 74 + col, valid, 0.0)
+    a = tl.load(
+        dictionary + base + row[:, None] * 74 + col[None, :], valid[None, :], 0.0
+    )
+    residual = tl.load(observed + band * 32 + row) - tl.sum(a * x[None, :], 1)
+    b = tl.load(
+        correction + base + col[:, None] * 32 + row[None, :], valid[:, None], 0.0
+    )
+    tl.store(update + band * 74 + col, tl.sum(b * residual[None, :], 1), valid)
+
+
+@triton.jit
 def _shrink(value, update, dual, valid, penalty, candidate, next_dual, errors):
     # One warp handles four columns across 48 frequency bins. The last
     # two columns model noise and are exempt from group shrinkage.
@@ -58,7 +78,13 @@ def _advance(errors, candidate, next_dual, z, dual, value, done, check: tl.const
 def solve(dictionary, correction, observed, valid, used):
     """Same 100 iterations and convergence test as TorchEventLocalizer._solve."""
     batch = len(dictionary)
-    if dictionary.shape != (batch, 48, 32, 74) or valid.shape != (batch, 48):
+    if (
+        dictionary.shape != (batch, 48, 32, 74)
+        or correction.shape != (batch, 48, 74, 32)
+        or observed.shape != (batch, 48, 32)
+        or valid.shape != (batch, 48)
+        or used.shape != (batch,)
+    ):
         raise ValueError("Expected planar four-channel fits on 72 directions.")
     z = dictionary.new_zeros((batch, 48, 74))
     dual = torch.zeros_like(z)
@@ -69,9 +95,14 @@ def solve(dictionary, correction, observed, valid, used):
     penalty = SPARSE_PENALTY * used.float().sqrt()
     done = used == 0
     valid = valid.contiguous()
+    dictionary = dictionary.contiguous()
+    correction = correction.contiguous()
+    observed = observed.contiguous()
+    update = torch.empty_like(z)
     for i in range(SPARSE_ITERATIONS):
-        residual = observed - (dictionary @ value.unsqueeze(-1)).squeeze(-1)
-        update = correction @ residual.unsqueeze(-1)
+        _project_update[(batch * 48,)](
+            dictionary, correction, observed, value, update, enable_fp_fusion=False
+        )
         _shrink[(19, batch)](
             value,
             update,
