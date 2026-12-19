@@ -492,6 +492,17 @@ def test_adaptive_pair_recovers_overlapping_noise_and_checks_independence():
     assert accept.tolist() == [True, True, False, False, False, False, False, False]
 
 
+def test_joint_center_aligns_wraparound_and_preserves_separation():
+    from isaac_audio_sensors.core.plugins._broadband_pair import _center_fit
+
+    # The second fit wraps the first lobe across zero. The second
+    # row would narrow the pair to 55 degrees. The last fit is unrelated.
+    i, j = np.array([[10, 70], [2, 14], [1, 11], [35, 55]]).T
+    scores = np.array([[1.0, 0.99, 0.8, 0.99], [1.0, 0.8, 0.99, 0.8]])
+    a, b = _center_fit(np, i, j, np.array([10, 10]), np.array([70, 70]), scores)
+    assert list(zip(a, b, strict=True)) == [(0, 12), (10, 70)]
+
+
 def test_planar_partner_boundaries_are_exact_across_zero():
     from isaac_audio_sensors.core.plugins._adaptive_localization import (
         _planar_separation,

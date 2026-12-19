@@ -129,4 +129,36 @@ def estimate(xp, samples, grid, window, broad, spectrum, pairs):
     cross = xp.fft.ifft(xp.roll(cross, 5, 1)[:, :11], 512)
     peak = 512 * xp.amax(xp.amax(xp.abs(cross), 2) * correction, 1)
     valid &= peak**2 < 0.45**2 * f * g
+    left, right = _center_fit(xp, i, j, left, right, score)
     return left, right, valid
+
+
+def _center_fit(xp, i, j, left, right, score):
+    """Center two broad lobes without changing the independent-wave test."""
+
+    # Nearby unordered fits can exchange places across 0 degrees. Align
+    # both ends to the winner before averaging signed 5-degree offsets.
+    def delta(nodes, center):
+        return (nodes[None, :] - center[:, None] + 36) % 72 - 36
+
+    li, lj = delta(i, left), delta(j, left)
+    ri, rj = delta(i, right), delta(j, right)
+    swap = abs(lj) + abs(ri) < abs(li) + abs(rj)
+    dl, dr = xp.where(swap, lj, li), xp.where(swap, ri, rj)
+
+    # Only fits within 45 degrees on both sides and within 10% of
+    # the winning score contribute. Retain the 60-degree separation.
+    weight = xp.clip(score - 0.9 * xp.amax(score, 1)[:, None], 0, None)
+    weight *= (abs(dl) <= 9) & (abs(dr) <= 9)
+    weight /= xp.clip(weight.sum(1, keepdims=True), 1e-15, None)
+
+    def shift(center, offset):
+        steps = xp.round((weight * offset).sum(1))
+        return (center + (steps.astype(int) if xp is np else steps.long())) % 72
+
+    a, b = shift(left, dl), shift(right, dr)
+    keep = (abs(a - b) >= 12) & (abs(a - b) <= 60)
+    return (
+        xp.where(keep, xp.minimum(a, b), left),
+        xp.where(keep, xp.maximum(a, b), right),
+    )

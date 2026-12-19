@@ -640,3 +640,12 @@ the limits of distinguishing overlapping talkers from room returns.
 ## 2026-12-19 — lint: Check the recovery criteria
 
 Verified 817 links, phase and version notes, index coverage, raw inputs and whitespace.
+
+## 2026-12-19 — update: Center near-tied broadband pairs
+
+Documented joint angle refinement after independent-wave validation.
+The acceptance decision and number of directions are unchanged.
+
+## 2026-12-19 — lint: Check joint angle refinement
+
+Checked 817 links, phase notes, index coverage, raw inputs and whitespace.

@@ -230,6 +230,16 @@ on the 5° grid. It removes the direction-independent diagonal from the
 covariance model. The search considers pairs at least 50° apart. A winner
 closer than 60° cannot replace the original result.
 
+Once the winning pair passes all the checks below, refine its angles
+using nearby positive-power fits. Low frequencies can produce broad,
+nearly tied maxima. Align each unordered pair with the winner by minimum
+total angular distance. Average the signed offsets within 45° on both
+sides, weighted by the score above 90% of the best score. Round each
+result to the grid and retain the original angles if separation would
+fall below 60°. This step cannot introduce a second detection. Averaging
+can hurt individual estimates when a reflection competes with a direct
+wave. The neighborhood and score margin are development choices.
+
 The check uses eleven overlapping 32 ms frames from the existing 200 ms
 of audio. It requires sustained bandwidth and level. The covariance
 test gives less weight to frequencies where the two steering vectors
