@@ -72,3 +72,40 @@ def test_robot_replay_rejects_missing_and_unexpected_rows(monkeypatch, tmp_path)
     (tmp_path / "sync.jsonl").write_text("".join(entries) + '{"row": 3}\n')
     with pytest.raises(ValueError, match="three complete"):
         evaluate(args)
+
+
+def test_lag_reader_axes_and_continuity(monkeypatch):
+    import numpy as np
+
+    monkeypatch.syspath_prepend(str(REPOSITORY_ROOT / "examples" / "isaac_lab"))
+    from lag_reader import LagReader, lag
+
+    from isaac_audio_sensors.core.microphone_array import microphone_layout
+
+    early = np.random.default_rng(73).normal(0, 0.05, 266).astype("f")
+    late = np.roll(early, 7)
+    assert lag(late, early) == 7 and lag(early, late) == -7
+    for layout in ("quad_cross", "stereo_y"):
+        positions = [m.relative_position_m for m in microphone_layout(layout)]
+        model = LagReader(positions, 16000)
+        good = [True] * len(positions)
+        for sign, bearing in ((1, 90), (-1, 270)):
+            pcm = np.stack([early if sign * p[1] > 0 else late for p in positions])
+            for i in range(4):
+                state, rays = model.push(pcm, good, yaw=90, boundary=i == 0)
+                if i < 3:
+                    assert (state, rays) == ("abstain", [])
+            if layout == "quad_cross":
+                assert state == "bearing" and rays == pytest.approx([bearing])
+            else:
+                assert state == "alternatives" and len(rays) == 2
+                assert all(abs(a - bearing) < 45 for a in rays)
+            # A valid channel can carry silence. Its flat correlation
+            # provides no delay even when another channel detects sound.
+            quiet = pcm.copy()
+            quiet[0] = 0
+            assert model.push(quiet, good) == ("abstain", [])
+            assert model.push(pcm, [False, *good[1:]]) == ("unavailable", [])
+            assert model.push(pcm, good) == ("abstain", [])
+            assert model.push(pcm[:, :0], good) == ("unavailable", [])
+            assert model.push(pcm * 0, good) == ("silent", [])

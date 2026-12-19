@@ -143,3 +143,27 @@ def test_variable_flac(tmp_path, dtype):
         np.testing.assert_array_equal(
             a.policy_inputs["waveform"], b.policy_inputs["waveform"]
         )
+
+
+def test_same_offsets_cannot_join_another_environment(tmp_path):
+    from isaac_audio_sensors.recording import DatasetLayoutError
+
+    left, right = tmp_path / "left", tmp_path / "right"
+    for path, sign in ((left, 1), (right, -1)):
+        session = SessionRecorder(path, interval_config(), **recorder_kwargs())
+        session.begin_episode("scene", path.name, "scene")
+        frame, block = interval(0, 0, 267)
+        assert session.append_frame(
+            frame, replace(block, samples=block.samples * sign)
+        ).accepted
+        session.end_episode()
+        session.finalize()
+
+    item = next(SessionDataset.open(left).iter_records())
+    # Independent handles for the same recording are allowed.
+    np.testing.assert_array_equal(
+        SessionDataset.open(left).read_signal_block(item).samples,
+        interval(0, 0, 267)[1].samples,
+    )
+    with pytest.raises(DatasetLayoutError, match="different session"):
+        SessionDataset.open(right).read_signal_block(item)

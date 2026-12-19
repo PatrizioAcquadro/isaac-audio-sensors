@@ -569,3 +569,45 @@ roadmap while preserving earlier results.
 
 Checked the eight long runs, paired controls, archive receipt and reader
 restore, all 780 wiki links, index coverage, raw material and whitespace.
+
+## 2026-12-19 — experiment: Measure live image selection
+
+Added a [co-located camera and array](experiments/sdk-paper-gaze.md).
+Checked every crop and replayed the consumer on identical SDK estimates
+across three free-field development blocks. Retained all overload results.
+
+## 2026-12-19 — lint: Check the live consumer report
+
+Checked index coverage across 68 wiki pages and 821 local references
+including the README and example guide. Reconciled the tables against
+12 audited runs and verified the archive receipt. SDK and raw material
+were unchanged.
+
+## 2026-12-19 — update: Isolate independent session reads
+
+Documented the cross-session guard and support for reopening the same recording.
+
+## 2026-12-19 — update: Partial microphone activity
+
+Recorded the adaptive short-arrival correction and the separate fixed-array readiness rule.
+
+## 2026-12-19 — update: Independent estimator example
+
+Linked the two-reader streaming example and standalone signal replay.
+
+## 2026-12-19 — experiment: Independent reader budgets and fault replay
+
+Added matched live reader and standalone replay results for both mounts, including the failed control setup, irrecoverable samples and limits on timing claims.
+
+## 2026-12-19 — lint: Reader study and public contracts
+
+Checked the wiki tree, index coverage, links, headings, code references and Markdown whitespace. Raw inputs were unchanged.
+
+## 2026-12-19 — update: Integrate the consumer, reader and endurance changes
+
+Combined the development trees at 09c80a0, 5896f73 and 4e7fdb9 in a
+separate checkout. The studies retain their original build attribution.
+
+## 2026-12-19 — lint: Check integrated guide entries
+
+Verified 803 links, navigation, shared version notes, raw materials and whitespace.

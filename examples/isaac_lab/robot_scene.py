@@ -37,7 +37,7 @@ def box(size, color, *, rigid=False):
     )
 
 
-def create_scene(mount):
+def create_scene(mount, *, camera_enabled=True):
     link, _, offset, _ = MOUNTS[mount]
     rover = mount == "rover"
     height = 0.19 if rover else 0.85
@@ -86,17 +86,21 @@ def create_scene(mount):
                 init_state=AssetBaseCfg.InitialStateCfg(pos=(0.0, 0.0, 0.385)),
             )
 
-    camera = Camera(
-        CameraCfg(
-            prim_path="/World/Camera",
-            renderer_cfg=IsaacRtxRendererCfg(enable_scene_partitioning=False),
-            offset=CameraCfg.OffsetCfg(pos=(0.6, 0.0, 5.0), convention="opengl"),
-            width=640,
-            height=480,
-            data_types=["rgb"],
-            update_period=0,
-            spawn=sim.PinholeCameraCfg(focal_length=21.0),
+    camera = (
+        Camera(
+            CameraCfg(
+                prim_path="/World/Camera",
+                renderer_cfg=IsaacRtxRendererCfg(enable_scene_partitioning=False),
+                offset=CameraCfg.OffsetCfg(pos=(0.6, 0.0, 5.0), convention="opengl"),
+                width=640,
+                height=480,
+                data_types=["rgb"],
+                update_period=0,
+                spawn=sim.PinholeCameraCfg(focal_length=21.0),
+            )
         )
+        if camera_enabled
+        else None
     )
     scene = instantiate(Scene(num_envs=3, env_spacing=2.0))
     for name, cfg in (
@@ -108,7 +112,7 @@ def create_scene(mount):
     return scene, camera
 
 
-def bind(scene, mount, provider, asset):
+def bind(scene, mount, provider, asset, *, rate=30, capacity=4000):
     link, layout, offset, yaw = MOUNTS[mount]
     sessions = None
     options = {}
@@ -138,8 +142,8 @@ def bind(scene, mount, provider, asset):
     sensor = AudioArraySensor(
         AudioArraySensorCfg(
             prim_path=f"{scene.env_regex_ns}/{link}/Audio",
-            update_period=1 / 30,
-            audio_history_samples=4000,
+            update_period=1 / rate,
+            audio_history_samples=capacity,
             energy_threshold_dbfs=-60.0,
             doa_enabled=True,
             max_observations=4,

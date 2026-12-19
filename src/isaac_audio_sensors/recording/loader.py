@@ -13,7 +13,7 @@ import json
 import sqlite3
 import sys
 from collections.abc import Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 from typing import Any
 
@@ -74,6 +74,7 @@ class LoadedFrame:
     truth: FrameTruth | None = None
     annotations: tuple[AnnotationRecord, ...] = ()
     episode_sample_range: tuple[int, int] | None = None
+    _session_root: Path | None = field(default=None, repr=False, compare=False)
 
 
 class SessionDataset:
@@ -89,7 +90,7 @@ class SessionDataset:
         verify_checksums: bool,
         configuration: dict[str, Any],
     ) -> None:
-        self.session_root = session_root
+        self.session_root = session_root.resolve()
         self.manifest = manifest
         self.lifecycle_state = lifecycle_state
         self.verify_checksums = verify_checksums
@@ -254,6 +255,9 @@ class SessionDataset:
 
         if not isinstance(item, LoadedFrame):
             raise TypeError("item must be a LoadedFrame.")
+        # Two rows often have identical shard names, indices and sample ranges.
+        if item._session_root is not None and item._session_root != self.session_root:
+            raise DatasetLayoutError("Cannot read audio for a different session.")
         if item.shard_id not in self._shards_by_id:
             raise DatasetLayoutError(
                 f"session {self.session_root} shard {item.shard_id}: unknown shard "
@@ -565,6 +569,7 @@ class SessionDataset:
                             episode_end = interval[1]
                             shard_end = record.audio_end_sample
                         yield LoadedFrame(
+                            _session_root=self.session_root,
                             episode_sample_range=interval,
                             dataset_frame_index=expected_index,
                             episode_id=record.episode_id,

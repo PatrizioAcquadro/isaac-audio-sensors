@@ -35,6 +35,18 @@ microphone behavior remain open.
 
 ## What has been demonstrated?
 
+The [independent reader study](experiments/sdk-paper-readers.md) reproduced
+2,268 live row polls from six sessions. Both mounts retained all nominal
+irregular reads with 2,400 samples. The 800-sample budget prevented the
+four-tick replacement from warming up at that cadence. This development
+check used a single source and direct native propagation.
+
+In a separate [live image selection study](experiments/sdk-paper-gaze.md),
+the robot cropped exactly the active emitters on 755 of 1,239 active views
+under normal service. With injected stalls the latest reader fell to 417.
+Synchronous waiting kept 755 exact choices, but only 160 of those crops
+were ready within one camera period. The motion was scripted in free field.
+
 The [Phase 5 development pilots](experiments/sdk-paper-phase5.md) cover live
 accuracy and latency, synthetic speech, archived captures, external controls,
 unpaced scaling and a two-host paced comparison. In the [candidate repeat](experiments/sdk-paper-phase5.md#repeat-on-the-selected-runner),
@@ -45,7 +57,7 @@ the deadline even at four rooms. At 20/15 Hz it passed all 12 short
 runs at four and six rooms. Earlier ten-minute trials at four rooms
 failed sustained localization quality. The retained reader was modeled
 offline. The [approval proposal](decisions/phase5-protocol.md)
-keeps live consumer behavior, physical placements and reserved evaluation open.
+leaves reflective-room consumer behavior, physical placements and reserved evaluation open.
 
 | Evidence | Result and scope |
 | --- | --- |

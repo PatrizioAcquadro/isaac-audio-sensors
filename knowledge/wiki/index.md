@@ -30,6 +30,8 @@ to generate a sensor frame without a simulator.
 
 ### SDK development studies
 
+- [Independent waveform readers](experiments/sdk-paper-readers.md) — equal history budgets, two robot mounts, loss, isolation and exact estimator replay through faults.
+- [Live audio-guided image selection](experiments/sdk-paper-gaze.md) — actual camera crops, cue response and stale errors with two moving heads and independent reader timing.
 - [Phase 5 development benchmark](experiments/sdk-paper-phase5.md) — live, speech, physical and scaling pilots, a matched 60/30 repeat on both hosts and a 20/15 test on eLab3.
 - [SDK paper baseline](experiments/sdk-paper-baseline.md) — Phase 0 audit, reproducible indoor workflow, comparison scope and failure diagnosis.
 - [SDK paper acoustic validation](experiments/sdk-paper-acoustics.md) — paired development measurements, replay and lab checks.

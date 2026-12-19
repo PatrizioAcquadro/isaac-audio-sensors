@@ -104,18 +104,24 @@ RMS and 10 Hz bearings on CUDA. Record into a new directory and replay with
 the core interpreter. The [recording guide](knowledge/wiki/topics/public-contracts-and-recording.md#recording-from-isaac-lab)
 explains intervals, reset and recovery.
 
+To [choose image regions from live sound](examples/isaac_lab/look_at_sound.md),
+mount a camera and array on the same moving head. Compare fresh, retained,
+age-limited and synchronous reads against [ideal delivery](knowledge/wiki/experiments/sdk-paper-gaze.md).
+
 To bring your own estimator, follow the [moving rover and stereo head guide](examples/isaac_lab/robot_audio.md).
 Use a matching development wheel to compare two providers, stream CUDA audio,
 record synchronized images and replay the same microphone samples outside Isaac.
 
-On main, the [streaming example](examples/isaac_lab/streaming_session.py)
-records 60 Hz intervals at 16 kHz with an independent 20 Hz reader.
+The [streaming example](examples/isaac_lab/streaming_session.py)
+records 60 Hz intervals at 16 kHz with independent 20 and 60 Hz readers.
+The fast reader runs a [single-source lag estimator](examples/isaac_lab/lag_reader.py).
 It resets one of two environments during sound. Use the same development
 build for capture and replay. Choose a new session directory.
 
 ```bash
 PYTHONPATH="src:$AUDIO_DEPS" isaaclab -p examples/isaac_lab/streaming_session.py build/session
 PYTHONPATH=src python examples/isaac_lab/streaming_session.py build/session --replay
+PYTHONPATH=src python examples/isaac_lab/lag_reader.py build/session
 ```
 
 For the [packaged Kit workflow](knowledge/wiki/topics/validation-and-release.md#offline-kit-archive),

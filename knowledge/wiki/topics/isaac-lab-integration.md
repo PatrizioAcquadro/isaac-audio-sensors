@@ -89,6 +89,28 @@ after each due observation. Choose [measured intervals](public-contracts-and-rec
 Keep `sensor.data` read-only and copy any observation tensors you want to
 retain. They share the sensor's live buffers, unlike returned audio batches.
 
+### Choosing a reader
+
+Use a separate `audio_reader()` per consumer that needs a sequence. Size
+history for the longest wait between successful drains. At 16 kHz and
+60 Hz physics, use at least `ceil(ticks * 16000 / 60)` samples. Include
+any unread backlog. For a sliding context use `read_audio()`. To turn
+overlapping snapshots into a stream, keep the previous stream endpoint
+per row and trim its overlap before appending. The [two-mount comparison](../experiments/sdk-paper-readers.md)
+shows what each approach retained.
+
+1. On reset or discontinuity clear the affected row's cached command,
+   estimator state and pending audio before interpreting freshness.
+   Count `lost_samples` once, including the overflow subset.
+2. Give a replacement only the valid prefix and mask. An empty prefix
+   has no new evidence. On a fresh segment wait for enough complete
+   input for that estimator. Preserve ambiguity and truncation masks.
+3. Join policy data to the same row and episode using
+   `processing_status["observation_valid"]` and
+   `processing_status["observation_end_sample"]`. A bounded read can
+   end before that observation. Copy needed fields before advancing.
+   Record poses on the acquisition grid if the estimator uses motion.
+
 ### Acquisition faults and recovery
 
 Read `processing_status["acquisition_fault"]` alongside the row's cursor,
@@ -116,6 +138,10 @@ a break. Check observation validity and allow the detector and localizer to
 warm up again. Invalid configuration, a closed session or a provider exception
 can still raise. This interface cannot detect a plausible but stale external
 pose without an independent timestamp.
+
+The adaptive detector checks a brief arrival on all **valid** channels.
+A missing microphone cannot veto that check. A valid but silent microphone
+can. Activity alone does not imply that the fixed array can return a direction.
 
 ## Array axes in Lab
 
@@ -400,6 +426,14 @@ This assumes independent sensors and a single caller. Keep scene writes,
 resets and the next acquisition outside this interval. For recording, the
 [streaming example](../../../examples/isaac_lab/streaming_session.py) shows
 the producer cursor and selective reset without a camera dependency.
+Its 60 Hz reader passes just the valid prefix to a
+[portable lag estimator](../../../examples/isaac_lab/lag_reader.py)
+while another reader measures levels at 20 Hz. Replay the saved row with
+`python examples/isaac_lab/lag_reader.py build/session`. This short example
+assumes one level source, a fixed layout and 60 Hz recorded intervals.
+It averages directions over four ticks and keeps stereo alternatives
+unselected. The optional `--yaw` uses the level receiver orientation on
+each interval. A slower recording cannot supply the missing orientations.
 
 For several views with the same resolution, cadence and output types,
 bind one Lab `Camera` to `/World/Batch/env_[0-9]+/Camera`. Pass one
@@ -477,6 +511,11 @@ measures delivery and direction quality under load. See [Phase 7](../implementat
 for the original validation scope.
 
 ## Version Notes
+
+- December 19, 2026. The [live crop example](../../../examples/isaac_lab/look_at_sound.md)
+  copies masked observations before the next acquisition and compares
+  retention policies on an independent camera clock. The SDK API is unchanged.
+- December 19, 2026. Excluded invalid channels from the brief-arrival test.
 
 - December 18, 2026. Combined the planar residual and correction on CUDA.
 

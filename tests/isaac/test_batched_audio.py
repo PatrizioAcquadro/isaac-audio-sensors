@@ -1276,3 +1276,34 @@ def test_cached_planar_power_matches_independent_dense_scans(cuda):
     expected = fit.clamp_min(0).minimum(energy[..., None]).sum(1)
     actual = _TransferGrid(unit)(peaks, covariance, energy)
     torch.testing.assert_close(actual, expected, atol=1e-9, rtol=1e-12)
+
+
+def test_partial_array_short_arrival_uses_only_valid_channels(cuda):
+    from isaac_audio_sensors.lab._torch_perception import TorchPerception
+
+    p = TorchPerception(
+        num_envs=3,
+        positions=((0, 0.08, 0), (0, -0.08, 0)),
+        threshold_dbfs=-60,
+        doa_enabled=True,
+        max_observations=1,
+        max_doa_candidates=2,
+        device=cuda,
+        localization_context_s=0.2,
+        localization_dereverberation=False,
+        localization_spatial_coherence=0.98,
+        localization_peak_contrast=True,
+        localization_dynamic=True,
+        localization_adaptive=True,
+    )
+    # Above threshold for 10 ms, below it averaged over 50 ms. The same
+    # zero channel is missing in row 0, physically silent in row 1.
+    ids = torch.arange(3, device=cuda)
+    pcm = torch.zeros((3, 2, 1600), device=cuda)
+    pcm[:, 0, -160:] = 0.0015
+    pcm[2, 1, -160:] = 0.0015
+    p.channel_validity[0, 1] = False
+    p.ingest(ids, pcm, torch.full((3,), 1600, device=cuda))
+    data = p.observations(ids)
+    assert p.active.tolist() == [True, False, True]
+    assert not data.doa_mask.any()

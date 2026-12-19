@@ -8,20 +8,27 @@ PARTNER_SAMPLES = 12800  # 800 ms of causal mixture for the transfer estimate.
 HISTORY_SAMPLES = 25600  # 1.6 s at 16 kHz. Does not delay startup.
 
 
-def current_activity(xp, samples, threshold_dbfs):
+def current_activity(xp, samples, threshold_dbfs, channel_validity=None):
     """Energy in this read, without borrowing an earlier token's silence."""
     # At 30 or 60 Hz the sample clock uses fractional intervals. Keep
     # all of the current block, including its partial final 10 ms slice.
     n = samples.shape[-1]
     frames = samples.reshape(*samples.shape[:2], -1, min(800, n))
-    peak = xp.amax((frames**2).mean(-1), (1, 2))
+    power = (frames**2).mean(-1)
     # For brief arrivals, require a simultaneous crossing on every
-    # channel if neither 50 ms frame is above threshold.
+    # available channel if neither 50 ms frame is above threshold.
     fast = samples[..., : n // 160 * 160].reshape(*samples.shape[:2], -1, 160)
     if n % 160:
         fast = xp.concatenate((fast, samples[:, :, None, -160:]), axis=2)
-    common = xp.amax(xp.amin((fast**2).mean(-1), 1), 1)
-    peak = xp.maximum(peak, common)
+    short = (fast**2).mean(-1)
+    if channel_validity is not None:
+        valid = channel_validity[:, :, None]
+        power = xp.where(valid, power, 0.0)
+        short = xp.where(valid, short, xp.inf)
+    common = xp.amax(xp.amin(short, 1), 1)
+    if channel_validity is not None:
+        common = xp.where(channel_validity.any(1), common, 0.0)
+    peak = xp.maximum(xp.amax(power, (1, 2)), common)
     return (peak > 0) & (10 * xp.log10(xp.clip(peak, 1e-30, None)) >= threshold_dbfs)
 
 
