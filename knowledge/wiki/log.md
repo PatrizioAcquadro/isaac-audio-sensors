@@ -611,3 +611,12 @@ separate checkout. The studies retain their original build attribution.
 ## 2026-12-19 — lint: Check integrated guide entries
 
 Verified 803 links, navigation, shared version notes, raw materials and whitespace.
+
+## 2026-12-19 — update: Refine two existing speech directions
+
+Documented the 400 ms average and the yaw requirement. Unaligned
+averaging lost complete pairs on moving development recordings.
+
+## 2026-12-19 — lint: Check the bearing refinement
+
+Verified all 803 links, index coverage, raw inputs and whitespace.

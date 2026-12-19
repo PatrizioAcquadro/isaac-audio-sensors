@@ -505,6 +505,27 @@ def test_planar_partner_boundaries_are_exact_across_zero():
     )
 
 
+def test_sparse_pair_recentering_keeps_counts_and_separate_lobes():
+    from isaac_audio_sensors.core.plugins._adaptive_localization import _center_pair
+
+    vectors, _ = direction_grid(False)
+    # Correct a biased partner across 0 degrees. Keep a lone bearing,
+    # a touching pair of neighborhoods, weak support and broadband as-is.
+    found = vectors[np.tile([20, 68], (5, 1))]
+    found[2] = vectors[[13, 71]]
+    mask = np.ones((5, 2), bool)
+    mask[1, 1] = False
+    votes = np.zeros((5, 72))
+    votes[:, [1, 19, 71]] = [2, 4, 2]
+    votes[3, 19] = 2.5
+    before, counts = found.copy(), mask.copy()
+    _center_pair(np, vectors, np.arange(72), votes, found, mask, np.arange(5) != 4)
+    np.testing.assert_array_equal(mask, counts)
+    np.testing.assert_array_equal(found[1:], before[1:])
+    angles = np.rad2deg(np.arctan2(found[0, :, 1], found[0, :, 0]))
+    assert sorted(angles) == pytest.approx([0, 95])
+
+
 def test_sparse_partner_requires_a_distinguishable_delay():
     from isaac_audio_sensors.core.plugins import _adaptive_localization as recent
 

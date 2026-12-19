@@ -1083,6 +1083,29 @@ def _intermittent_pair(
     mask[:, 1] &= ~reject
     _insert_partner(xp, found, mask, found[:, 0], ray, add)
 
+    # A few bins of the louder talker can pull a short fit toward a
+    # reflection. Average coherent arrivals over 400 ms, in the current
+    # array frame when yaw is available. Only move existing bearings.
+    if shift is not None:
+        votes = _histogram(xp, index[..., -24:], weight[..., -24:])
+        _center_pair(xp, vectors, nodes, votes, found, mask, sparse & valid[:, 0])
+
+
+def _center_pair(xp, vectors, nodes, votes, found, mask, sparse):
+    """Refine a sparse pair without pooling either lobe into its neighbor."""
+    pair = sparse & mask[:, 0] & mask[:, 1] & (mask.sum(1) == 2)
+    focus = (found[:, :2] @ vectors.T).argmax(-1)
+    # Disjoint 35 degree neighborhoods prevent double-counting a vote.
+    pair &= _planar_separation(xp, focus[:, 0], focus[:, 1]) > 70
+    distance = _planar_separation(xp, focus[:, :, None], nodes)
+    local = votes[:, None, :] * (distance <= 35)
+    pair &= xp.amin(local.sum(2), 1) > 2.5
+    rays = local @ vectors
+    rays /= xp.clip((rays**2).sum(2, keepdims=True) ** 0.5, 1e-18, None)
+    first, second = rays[:, 0], rays[:, 1]
+    pair &= (first * second).sum(1) < np.cos(np.deg2rad(50))
+    _insert_partner(xp, found, mask, first, second, pair)
+
 
 def _histogram(xp, index, votes):
     if xp is np:

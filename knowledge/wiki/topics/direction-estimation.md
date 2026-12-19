@@ -155,7 +155,7 @@ rises. It reuses 40 overlapping 32 ms spectra at 16 ms hops (656 ms)
 from the same history. In the 312.5–2,781.25 Hz band, each slice blends
 geometric and arithmetic mean power to keep a few loud harmonics from
 dominating the votes. A candidate must form a distinct peak more than 55°
-from the first grid direction. Its final bearing favors the last 112 ms
+from the first grid direction. Its initial bearing favors the last 112 ms
 to follow small movements.
 
 Each beam must contribute coherent bins that favor it over the other
@@ -182,6 +182,15 @@ pause after earlier activity. The quieter direction must have little
 recent excess energy over the opposite beam and few new independent
 rises. Protect that direction if it accumulated strong sparse evidence
 before the drop. A masked voice and a stopped voice can still look alike.
+
+With valid yaw history, refine an accepted sparse pair using the last
+400 ms of aligned, coherence-weighted votes. Average unit vectors
+within 35° of each detected grid direction only when the centers are
+more than 70° apart and each region has over 2.5 votes. Keep the new
+bearings if they remain more than 50° apart. This can correct a biased
+direction when a faint voice overlaps a strong one. It cannot recover
+an absent second detection. Without yaw history, a turn can smear
+the older votes, so skip this refinement.
 
 For a level array, pass optional `array_yaw_rad` to
 `MaintainedEventLocalizer.localize` as a one-dimensional array with
