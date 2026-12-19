@@ -512,6 +512,9 @@ for the original validation scope.
 
 ## Version Notes
 
+- December 19, 2026. The adaptive quad now centers near-tied broadband
+  fits after accepting a pair. The [two-host test](../experiments/sdk-paper-recovery.md)
+  records the resulting accuracy and deadlines.
 - December 19, 2026. With valid yaw, the adaptive planar quad now checks
   for simultaneous support before dismissing a weak second direction.
 - December 19, 2026. Valid yaw now permits [refining two existing

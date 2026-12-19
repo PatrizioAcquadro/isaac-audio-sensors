@@ -649,3 +649,14 @@ The acceptance decision and number of directions are unchanged.
 ## 2026-12-19 — lint: Check joint angle refinement
 
 Checked 817 links, phase notes, index coverage, raw inputs and whitespace.
+
+## 2026-12-19 — experiment: Repeat 30/15 with fresh speech, signals and motion
+
+Recorded the failed low-band trial, paired CUDA comparisons, clean
+ten-minute passes, timing exclusions and remaining acquisition,
+rendering and recording delays. Recorded the archive verification and speech controls.
+
+## 2026-12-19 — lint: Check the two-host recovery report
+
+Verified 827 links across 72 pages, index coverage, version notes,
+raw input preservation, signal and timing totals, restore and whitespace.

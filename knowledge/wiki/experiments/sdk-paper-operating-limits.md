@@ -6,7 +6,10 @@
 tested hosts, use the [30/15 profile with paced camera warmup](sdk-paper-endurance.md).
 The [integrated repeat](sdk-paper-ghi.md) confirmed quality on both
 hosts. Only the 3090 had a clean timing pass on that build. The
-short-run recommendations below describe the earlier build.
+[later recovery test](sdk-paper-recovery.md) passed both checks on
+both hosts with fresh inputs and retained a 433 ms maximum gap.
+The 3090 still had late batches. The short-run recommendations below
+describe the earlier build.
 
 For one moving listener, start at **10 Hz with 15 Hz RGB-D**. For four
 independent rooms and two continuously active, changing broadband sources

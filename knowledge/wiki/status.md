@@ -3,19 +3,19 @@
 Updated: 2026-12-19. Package version: `3.0.0`.
 
 Isaac Audio Sensors simulates microphone signals and derives activity
-and direction from combined audio. In the [integrated ten-minute repeat](experiments/sdk-paper-ghi.md)
-with fresh signals and a new motion phase, both hosts recovered 93.90%
-of complete pairs across four moving arrays in reflective rooms.
-**30 Hz observations, shared 15 Hz RGB-D, recording and eight seconds
-of camera warmup** passed quality and timing on the RTX 3090.
-The RTX 4090 passed quality. External GPU activity excluded all four
-timings. The [previous two-host pass](experiments/sdk-paper-endurance.md)
-used an earlier build and repeated short probes.
+and direction from combined audio. The [latest ten-minute test](experiments/sdk-paper-recovery.md)
+passed quality and timing on the RTX 4090 and RTX 3090. Four moving
+arrays in reflective rooms recovered **95.78% of complete pairs** with
+a 433 ms maximum gap at **30 Hz observations, shared 15 Hz RGB-D,
+recording and eight seconds of camera warmup**. The 3090 missed 29 of
+17,970 readiness deadlines. Longer stalls in earlier trials remain
+relevant. We retained the [earlier integrated results](experiments/sdk-paper-ghi.md)
+and all five 4090 runs excluded for external activity on the latest build.
 
-With valid yaw, refining two accepted directions improved complete
-pairs on new attenuated synthetic speech from 375 to 401 of 1,381.
-False partner counts held steady. Most weak overlaps still lacked
-a second detection. The [earlier candidate](experiments/sdk-paper-candidate.md)
+On fresh attenuated synthetic speech the SDK recovered 749 of 2,012
+complete pairs, up from 744 on identical inputs. False partners held
+steady in the tested controls. Most weak overlaps still lacked a
+second detection. The [earlier candidate](experiments/sdk-paper-candidate.md)
 reproduced every tested policy field from the WAVs and receiver
 orientation. Keep the freeze pending.
 

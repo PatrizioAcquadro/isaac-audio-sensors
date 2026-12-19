@@ -211,9 +211,11 @@ camera preflight passed ten minutes on each workstation. Preserve the
 failed unprimed 3090 timing, the fresh 20 Hz quality failure and the
 4090 exclusions. In the [integrated repeat](../experiments/sdk-paper-ghi.md)
 with new input blocks and a fresh motion phase, only the 3090 had a
-clean timing pass. The consumer ran separately. Require a quiet 4090
-repeat and concurrent application measurements before broadening the
-claim. Speech and the 60 Hz comparison remain open.
+clean timing pass. The [subsequent SDK changes](../experiments/sdk-paper-recovery.md)
+passed 30/15 on both hosts in clean windows. Keep the earlier failures
+and five new timing exclusions. Measure concurrent application load
+and investigate remaining 3090 delays before broadening the claim.
+Weak speech and the 60 Hz comparison remain open.
 
 **4I review prepared, freeze pending.** The [candidate checks](../experiments/sdk-paper-operating-limits.md#4i-readiness-decision)
 cover the measured readers, sample clocks, reset behavior, solo controls

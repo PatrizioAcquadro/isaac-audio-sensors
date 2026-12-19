@@ -2,6 +2,10 @@
 
 **December 19, 2026 · Development results**
 
+The [subsequent recovery experiment](sdk-paper-recovery.md) obtained
+clean ten-minute windows on both machines after two SDK changes.
+The results below refer to the earlier build.
+
 At **30 Hz observations and 15 Hz shared RGB-D**, both workstations
 recovered **67,525/71,912 complete pairs (93.90%)** with the integrated
 SDK. Only eLab3 (RTX 3090) had a clean ten-minute timing result.
