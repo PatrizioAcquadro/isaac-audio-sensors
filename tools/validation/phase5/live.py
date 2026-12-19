@@ -51,17 +51,17 @@ def plan(study, repeats, seconds, endurance=False, explore=False):
 @contextmanager
 def reserve(scaling):
     # Existing paced runner acquires the project lock itself.
-    names = [
-        "codex-local-gpu0" + suffix
-        for suffix in (".reservation", "", "-slot0", "-slot1")
-    ]
+    prefix = (
+        "codex-elab3-gpu0" if os.uname().nodename == "elab3" else "codex-local-gpu0"
+    )
+    names = [prefix + suffix for suffix in (".reservation", "", "-slot0", "-slot1")]
     if scaling:
         names.append("isaac-audio-sensors-gpu")
     with ExitStack() as stack:
         for name in names:
             handle = stack.enter_context(open(f"/tmp/{name}.lock", "a+"))
             fcntl.flock(handle, fcntl.LOCK_EX)
-        reservation = Path("/tmp/codex-local-gpu0.reservation.json")
+        reservation = Path(f"/tmp/{prefix}.reservation.json")
         if reservation.exists() and reservation.stat().st_size:
             raise RuntimeError("Active GPU reservation")
         if subprocess.check_output(

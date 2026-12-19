@@ -505,3 +505,38 @@ collection, restored a complete trial and compared eight cross-host traces.
 Checked all 66 pages, 755 links and index coverage. Verified the two merge
 parents, unchanged raw materials, tested runner, archived evidence,
 timing exclusions, workspace changes, Ruff and whitespace.
+
+## 2026-12-18 — experiment: Matched paced delivery on two hosts
+Documented the 48 usable development trials, excluded graphics overlap,
+replacement and four separate SDK checks. Reconciled earlier benchmarks,
+reused speakers and channel errors. Added an approval proposal and
+reproduction commands. Reserved evaluation remains closed.
+
+## 2026-12-18 — lint: Phase 5 protocol and reproduction
+Checked 64 pages and 702 internal links, index coverage, scope, raw
+preservation, paths, commands, figures, version boundaries and whitespace.
+The restored pilot reproduced all six tables and three figure pairs.
+
+## 2026-12-18 — experiment: Candidate repeat and lower observation rate
+Recorded all 72 development launches on the installed candidate, including
+51 timing failures. Compared identical scheduled inputs across builds,
+loads, WAV settings and shared observation endpoints. Documented the eLab3
+short-run limit and separate sustained failures. Evaluation remains sealed.
+
+## 2026-12-18 — lint: Candidate repeat and commands
+Checked 64 pages and 707 links, index coverage, source preservation,
+commands, paired counts and revision boundaries. The restored evidence
+reproduced 16 CSVs and four figure pairs. The review bundle regenerated
+the eight figure files and five report tables.
+
+## 2026-12-19 — update: Integrate the Phase 5E comparison
+
+Integrated the [paced benchmark](experiments/sdk-paper-phase5.md#repeat-on-the-selected-runner)
+and [proposed protocol](decisions/phase5-protocol.md) from `4523192`.
+The repeat covers development inputs. Formal evaluation remains sealed.
+
+## 2026-12-19 — lint: Check the combined benchmark
+
+Verified index coverage and 768 internal links across 67 pages, both
+histories, unchanged raw material, whitespace and the 72 archived launch
+rows including 51 timing failures. All 1,231 repository checks passed.

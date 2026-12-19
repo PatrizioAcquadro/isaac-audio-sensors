@@ -45,3 +45,19 @@ def check_attempts(root):
             failures.append(path)
     if failures:
         raise SystemExit(f"{len(failures)} unusable attempts. First: {failures[0]}")
+
+
+SENTENCES = [
+    ("slt", "The blue train left the station as the first light reached the river"),
+    ("awb", "Four apple trees stand behind the old school building across the park"),
+    ("rms", "Heavy rain is likely this evening so please bring your umbrella"),
+    ("kal", "There is a yellow bicycle near the wooden bridge on the northern trail"),
+    ("awb", "Every morning the birds start singing before the sun has risen"),
+    ("slt", "Bring your favorite book to the library when you return from the market"),
+]
+
+
+def voice_group(index):
+    """The first and third synthetic pairs use the same voices in reverse order."""
+    voices = sorted(voice for voice, _ in SENTENCES[2 * index : 2 * index + 2])
+    return "flite-" + "-".join(voices)

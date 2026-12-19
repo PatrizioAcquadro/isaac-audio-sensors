@@ -68,8 +68,9 @@ def test_pair_before_resampling_reused_inputs_and_keep_rooms_separate():
     free, native = list(paired(tables))
     assert free["clusters"] == 1 and free["pairs"] == 2 and free["lower"] is None
     assert native["clusters"] == 2 and native["pairs"] == 3 and native["mean"] == 0.5
-    assert (native["lower"], native["upper"]) == (0, 1)
-    assert paired_interval({"a": [1], "b": [1]})["lower"] == 1
+    assert native["lower"] is native["upper"] is None
+    assert (native["minimum"], native["maximum"]) == (0, 1)
+    assert paired_interval({i: [1] for i in range(8)})["lower"] == 1
 
 
 def test_unavailable_is_a_miss_and_an_unresolved_tail_is_not_quiet():
@@ -92,3 +93,16 @@ def test_unavailable_is_a_miss_and_an_unresolved_tail_is_not_quiet():
     assert result["matched_p95_deg"] == 12 and result["active"] == 3
     assert result["misses"] == 2 and result["extras"] == 1 and result["quiet"] == 0
     assert result["gap_ms"] == 100 and result["rate"] == 1 / 3
+
+
+def test_reversed_synthetic_voices_form_one_group():
+    from tools.validation.phase5.common import voice_group
+
+    assert voice_group(0) == voice_group(2) != voice_group(1)
+    assert paired_interval({i: [i] for i in range(3)})["lower"] is None
+
+
+def test_level_error_does_not_reward_the_reference_channel():
+    from tools.validation.phase5.analysis import level_mae
+
+    assert level_mae([0, 3, -2, 0], [0, 1, -1, 0]) == 1

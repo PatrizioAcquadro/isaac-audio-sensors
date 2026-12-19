@@ -32,9 +32,16 @@ microphone behavior remain open.
 ## What has been demonstrated?
 
 The [Phase 5 development pilots](experiments/sdk-paper-phase5.md) cover live
-accuracy and latency, synthetic speech, archived captures, external controls
-and unpaced scaling. Rebuilding from restored inputs reproduced the tables
-and plots. Repeated timing trials and measured physical placements remain open.
+accuracy and latency, synthetic speech, archived captures, external controls,
+unpaced scaling and a two-host paced comparison. In the [candidate repeat](experiments/sdk-paper-phase5.md#repeat-on-the-selected-runner),
+the first four listeners had identical signals and estimates across loads.
+With recording enabled on eLab1, correct pairs ready within 16.67 ms fell
+from 92.30% at four rooms to zero at eight. At 60/30 Hz eLab3 missed
+the deadline even at four rooms. At 20/15 Hz it passed all 12 short
+runs at four and six rooms. Separate ten-minute trials at four rooms
+failed sustained localization quality. The retained reader was modeled
+offline. The [approval proposal](decisions/phase5-protocol.md)
+keeps live consumer behavior, physical placements and reserved evaluation open.
 
 | Evidence | Result and scope |
 | --- | --- |
