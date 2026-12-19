@@ -3,18 +3,21 @@
 Updated: 2026-12-19. Package version: `3.0.0`.
 
 Isaac Audio Sensors simulates microphone signals and derives activity
-and direction from combined audio. In the [ten-minute development comparison](experiments/sdk-paper-endurance.md),
-both workstations passed quality and timing for four reflective rooms
-with **30 Hz observations, shared 15 Hz RGB-D, recording and eight seconds
-of camera warmup**. Each recovered 93.80% of complete pairs on the same
-varied signal. The longest gap was 467 ms. This is one clean pair of
-runs. The RTX 3090 still fell behind at 60/30.
+and direction from combined audio. In the [integrated ten-minute repeat](experiments/sdk-paper-ghi.md)
+with fresh signals and a new motion phase, both hosts recovered 93.90%
+of complete pairs across four moving arrays in reflective rooms.
+**30 Hz observations, shared 15 Hz RGB-D, recording and eight seconds
+of camera warmup** passed quality and timing on the RTX 3090.
+The RTX 4090 passed quality. External GPU activity excluded all four
+timings. The [previous two-host pass](experiments/sdk-paper-endurance.md)
+used an earlier build and repeated short probes.
 
-On the familiar live speech recording, overlap recovery rose from
-69.5% to 70.2%. Fresh synthetic speech stayed at 331/858. The
-[earlier candidate](experiments/sdk-paper-candidate.md) reproduced every
-tested policy field from the WAVs and receiver orientation. Keep the
-freeze pending.
+With valid yaw, refining two accepted directions improved complete
+pairs on new attenuated synthetic speech from 375 to 401 of 1,381.
+False partner counts held steady. Most weak overlaps still lacked
+a second detection. The [earlier candidate](experiments/sdk-paper-candidate.md)
+reproduced every tested policy field from the WAVs and receiver
+orientation. Keep the freeze pending.
 
 On an earlier build, a ten-minute [combined-motion trial](experiments/sdk-paper-runtime.md#ten-minutes-of-combined-motion-at-30-hz-rgb-d)
 sustained 60 Hz perception and recording with 30 Hz RGB-D on one RTX 4090.

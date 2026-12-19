@@ -620,3 +620,14 @@ averaging lost complete pairs on moving development recordings.
 ## 2026-12-19 — lint: Check the bearing refinement
 
 Verified all 803 links, index coverage, raw inputs and whitespace.
+
+## 2026-12-19 — experiment: Repeat ten minutes on the integrated SDK
+
+Recorded the new motion and signals, clean 3090 delivery, excluded
+4090 attempts, weak speech gains and remaining single-bearing misses.
+Linked the reader, live crop and archive checks.
+
+## 2026-12-19 — lint: Check the integrated repeat
+
+Verified 817 links across 71 pages, index coverage, phase and version
+notes, timing exclusions, archive records, raw inputs and whitespace.

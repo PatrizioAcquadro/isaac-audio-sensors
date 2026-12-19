@@ -305,9 +305,8 @@ Incomplete diagnostics, rejected prototypes, failed gates and excluded
 measurements remain in place. Tests included 53 focused integration
 checks, 69 installed CUDA batching checks and 15 scoring checks.
 
-Keep the [freeze pending](../decisions/publication-roadmap.md). The live
-consumer and reader work used separate builds. Repeat on new signals
-and motion phases after integration. Check weak speech against recent
-stops and single-source reflections, then repeat clean endurance with
-the intended reader and camera workload. No reserved inputs, physical
-recordings or formal evaluation were used.
+Keep the [freeze pending](../decisions/publication-roadmap.md). The
+[combined checkout](sdk-paper-ghi.md) later repeated this comparison
+on fresh signals and motion, checked the live consumer and readers
+separately and measured speech recovery with fixed partner counts.
+No reserved inputs, physical recordings or formal evaluation were used.

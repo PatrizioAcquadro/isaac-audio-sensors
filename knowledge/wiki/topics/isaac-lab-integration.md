@@ -512,6 +512,9 @@ for the original validation scope.
 
 ## Version Notes
 
+- December 19, 2026. Valid yaw now permits [refining two existing
+  bearings](direction-estimation.md#adaptive-localization) on the adaptive
+  planar quad. The split decision is unchanged.
 - December 19, 2026. The [live crop example](../../../examples/isaac_lab/look_at_sound.md)
   copies masked observations before the next acquisition and compares
   retention policies on an independent camera clock. The SDK API is unchanged.
