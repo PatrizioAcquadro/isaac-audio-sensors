@@ -540,3 +540,15 @@ The repeat covers development inputs. Formal evaluation remains sealed.
 Verified index coverage and 768 internal links across 67 pages, both
 histories, unchanged raw material, whitespace and the 72 archived launch
 rows including 51 timing failures. All 1,231 repository checks passed.
+
+## 2026-12-19 — update: Center the paper on the public SDK workflow
+
+Aligned the [roadmap](decisions/publication-roadmap.md) with the agreed
+scientific, product and performance priorities. Separated live decisions
+from deadline measurements and development recordings from formal evaluation.
+
+## 2026-12-19 — lint: Check publication scope and lab preparation
+
+Checked index coverage, 770 internal links across 67 pages, whitespace
+and raw material preservation. Verified the development kit against the
+current checker, playback signal, session sheet and capture instructions.

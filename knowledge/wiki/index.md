@@ -67,7 +67,7 @@ to generate a sensor frame without a simulator.
 ## Key Decisions
 
 - [Phase 5 protocol for approval](decisions/phase5-protocol.md) — workloads, primary contrast, matched inputs, consumer assumptions, exclusions and analysis.
-- [SDK Product and Publication Roadmap](decisions/publication-roadmap.md) — researcher workflow, live waveform access, portable examples, validation and submission plan.
+- [SDK Product and Publication Roadmap](decisions/publication-roadmap.md) — public robot audition workflow, live decisions, reader reliability, performance limits and publication plan.
 - [Product Boundary and Compatibility](decisions/product-boundary-and-compatibility.md) — supported interfaces and v3 migration.
 - [Robot-Audition Fidelity](decisions/robot-audition-fidelity.md) — supported domain, acceptance budgets, and provider limits.
 - [Continuous Acoustic Clock](decisions/continuous-acoustic-clock.md) — arrival timing, motion, and lifecycle assumptions.

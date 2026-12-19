@@ -2,10 +2,16 @@
 
 **Working title.** *Isaac Audio Sensors: An Open-Source SDK for Robot Audition in Isaac Sim and Isaac Lab*.
 
-**December 14, 2026 to January 4, 2027.** The goal is a general-purpose robot
-audition SDK that another lab can install, adapt to its robot and evaluate.
-The systems paper will describe the design and quantify where it works.
-January 4 is a target for first submission, subject to evidence and author approval.
+**Paper direction agreed December 19, 2026.** The contribution is a
+general-purpose robot audition SDK for Isaac Sim and Isaac Lab. Lead with
+what another lab can build through its public interfaces, from mounting an
+array to comparing estimators on the same recordings across environments.
+Use acoustic measurements, live robot decisions and performance under load
+to establish the operating limits of that workflow. A study of
+learned policy benefits on SquadBot belongs in a separate paper.
+
+January 4, 2027 is a target for first submission, subject to evidence and
+author approval.
 
 ## What a researcher should be able to do
 
@@ -39,19 +45,26 @@ adapters and task evaluation stay outside the package and paper.
 
 ## What the paper must establish
 
-**How accurately and how quickly can a moving microphone array deliver usable
-signals and spatial observations under simulation load?**
+**Can a researcher use the same microphone stream to compare perception
+methods, reproduce a decision and determine when a moving robot can act
+on the result?**
 
-1. **System design.** Trace a USD scene and moving poses through propagation,
-   clocked microphone samples, causal perception, recordings and learning inputs.
-   Credit upstream solvers and identify the SDK's integration work.
-2. **Measured limits.** Plot complete-set accuracy against the 95th percentile
-   of scheduled delivery delay from the same run. Label the backend, camera
-   rate, actual update rate and misses. Include slow and inaccurate cases.
-3. **Open benchmark.** Supply a small scene, moving mount, licensed sounds,
-   trajectories, sample recording, scorer, expected outputs and figure commands.
-   Show which settings transfer to the second setup. Scope hardware conclusions
-   to the cues and conditions measured.
+| Priority | Evidence the paper should present |
+| --- | --- |
+| Scientific contribution (G) | Demonstrate a live robot using sound to select camera regions. Compare waiting for a fresh estimate, skipping a late update and reusing an earlier estimate with and without an age limit. Measure actual reads, correct selections, extra regions, missed cues and slowdown. |
+| Product capability (H) | Trace the public path from a scene and robot pose to multichannel samples, observations and replay. Swap estimators on identical audio. Show what independent readers receive through gaps, overflow and selective resets on two mounts. Verify masks, clocks, loss reporting and isolation. |
+| Algorithms and performance (I) | Compare matched inputs before and after each change. Report weak-source recovery alongside false detections, long gaps and delivery delays. Show which configurations sustain quality and timing together, with hardware, camera and recording loads specified. |
+
+The [proposed Phase 5 protocol](phase5-protocol.md) defines the matched
+comparisons. Phase 5E tests when observations are ready. A live application
+must separately establish which observations the robot actually reads and
+what decisions follow. Keep offline estimates of reader behavior distinct
+from live observations. Limit physical fidelity claims to the cues, rooms
+and placements measured.
+
+For independent reproduction, supply a small scene, moving mount, licensed
+sounds, trajectories, sample recording, scorer, expected outputs and figure
+commands. Identify upstream solvers and the SDK's own contributions.
 
 ## Accelerated schedule
 
@@ -63,7 +76,7 @@ evidence. Dates below are planning targets, subject to lab access and results.
 | --- | --- |
 | Dec 14–16 | Preserve baseline runs, diagnose acoustic mismatches and test localization, profiling and isolation on development inputs. Phase 1C placement recordings remain pending. Analyze them separately when available. |
 | Dec 17–18 | Phase 3 optimization and scale tests. Rerun the selected Phase 2 quality checks after each change. |
-| Dec 19–20 | Phase 4 public audio access, robustness, usability and two portable examples. |
+| Dec 19–20 | Compare live robot decisions, test public readers and investigate localization and endurance limits. Plan the Phase 1C development session for Dec 20. |
 | Dec 21–22 | Independent installation, replay, live checks and additional physical validation. Prepare reserved inputs using technical integrity checks only. |
 | Dec 23–24 | Resolve regressions. Freeze the candidate and evaluation protocol before opening outcomes. |
 | Dec 25–28 | Phase 5 matched comparisons. Preserve every attempt. |
@@ -103,6 +116,8 @@ recordings and retries before scaling up.
   controls, playback sequence and offline capture checks are ready. Independent
   reproduction and qualification of a fresh native build remain open.
 - [ ] **1C. Gather development evidence.** Use the Pi 5 and ReSpeaker XVF3800.
+  Check each take before moving the equipment. Keep all attempts and reserve
+  fresh placements and stimuli for the separate Phase 5C evaluation.
   Bracket four source takes with two quiet recordings. Start at 0.60 m and 0°,
   double distance, test 90° at 0.60 m, then replace the array at the first
   position. If feasible, rotate the array and speaker separately and translate
@@ -320,10 +335,11 @@ or adjacent windows. Mark inconclusive comparisons explicitly.
 
 ## Phases 6–8. Write, review and submit the systems paper
 
-- [ ] **Phase 6, December 29–31.** Finish the problem statement, related work, architecture,
-  benchmark protocol, results and limits. Show the audio path, main quality/cost
-  plot, weak-voice and motion failures, real-array discrepancies and scaling
-  curves. Package figure inputs and commands for independent review.
+- [ ] **Phase 6, December 29–31.** Revise the draft around the public SDK
+  workflow. Show the signal path, an estimator swap, replay across a reset
+  and the live decision example. Use the strongest validated results on
+  physical agreement, localization, timing and scale to explain the limits.
+  Package figure inputs and commands for independent review.
 - [ ] **Editorial decision.** Confirm the venue against the results. Consider [IEEE RA-L](https://www.ieee-ras.org/publications/ra-l/ra-l-information-for-authors/)
   for an original robotics systems result, or [JOSS](https://joss.readthedocs.io/en/latest/submitting.html)
   for research software with documented use, history and community guidance.
