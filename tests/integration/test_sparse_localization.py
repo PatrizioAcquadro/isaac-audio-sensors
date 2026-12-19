@@ -505,6 +505,38 @@ def test_planar_partner_boundaries_are_exact_across_zero():
     )
 
 
+def test_simultaneous_support_needs_recent_coincidence_or_independent_returns():
+    from isaac_audio_sensors.core.plugins._adaptive_localization import (
+        _simultaneous_support,
+    )
+
+    # A steady pair, a stopped partner, alternating directions, and
+    # coincident returns too brief to establish a sustained pair.
+    a = np.zeros((8, 2, 40))
+    a[:, 0, ::2] = 0.7
+    b = a.copy()
+    b[1, :, -6:] = 0
+    b[2] = np.roll(b[2], 1, axis=1)
+    b[3, :, :-6] = 0
+    # Sparse cases with only three sharp arrivals or independent rises.
+    a[4:] = b[4:] = 0
+    a[4:, 0, -3:] = b[4:, 0, -3:] = 0.4
+    coherence = np.full_like(a, 0.9)
+    coherence[4] = 0.99
+    rises = np.zeros((8, 40))
+    rises[5:, -8:] = 0.4
+    second = rises.copy()
+    second[6, -6:] = 0
+    energy = np.full(8, 80)
+    energy[7] = 64
+    result = _simultaneous_support(
+        np, a, b, rises, second, coherence, np.arange(8) >= 4, energy, np.ones(8)
+    )
+    np.testing.assert_array_equal(
+        result, [True, False, False, False, True, True, False, False]
+    )
+
+
 def test_sparse_pair_recentering_keeps_counts_and_separate_lobes():
     from isaac_audio_sensors.core.plugins._adaptive_localization import _center_pair
 

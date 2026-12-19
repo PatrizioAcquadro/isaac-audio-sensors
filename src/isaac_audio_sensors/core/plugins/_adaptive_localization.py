@@ -1023,10 +1023,11 @@ def _intermittent_pair(
         # Positive excess power pointing into this lobe, including
         # less coherent bins that low-level speech may still occupy.
         selected = local[:, :, -6:] * xp.clip(advantage[:, :, -6:], 0, None)
-        return direct, present, rises, (selected * power).sum((1, 2)), strong_now
+        excess = (selected * power).sum((1, 2))
+        return direct, present, rises, excess, strong_now, support
 
-    a, now_a, rises_a, energy_a, strong_a = evidence(first, contrast, previous)
-    b, now_b, rises_b, energy_b, strong_b = evidence(second, -contrast, past)
+    a, now_a, rises_a, energy_a, strong_a, votes_a = evidence(first, contrast, previous)
+    b, now_b, rises_b, energy_b, strong_b, votes_b = evidence(second, -contrast, past)
 
     # Two peaks in disjoint intervals can describe a single moving source.
     def adjacent(values):
@@ -1051,6 +1052,20 @@ def _intermittent_pair(
     confirmed |= (overlap > 0.75) & ((strong_a & renewed_b) | (strong_b & renewed_a))
     usual = sparse & (sustained | (independent > 0.5 + margin))
     add &= (weak > 2.5) & (usual | confirmed)
+    if shift is not None:
+        # Only compare the histories in a common array frame.
+        supported = _simultaneous_support(
+            xp,
+            votes_a,
+            votes_b,
+            a,
+            b,
+            peak,
+            sparse,
+            xp.minimum(energy_a, energy_b),
+            background,
+        )
+        add |= (count == 1) & clear & valid[:, 0] & (weak > 2.5) & supported
 
     # Follow small motion inside the proposed lobe with the last 112 ms.
     recent = _histogram(xp, index[..., -6:], (weight * distinct)[..., -6:])
@@ -1089,6 +1104,32 @@ def _intermittent_pair(
     if shift is not None:
         votes = _histogram(xp, index[..., -24:], weight[..., -24:])
         _center_pair(xp, vectors, nodes, votes, found, mask, sparse & valid[:, 0])
+
+
+def _simultaneous_support(xp, votes_a, votes_b, a, b, peak, sparse, excess, background):
+    """Check for continuing evidence when the opposite beam masks a rise."""
+    # With two sustained sources there may be few new onsets. Require
+    # simultaneous votes in both the 656 ms history and the last 112 ms.
+    first, second = votes_a.sum(1), votes_b.sum(1)
+    joint = (first > 0.5) & (second > 0.5)
+    sustained = (joint.sum(1) >= 8) & (joint[:, -6:].sum(1) >= 2)
+
+    # For sparse arrivals, corroborate each side with sharply steered
+    # bins in multiple slices or repeated independent rises. Both sides
+    # must still be audible in the last 64 ms.
+    sharp = peak[..., -6:] > 0.94
+
+    def repeated(votes):
+        slices = (votes[..., -6:] * sharp).sum(1)
+        return (slices > 0.25).sum(1) >= 3
+
+    def renewed(rises):
+        return (rises[:, -12:].sum(1) > 2.5) & (rises[:, -6:].sum(1) > 0.25)
+
+    recent = xp.minimum(first[:, -3:].sum(1), second[:, -3:].sum(1))
+    current = (recent > 0.5) & (excess > 64 * background)
+    clear = (repeated(votes_a) & repeated(votes_b)) | (renewed(a) & renewed(b))
+    return sustained | (sparse & current & clear)
 
 
 def _center_pair(xp, vectors, nodes, votes, found, mask, sparse):

@@ -105,6 +105,9 @@ and results intact.
   refined widely separated bearings with valid yaw. Its regression
   check covers angle wrap, disjoint neighborhoods and unchanged counts.
   A missing second detection still leaves the pair incomplete.
+- **Second detection.** The subsequent recovery change checks simultaneous
+  support in aligned slices before adding a second bearing. Regression
+  cases include stopped, alternating and weak arrivals.
 
 See [direction estimation](../topics/direction-estimation.md) for the operating
 constraints and [event support](../topics/public-contracts-and-recording.md#adaptive-event-support)

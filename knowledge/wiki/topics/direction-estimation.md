@@ -173,8 +173,24 @@ recent energy. Ordinary presence requires 16 times background. These
 are empirical criteria. A second way to confirm a masked voice requires
 a strongly supported opposite lobe, more than eight accumulated rise votes,
 a new independent rise within 112 ms and excess energy above 64 times
-background. Both lobes must still pass the current presence test.
-A recently stopped voice can still pass.
+background. Both lobes must pass the ordinary presence test for
+these checks.
+
+With valid yaw history a separate check can recover a missed second
+direction. It requires the same distinct, separated peak and more than
+2.5 accumulated independent rise votes on each side. A steady pair
+may have few new onsets. Require both directions to earn more than
+half a vote in the same slice at least eight times in 656 ms, including
+twice in the last 112 ms.
+
+For sparse signals, another way to corroborate the pair requires
+more than half a vote per direction over the last 64 ms and excess
+power above 64 times background in the last 112 ms. Both sides must
+also meet one of two criteria. Either each has more than a quarter
+vote from bins with fit above 0.94 in three of the last six slices,
+or each has more than 2.5 independent rise votes in 208 ms including
+over a quarter vote in the last 112 ms. These are empirical checks.
+A stopped talker or strong reflection can still pass.
 
 For an existing wide pair, a severe imbalance of independent rises in
 a sparse spectrum can still remove one direction. Also check for a

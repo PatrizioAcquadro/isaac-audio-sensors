@@ -512,6 +512,8 @@ for the original validation scope.
 
 ## Version Notes
 
+- December 19, 2026. With valid yaw, the adaptive planar quad now checks
+  for simultaneous support before dismissing a weak second direction.
 - December 19, 2026. Valid yaw now permits [refining two existing
   bearings](direction-estimation.md#adaptive-localization) on the adaptive
   planar quad. The split decision is unchanged.

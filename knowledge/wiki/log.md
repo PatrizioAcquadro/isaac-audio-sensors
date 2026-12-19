@@ -631,3 +631,12 @@ Linked the reader, live crop and archive checks.
 
 Verified 817 links across 71 pages, index coverage, phase and version
 notes, timing exclusions, archive records, raw inputs and whitespace.
+
+## 2026-12-19 — update: Recover missed second directions
+
+Documented aligned simultaneous evidence, recent sparse support and
+the limits of distinguishing overlapping talkers from room returns.
+
+## 2026-12-19 — lint: Check the recovery criteria
+
+Verified 817 links, phase and version notes, index coverage, raw inputs and whitespace.
