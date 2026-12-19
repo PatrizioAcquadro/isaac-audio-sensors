@@ -540,3 +540,12 @@ The repeat covers development inputs. Formal evaluation remains sealed.
 Verified index coverage and 768 internal links across 67 pages, both
 histories, unchanged raw material, whitespace and the 72 archived launch
 rows including 51 timing failures. All 1,231 repository checks passed.
+
+## 2026-12-19 — update: Corroborate uneven directional returns
+
+Updated the adaptive direction profile with grouped spectral support,
+directional switches, renewed speech evidence and false-partner limits.
+
+## 2026-12-19 — lint: Check adaptive support documentation
+
+Verified the profile against both implementations, 768 local links, index coverage, raw material and whitespace.

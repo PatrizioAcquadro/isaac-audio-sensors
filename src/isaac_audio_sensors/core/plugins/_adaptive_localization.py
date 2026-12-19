@@ -1036,6 +1036,12 @@ def _intermittent_pair(
     # Strong recent evidence in both lobes can corroborate overlapping
     # rises even when one talker dominated the longer history.
     confirmed = (overlap > 0.75) & strong_a & strong_b
+    # A short mask may leave fewer than one full vote now. Require a
+    # fresh independent rise and substantial history in that same lobe,
+    # with the opposite lobe still strongly supported.
+    renewed_a = (left > 8) & (rises_a > 0) & (energy_a > 64 * background)
+    renewed_b = (right > 8) & (rises_b > 0) & (energy_b > 64 * background)
+    confirmed |= (overlap > 0.75) & ((strong_a & renewed_b) | (strong_b & renewed_a))
     usual = sparse & (sustained | (independent > 0.5 + margin))
     add &= (weak > 2.5) & (usual | confirmed)
 

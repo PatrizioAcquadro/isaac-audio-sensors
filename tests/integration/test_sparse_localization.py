@@ -468,6 +468,8 @@ def test_adaptive_pair_recovers_overlapping_noise_and_checks_independence():
     samples = np.stack(
         [
             mixture,
+            first + 0.7 * wave(b, 80),
+            first + 0.7 * wave(np.roll(a, 128), 80),
             first,
             first + wave(b, 345),
             first + wave(np.roll(a, 128), 80),
@@ -487,7 +489,7 @@ def test_adaptive_pair_recovers_overlapping_noise_and_checks_independence():
         spectrum,
         pair.table(tuple(map(tuple, positions))),
     )
-    assert accept.tolist() == [True, False, False, False, False, False]
+    assert accept.tolist() == [True, True, False, False, False, False, False, False]
 
 
 def test_planar_partner_boundaries_are_exact_across_zero():

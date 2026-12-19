@@ -170,7 +170,11 @@ Allow overlapping rises even without the flatness and balance conditions
 when each lobe has more than one full vote in the last 112 ms and over
 64 times the background power after discounting the opposite beam's
 recent energy. Ordinary presence requires 16 times background. These
-are empirical criteria. A recently stopped voice can still pass.
+are empirical criteria. A second way to confirm a masked voice requires
+a strongly supported opposite lobe, more than eight accumulated rise votes,
+a new independent rise within 112 ms and excess energy above 64 times
+background. Both lobes must still pass the current presence test.
+A recently stopped voice can still pass.
 
 For an existing wide pair, a severe imbalance of independent rises in
 a sparse spectrum can still remove one direction. Also check for a
@@ -205,10 +209,23 @@ The check uses eleven overlapping 32 ms frames from the existing 200 ms
 of audio. It requires sustained bandwidth and level. The covariance
 test gives less weight to frequencies where the two steering vectors
 are nearly parallel. After each beam suppresses the other, both must
-retain comparable energy in common bands. If neither beam explains half
+normally retain comparable energy in common bands. If neither beam explains half
 of the whitened mixture power on either time scale, the check reduces
 the minimum energy ratios by up to 10% to account for cancellation of
-reflected sound. A correlation check over ±5 frame hops plus
+reflected sound.
+
+For unequal levels, pool three adjacent frequency bins (about 94 Hz) before
+checking shared energy. This limits sensitivity to fluctuations within a
+Hann main lobe. Require spatial rank above 0.09 of the resolution-weighted
+support, versus 0.075 for the balanced case. If one recent beam explains
+at least half the power, at least two bins must switch between the two
+directions over time. In each winning frame the beam must explain over
+95% of the bin power and exceed the other by over 25 percentage points.
+The original separation, absolute and relative fitted powers, sustained
+bandwidth and echo checks apply to both paths. These development settings
+can admit extra partners on a single moving source.
+
+A correlation check over ±5 frame hops plus
 within-frame lags screens for delayed copies. These empirical
 checks can reject a genuine pair, especially if one sound is weak or
 intermittent. A strong reflection can still add a false direction.
