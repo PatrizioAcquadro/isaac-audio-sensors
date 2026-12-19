@@ -557,3 +557,15 @@ Documented the optional camera preflight, its clock checks and recorded startup 
 ## 2026-12-19 — lint: Check camera preflight guidance
 
 Checked runner options, live warmup traces, all 768 wiki links, index coverage, raw material and whitespace.
+
+## 2026-12-19 — experiment: Trace missing directions and qualify four-room recording
+
+Recorded the first missed bearings, matched bandwidth and motion, weak
+speech controls, all eight ten-minute outcomes and the two-host 30/15
+configuration. Updated status, navigation, operating guidance and the
+roadmap while preserving earlier results.
+
+## 2026-12-19 — lint: Verify the endurance report
+
+Checked the eight long runs, paired controls, archive receipt and reader
+restore, all 780 wiki links, index coverage, raw material and whitespace.

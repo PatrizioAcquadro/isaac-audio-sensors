@@ -1,16 +1,20 @@
 # Current Status
 
-Updated: 2026-12-18. Package version: `3.0.0`.
+Updated: 2026-12-19. Package version: `3.0.0`.
 
-Isaac Audio Sensors simulates what each microphone receives and derives activity
-and direction from the combined audio. The [installed development candidate](experiments/sdk-paper-candidate.md)
-improved live overlapping speech from 68.2% to 69.5%. Replaying the WAVs
-with receiver orientation reproduced every tested policy field. For short
-controls refer to the [configuration guide](experiments/sdk-paper-operating-limits.md).
-The ten-minute four-room runs did not qualify a common operating point.
-At 20 Hz every listener had an excessive gap. At 60 Hz the 4090 met
-the accuracy criteria, but desktop activity disqualified timing. Keep
-the freeze pending.
+Isaac Audio Sensors simulates microphone signals and derives activity
+and direction from combined audio. In the [ten-minute development comparison](experiments/sdk-paper-endurance.md),
+both workstations passed quality and timing for four reflective rooms
+with **30 Hz observations, shared 15 Hz RGB-D, recording and eight seconds
+of camera warmup**. Each recovered 93.80% of complete pairs on the same
+varied signal. The longest gap was 467 ms. This is one clean pair of
+runs. The RTX 3090 still fell behind at 60/30.
+
+On the familiar live speech recording, overlap recovery rose from
+69.5% to 70.2%. Fresh synthetic speech stayed at 331/858. The
+[earlier candidate](experiments/sdk-paper-candidate.md) reproduced every
+tested policy field from the WAVs and receiver orientation. Keep the
+freeze pending.
 
 On an earlier build, a ten-minute [combined-motion trial](experiments/sdk-paper-runtime.md#ten-minutes-of-combined-motion-at-30-hz-rgb-d)
 sustained 60 Hz perception and recording with 30 Hz RGB-D on one RTX 4090.
@@ -38,7 +42,7 @@ the first four listeners had identical signals and estimates across loads.
 With recording enabled on eLab1, correct pairs ready within 16.67 ms fell
 from 92.30% at four rooms to zero at eight. At 60/30 Hz eLab3 missed
 the deadline even at four rooms. At 20/15 Hz it passed all 12 short
-runs at four and six rooms. Separate ten-minute trials at four rooms
+runs at four and six rooms. Earlier ten-minute trials at four rooms
 failed sustained localization quality. The retained reader was modeled
 offline. The [approval proposal](decisions/phase5-protocol.md)
 keeps live consumer behavior, physical placements and reserved evaluation open.

@@ -43,6 +43,7 @@ to generate a sensor frame without a simulator.
 - [Intermittent voices](experiments/sdk-paper-speech.md) — quieter voice recovery, false partners, recorded speech in simulated rooms and 60 Hz repeats.
 - [Turning arrays and speech pauses](experiments/sdk-paper-motion-echo.md) — receiver rotation, long echo prediction, weak voices, false partners and live timing.
 - [Native rooms with concurrent CUDA and RGB-D](experiments/sdk-paper-pipeline.md) — five-minute listening trials, per-room cameras, timing tails, quality checks and launch settings.
+- [Localization gaps and ten-minute recording](experiments/sdk-paper-endurance.md) — matched 30/15 runs, bandwidth and motion, weak speech, camera stalls and delivery through WAV append.
 - [Installed audio candidate and endurance](experiments/sdk-paper-candidate.md) — paired live speech, recording and replay, long gaps and timing exclusions on both hosts.
 - [Choosing a configuration on two workstations](experiments/sdk-paper-operating-limits.md) — 3H accuracy, throughput, deadline misses, recording integrity and 4I readiness.
 - [Second-workstation reproduction](experiments/sdk-paper-reproduction.md) — clean native builds, robot and CUDA replay, speed by hardware and 4I scope.

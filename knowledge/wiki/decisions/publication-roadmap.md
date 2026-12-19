@@ -203,8 +203,14 @@ The Kit target version and freeze remain open.
 The [December 18 installed comparison](../experiments/sdk-paper-candidate.md)
 preserved waveform and replay checks. The 20/15 endurance timing passed on
 the 3090 but the longest errors exceeded half a second. Desktop activity
-invalidated the 4090 endurance timings. Keep 20/15 as a short control
-only and obtain an isolated display-free slot before claiming endurance.
+invalidated the 4090 endurance timings on that build.
+
+In the [December 19 follow-up](../experiments/sdk-paper-endurance.md),
+30 Hz observations with one shared 15 Hz RGB-D view and an eight-second
+camera preflight passed ten minutes on each workstation. Preserve the
+failed unprimed 3090 timing, the fresh 20 Hz quality failure and the
+4090 exclusions. Repeat with new input blocks and the intended consumer
+before broadening the claim. Speech and the 60 Hz comparison remain open.
 
 **4I review prepared, freeze pending.** The [candidate checks](../experiments/sdk-paper-operating-limits.md#4i-readiness-decision)
 cover the measured readers, sample clocks, reset behavior, solo controls
