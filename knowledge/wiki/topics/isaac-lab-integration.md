@@ -414,6 +414,14 @@ Use `--probe varied` to cycle continuously through three noise bands,
 amplitude modulation, a chirp and a harmonic mixture. The same
 localization criteria apply throughout the cycle.
 
+For a paced camera preflight, pass `--camera-warmup-seconds 8` with
+a camera enabled. The default is zero. After the initial render setup
+the runner reads RGB-D at the requested rate without advancing physics.
+It checks the physics and render counts and writes due, render and ready
+times relative to preflight start to `camera_warmup.csv`. This time is
+included in startup. Isolation and all scheduled audio ticks follow the
+preflight. Report the warmup separately from the steady-state deadlines.
+
 In a headless Kit process, `--disable-viewport` suspends updates to the
 implicit viewport while the requested camera products continue rendering.
 Use this only when nothing consumes the viewport. Keep Kit's synchronous

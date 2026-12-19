@@ -549,3 +549,11 @@ directional switches, renewed speech evidence and false-partner limits.
 ## 2026-12-19 — lint: Check adaptive support documentation
 
 Verified the profile against both implementations, 768 local links, index coverage, raw material and whitespace.
+
+## 2026-12-19 — update: Measure paced camera startup separately
+
+Documented the optional camera preflight, its clock checks and recorded startup times in the Isaac Lab integration guide.
+
+## 2026-12-19 — lint: Check camera preflight guidance
+
+Checked runner options, live warmup traces, all 768 wiki links, index coverage, raw material and whitespace.
