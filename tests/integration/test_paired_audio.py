@@ -8,8 +8,10 @@ import pytest
 pytest.importorskip("pyroomacoustics")
 pytest.importorskip("soundfile")
 
+import soundfile as sf
+
 from tools.validation.paired_audio import (
-    fixture,
+    RATE,
     mix_ambient,
     paired,
     replay,
@@ -17,13 +19,25 @@ from tools.validation.paired_audio import (
 )
 
 
-def test_fixture_delays_decisions_and_clock_origin(tmp_path):
-    fixture(tmp_path / "demo")
-    path = tmp_path / "demo/pair.json"
-    spec = json.loads(path.read_text())
-    spec.update(
-        recorded_timestamps_ms=list(range(100, 2100, 50)), recorded_origin_s=0.1
+def test_paired_replay_preserves_delays_decisions_and_clock_origin(tmp_path):
+    rng = np.random.default_rng(41)
+    pulse = rng.normal(0, 0.008, RATE)
+    sim = np.zeros((2 * RATE, 4))
+    for i, lag in enumerate((3, 3, 0, 0)):
+        start = RATE // 2 + lag
+        sim[start : start + RATE, i] = pulse
+    real = 1.5 * sim + rng.normal(0, 0.001, sim.shape)
+    for name, x in (("recorded", real), ("simulated", sim)):
+        sf.write(tmp_path / f"{name}.wav", x, RATE, subtype="FLOAT")
+    spec = dict(
+        recorded="recorded.wav",
+        simulated="simulated.wav",
+        timed_bursts=True,
+        segments=[[0, 0.5, None], [0.5, 1.5, 0], [1.5, 2, None]],
+        recorded_timestamps_ms=list(range(100, 2100, 50)),
+        recorded_origin_s=0.1,
     )
+    path = tmp_path / "pair.json"
     path.write_text(json.dumps(spec))
     pair = paired(path)
     assert pair["recorded"]["blocks"][0]["timestamp_ms"] == 100

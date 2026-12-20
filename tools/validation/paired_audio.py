@@ -211,27 +211,6 @@ def signal_summary(samples, start, end, positions=POSITIONS):
     )
 
 
-def fixture(folder):
-    """Deterministic synthetic pair with a three-sample front/back delay."""
-    folder.mkdir(parents=True, exist_ok=False)
-    rng = np.random.default_rng(41)
-    pulse = rng.normal(0, 0.008, RATE)
-    sim = np.zeros((2 * RATE, 4))
-    for i, lag in enumerate((3, 3, 0, 0)):
-        start = RATE // 2 + lag
-        sim[start : start + RATE, i] = pulse
-    real = 1.5 * sim + rng.normal(0, 0.001, sim.shape)
-    for name, x in (("recorded", real), ("simulated", sim)):
-        sf.write(folder / f"{name}.wav", x, RATE, subtype="FLOAT")
-    spec = dict(
-        recorded="recorded.wav",
-        simulated="simulated.wav",
-        timed_bursts=True,
-        segments=[[0, 0.5, None], [0.5, 1.5, 0], [1.5, 2, None]],
-    )
-    (folder / "pair.json").write_text(json.dumps(spec, indent=2))
-
-
 def paired(spec_path):
     spec = json.loads(spec_path.read_text())
     output = {}
@@ -283,10 +262,8 @@ def paired(spec_path):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("path", type=Path)
-    parser.add_argument("--fixture", action="store_true")
+    parser.add_argument(
+        "spec", type=Path, help="JSON with WAV paths and scoring intervals"
+    )
     args = parser.parse_args()
-    if args.fixture:
-        fixture(args.path)
-    else:
-        print(json.dumps(paired(args.path), allow_nan=False))
+    print(json.dumps(paired(args.spec), allow_nan=False))

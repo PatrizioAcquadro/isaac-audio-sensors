@@ -12,7 +12,7 @@ from tools.validation.lab_perception import FS, direction
 from tools.validation.paired_audio import mix_ambient, replay, signal_summary, summarize
 from tools.validation.phase5.common import attempt, check_attempts, read, save
 from tools.validation.phase5.external import geometric
-from tools.validation.phase5.signals import POSITIONS, render
+from tools.validation.phase5.signals import render
 
 LEVELS = (0, -3, -6, -12)
 
@@ -231,59 +231,14 @@ def run(spec, out):
                 )
 
 
-def fixture(root):
-    """A synthetic six-channel input for an offline reader check only."""
-    root.mkdir(parents=True)
-    rng = np.random.default_rng(542)
-    spec = sheet(["synthetic"])
-    room = spec["sessions"][0]
-    room.update(dimensions_m=[6, 5, 3], takes=room["takes"][:2])
-    signal = np.zeros(15 * 48000)
-    signal[48000:96000] = rng.normal(0, 0.09, 48000)
-    # Generate at the receiver rate and band-limit before 48 kHz playback.
-    burst = resample_poly(rng.uniform(-0.29, 0.29, 2 * FS), 3, 1)
-    for i, level in enumerate(LEVELS):
-        start = 48000 * (3 + i * 3)
-        signal[start : start + len(burst)] = burst * 10 ** (level / 20)
-    sf.write(root / spec["reference"], signal, 48000, subtype="PCM_16")
-    signal = resample_poly(signal, 1, 3)
-    for key in ("before", "after"):
-        sf.write(
-            root / room[key], rng.normal(0, 0.0005, (2 * FS, 6)), FS, subtype="PCM_16"
-        )
-    for i, take in enumerate(room["takes"]):
-        take.update(
-            center_m=[0, 0, 1.2],
-            height_delta_m=0,
-            angle_uncertainty_deg=3,
-            distance_uncertainty_m=0.02,
-            yaw_deg=0,
-            speaker_facing_deg=120,
-        )
-        x = rng.normal(0, 0.0005, (17 * FS, 6))
-        distance = np.linalg.norm(geometry(take)["position"] - POSITIONS, axis=1)
-        for j, d in enumerate(distance):
-            t = np.arange(len(x)) - FS * (0.5 + d / 343)
-            x[:, j + 2] += (
-                np.interp(t, np.arange(len(signal)), signal)
-                * (0.95 + 0.05 * i)
-                / (4 * np.pi * d)
-            )
-        sf.write(root / take["wav"], x, FS, subtype="PCM_16")
-    save(root / "fixture.json", spec)
-
-
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("out", type=Path)
     mode = p.add_mutually_exclusive_group(required=True)
     mode.add_argument("--rooms", nargs="+")
     mode.add_argument("--session", type=Path)
-    mode.add_argument("--fixture", action="store_true")
     args = p.parse_args()
-    if args.fixture:
-        fixture(args.out)
-    elif args.rooms:
+    if args.rooms:
         if args.out.exists() or len(set(args.rooms)) != len(args.rooms):
             p.error("Use a new sheet and unique room names")
         save(args.out, sheet(args.rooms))

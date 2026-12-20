@@ -3,29 +3,13 @@
 These pilots exercise the [matched comparison plan](../decisions/publication-roadmap.md#phase-5-run-matched-comparisons-on-dec-2528).
 All inputs are development inputs. No physical acquisition or formal evaluation
 is part of this workflow. Keep each attempt in a new directory.
-See the [selected runner repeat](#repeat-on-the-selected-runner) and
-[commands](../../../tools/validation/phase5/repeat.md) for the current
-60/30 comparison and the eLab3 20/15 sensitivity study. The earlier
-[paced comparison](#paced-deadline-study) and [original commands](../../../tools/validation/phase5/README.md)
-cover the control and endpoint checks. The [approval proposal](../decisions/phase5-protocol.md)
-keeps evaluation separate.
+The [runner guide](../../../tools/validation/phase5/README.md) covers setup,
+commands and the original revision pins. Start with the
+[selected runner repeat](#repeat-on-the-selected-runner) for the 60/30
+and 20/15 comparisons. The [approval proposal](../decisions/phase5-protocol.md)
+keeps formal evaluation separate.
 
 ## Offline physical checks
-
-Use Python 3.12 with the SDK room extra, USD Python bindings and the qualified
-native libraries from the [indoor benchmark](../../../examples/isaac_lab/indoor_benchmark.md).
-Export `IAS_STEAM_LIBRARY` and `IAS_PRA_LIBRARY` as absolute paths to
-`libphonon.so` and `libias_specular.so`. Run from the checkout root, place
-outputs under the checkout and use a fresh destination for each run.
-
-```bash
-export PYTHONPATH="$PWD/src:$PWD" OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
-mkdir -p build/pilot
-python -m tools.validation.phase5.physical build/placements.json --rooms first second
-python -m tools.validation.phase5.physical build/fixture --fixture
-python -m tools.validation.phase5.physical build/pilot/fixture --session build/fixture/fixture.json
-python -m tools.validation.phase5.external build/pilot/matched
-```
 
 The [placement generator](../../../tools/validation/phase5/physical.py) writes 24 takes
 per room. Use one or two room names. Each session brackets two independent placements
@@ -62,8 +46,7 @@ correlation peaks. Independently compute spherical distances, delays at
 343 m/s and 1/r pressure ratios. Perturb angle and radius separately. These
 are sensitivity checks, with no adjustment to the matching threshold.
 
-The fixture uses geometric delays and generated noise. It checks the reader
-without hardware. The [external control](../../../tools/validation/phase5/external.py)
+An initial synthetic check used geometric delays and generated noise. The [external control](../../../tools/validation/phase5/external.py)
 requires the optional [DynamicSound](https://github.com/vlsi-nanocomputing/dynamic-sound)
 1.1.0 package. Run its simulator and the analytic SDK on identical two-second
 16 kHz PCM16 noise with the same array and unity gain at one meter. Hold the
@@ -76,22 +59,8 @@ endpoint azimuth for the same detector on both. No speed comparison applies.
 
 ## Live quality and scale
 
-Prepare the [indoor benchmark](../../../examples/isaac_lab/indoor_benchmark.md#acquire-a-new-run)
-with Isaac Lab, USD and the two native libraries. Use `build/deps` as the
-Lab-compatible import target and unpack the public 3.0.0 wheel into `build/v3`.
-Use a separate target for a candidate wheel, or `src` for the current checkout.
-Both packages can report 3.0.0. Check the actual import in each report.
-Use the same launcher, GPU, native binaries and recording mode for every arm.
-
-```bash
-export XDG_CACHE_HOME="$PWD/build/cache" CUDA_VISIBLE_DEVICES=0
-export PYTHONPATH="$PWD/src:$PWD/build/deps:$PWD"
-# LAB_PY is the Lab Python interpreter. The launcher must be on PATH.
-"$LAB_PY" -m tools.validation.phase5.live A build/pilot/live --seconds 6
-"$LAB_PY" -m tools.validation.phase5.live D build/pilot/scale --seconds 6
-"$LAB_PY" -m tools.validation.phase5.live A build/long --seconds 60 --repeats 3 --endurance --plan
-"$LAB_PY" -m tools.validation.phase5.live D build/grid --seconds 30 --repeats 3 --plan
-```
+Use the same launcher, GPU, native binaries and recording mode for each arm.
+Check the imported wheel path in each report.
 
 The [scheduler](../../../tools/validation/phase5/live.py) prints the long designs
 without running them. A has twelve filtered comparisons with alternating order,
@@ -147,15 +116,8 @@ training speed.
 
 ## Motion, speech and brief cues
 
-```bash
-# Install the room extra. Use FFmpeg with the Flite source filter.
-"$LAB_PY" -m tools.validation.phase5.motion build/pilot/speech --examples 3
-# Optional alternative for other development inputs
-"$LAB_PY" -m tools.validation.phase5.motion build/pilot/clips --clips build/pairs.json
-```
-
 The [motion driver](../../../tools/validation/phase5/motion.py) generates
-three distinct utterance pairs. The optional JSON file instead contains
+three distinct utterance pairs. With `--clips PATH`, supply
 a list of objects like `{"cluster":"pair1","clips":["voice1.wav","voice2.wav"]}`.
 Use distinct mono 16 kHz WAVs of at least two seconds. Paths resolve from
 the checkout. Reused material must have the same cluster. Keep all conditions
@@ -204,18 +166,8 @@ fraction of two-resolvable-voice endpoints with a hit on the second source.
 
 ## Rebuild the comparisons
 
-Use a parent directory with one subdirectory per campaign. For example, all
-the short commands above write to `build/pilot`. Choose a new destination
-for tables. The [reader](../../../tools/validation/phase5/analysis.py) needs
-NumPy. The [plots](../../../tools/validation/phase5/figures.py) need Matplotlib
-and only their CSV inputs. The [recheck](../../../tools/validation/phase5/recheck.py)
-also needs the SDK, scoring tools and audio dependencies.
-
-```bash
-"$LAB_PY" -m tools.validation.phase5.analysis build/pilot build/figures
-"$LAB_PY" -m tools.validation.phase5.recheck build/pilot --sensitivity build/figures/sensitivity.csv
-"$LAB_PY" -m tools.validation.phase5.figures build/figures
-```
+Follow the [analysis commands](../../../tools/validation/phase5/README.md#recompute-tables-and-figures)
+to rebuild tables, audit the raw data or redraw figures from CSV.
 
 Recheck A, B and D before using a comparison. It compares captured clocks,
 masks and estimates in A, rescored decisions in A and B, and quality in D.
@@ -262,32 +214,10 @@ The two wheel SHA-256 values are
 (candidate). The lab environment used NumPy 2.4.6, SciPy 1.17.0,
 Matplotlib 3.10.8, FFmpeg 6.1.1 and the [indoor dependencies](../../../examples/isaac_lab/indoor_benchmark.md#acquire-a-new-run).
 
-### Installed candidate reproduction
-
-Use the archived candidate wheel in `$WHEEL`. Prepare the dependencies,
-native libraries, public wheel and environment above. These commands assume
-the three local revisions are available and new output directories. Use
-`--plan` on each live command to inspect it without launching Isaac Lab.
-
-```bash
-mkdir -p build/838bbc1 build/efb0969
-git archive 838bbc1 tools/validation | tar -xC build/838bbc1
-git archive efb0969 tools/validation | tar -xC build/efb0969
-git diff 6fe6f48 b9f0149 -- tools/validation/listener_scaling.py | git apply --directory=build/838bbc1
-"$LAB_PY" -m zipfile -e "$WHEEL" build/838bbc1/installed
-export IAS_HARNESS=build/838bbc1
-"$LAB_PY" -m tools.validation.phase5.live A build/pilot/a838 --candidate build/838bbc1/installed --seconds 6
-"$LAB_PY" -m tools.validation.phase5.live D build/pilot/d838 --candidate build/838bbc1/installed --seconds 6 --envs 2
-unset IAS_HARNESS
-# For an independent review of saved results, place the installed SDK first.
-export PYTHONPATH="$PWD/build/838bbc1/installed:$PWD/build/efb0969:$PWD/build/deps:$PWD:$PWD/build/external"
-"$LAB_PY" tools/validation/phase5/recheck.py build/pilot --sensitivity build/review.csv
-```
-
-The pilot also ran all B estimators with `838bbc1` tools. For that pass
-replace `build/efb0969` in the last export with `build/838bbc1` and use
-`--rerun-motion` in place of `--sensitivity build/review.csv`. Keep CPU
-analysis off the live worker cores. The six-second timing samples are
+For exact assembly commands, see the [archived instructions](../../../tools/validation/phase5/README.md#reproduce-archived-studies).
+The installed comparison used the `838bbc1` harness with a listener
+scaling fix and an independent scoring pass using `efb0969`.
+The pilot also ran all B estimators with `838bbc1` tools. The six-second timing samples are
 sensitive to startup, launch order and other host work. An offline replay
 overlapped a separate host timing experiment. Sampled GPU checks passed
 but cannot rule out CPU contention. No version or yaw speedup follows.
@@ -364,9 +294,7 @@ Restoring its 1,472 files and rerunning the readers reproduced all 12 CSVs
 and eight PNGs byte for byte. PDFs were also regenerated. The private
 development WAVs remain with the original experiment. To rerun those two
 placements, restore the original inputs at the paths in `legacy.json` and
-use the sheet as the session. The generated fixture is self-contained. In the prior checkout only,
-`build/fixture` holds the excluded quiet setup and `build/active` the
-active fixture. Regenerate into fresh directories. Both controls reproduced
+use the sheet as the session. The synthetic controls are archived separately. Both controls reproduced
 their own ten JSON results and six simulated PCM arrays byte for byte.
 
 The ledger includes 494 records across launches, inputs and analysis units.
@@ -767,8 +695,3 @@ timing check with the GPU isolated from the desktop.
 The 20/15 comparison is a sensitivity study. It leaves the proposed
 60/30 primary contrast unchanged. No reserved data was read, no physical
 recording was made, and the protocol remains open for approval.
-
-See the [reproduction commands](../../../tools/validation/phase5/repeat.md)
-for the exact stages, archived inputs, per-listener checks and common
-time grid. The [approval proposal](../decisions/phase5-protocol.md)
-remains separate from the development results.

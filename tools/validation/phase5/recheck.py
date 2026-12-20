@@ -47,20 +47,11 @@ def check_rows(old, new):
     return changes
 
 
-def rescore(row, data, i, db=0):
-    if hasattr(scoring, "rescore_row"):
-        return scoring.rescore_row(row, data, i, db)
-    diag = row["diagnostic"].copy()
-    if row.get("unresolved_observation_count") or row.get("observations_truncated"):
-        diag["count_status"] = "uncertain"
-    return scoring.assess(row["directions"], diag, data, i, db)
-
-
 def sensitivities(rows, data, path):
     for db in (-3, 3):
         results = []
         for i, row in enumerate(rows):
-            metrics = rescore(row, data, i, db)
+            metrics = scoring.rescore_row(row, data, i, db)
             if metrics["exact"] and (
                 row.get("unresolved_observation_count")
                 or row.get("observations_truncated")
@@ -78,7 +69,7 @@ def recheck(path, row, rerun, sensitivity=None):
         if rerun:
             new = evaluate(data, row["arm"], row["condition"] == "cues")["rows"]
         else:
-            new = [{**a, **rescore(a, data, i)} for i, a in enumerate(old)]
+            new = [{**a, **scoring.rescore_row(a, data, i)} for i, a in enumerate(old)]
         if sensitivity is not None:
             sensitivity.extend(sensitivities(new, data, path))
         return check_rows(old, new)

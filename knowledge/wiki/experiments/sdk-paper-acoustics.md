@@ -185,14 +185,19 @@ sequence remains untested on the device.
 
 Run at the checkout root with the SDK `room` extra. See the
 [indoor installation](../../../examples/isaac_lab/indoor_benchmark.md)
-for pinned dependencies. Use a fresh folder. Both WAVs in this example
-are synthetic. The pair exercises a three-sample interchannel delay, a
-change in level and a quiet tail.
+for pinned dependencies. Save a specification alongside two aligned
+16 kHz WAVs. This example scores a one-second burst between quiet intervals.
+
+```json
+{
+  "recorded": "recorded.wav",
+  "simulated": "simulated.wav",
+  "segments": [[0, 0.5, null], [0.5, 1.5, 0], [1.5, 2, null]]
+}
+```
 
 ```bash
-export PYTHONPATH="$PWD/src:$PWD" OPENBLAS_NUM_THREADS=1
-python -m tools.validation.paired_audio --fixture build/demo-pair
-python -m tools.validation.paired_audio build/demo-pair/pair.json > build/demo-pair.json
+python -m tools.validation.paired_audio path/to/pair.json > scores.json
 ```
 
 [The scorer](../../../tools/validation/paired_audio.py) accepts relative
