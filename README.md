@@ -84,6 +84,15 @@ before running live examples. Then try [recording and replay with independent re
 [replacing the estimator on two robots](examples/isaac_lab/robot_audio.md)
 or [selecting camera regions from sound](examples/isaac_lab/look_at_sound.md).
 
+### Build a physical test rig
+
+The [ZED 2i and ReSpeaker XVF3800 mount](https://github.com/PatrizioAcquadro/zed-respeaker-mount)
+includes eight printable parts, STEP models, a hardware list and assembly
+instructions. Check the camera shelf fit before mounting the sensors. The
+[XVF3800 profile](examples/calibration/respeaker_xvf3800_nominal.v1.json)
+uses nominal geometry. Measure and calibrate your own assembly before comparing
+recordings with simulation.
+
 ## Validation and scope
 
 The [project status](knowledge/wiki/status.md) summarizes measured accuracy,
