@@ -98,7 +98,16 @@ isaac-audio-sensors export-schema --out build/validation/isaac_audio_sensors/aud
 
 The selected array sets the sample rate. Choose an activity threshold for your signal level. Here `-60` dBFS works for the generated example. Auditok requires 100 ms of activity, so an initial 50 ms block can be empty. Use `--enable-doa` for direction estimates. The optional `--max-observations` limits reported events after perception.
 
-The CLI also exposes capability reporting, dataset validation/statistics/splitting, and the guided headless workflow; run `isaac-audio-sensors --help` and the relevant subcommand help for the current arguments.
+Use `isaac-audio-sensors dataset validate SESSION` to check a recording and
+`dataset stats SESSION` to print counts. To preview an episode split, run
+
+```bash
+isaac-audio-sensors dataset split SESSION --kind tvt --ratios train=0.8,test=0.2 --seed 7 --out plan.json
+```
+
+Only the full `--apply` flag updates the session manifest. A `fit-holdout` plan
+stays separate. For splits across acquisitions, see the
+[learning dataset guide](public-contracts-and-recording.md).
 
 ## Examples
 

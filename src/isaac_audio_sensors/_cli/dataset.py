@@ -79,11 +79,8 @@ def _parse_split_ratios(text: str) -> dict[str, float]:
 
     ratios: dict[str, float] = {}
     for item in text.split(","):
-        if "=" not in item:
-            raise DatasetSplitError(
-                f"--ratios entry {item!r} must use partition=value syntax."
-            )
-        name, raw_value = (part.strip() for part in item.split("=", 1))
+        name, _, raw_value = item.partition("=")
+        name, raw_value = name.strip(), raw_value.strip()
         if not name or not raw_value:
             raise DatasetSplitError(
                 f"--ratios entry {item!r} must use partition=value syntax."

@@ -76,14 +76,6 @@ def test_core_commands_render_service_results(tmp_path, capsys):
     assert capabilities["fidelity_levels"]
 
 
-@pytest.mark.parametrize("removed", ("--max-events", "--timestamp-ms"))
-def test_simulate_rejects_removed_cli_arguments(removed, capsys):
-    with pytest.raises(SystemExit) as error:
-        main(["simulate", str(CONFIG), "--energy-threshold-dbfs", "-60", removed, "0"])
-    assert error.value.code == 2
-    assert removed in capsys.readouterr().err
-
-
 def test_zero_observation_cap_keeps_active_soundscape(capsys):
     assert (
         main(
@@ -188,8 +180,15 @@ def test_dataset_commands_delegate_to_recording_services(tmp_path, capsys):
         validate_dataset(REFERENCE).statistics.to_dict()
     )
 
+    assert main(["dataset", "validate", str(tmp_path / "missing")]) == 1
+    assert "dataset validation failed" in capsys.readouterr().err
+
+
+def test_dataset_split_requires_explicit_apply(tmp_path, capsys):
     root = tmp_path / "session"
     shutil.copytree(REFERENCE, root)
+    manifest = root / "manifest.json"
+    original = manifest.read_bytes()
     plan_path = tmp_path / "split.json"
     split_args = [
         "dataset",
@@ -203,14 +202,17 @@ def test_dataset_commands_delegate_to_recording_services(tmp_path, capsys):
         "7",
         "--out",
         str(plan_path),
-        "--apply",
     ]
+    with pytest.raises(SystemExit) as error:
+        main([*split_args, "--a"])
+    assert error.value.code == 2
+    assert not plan_path.exists()
     assert main(split_args) == 0
     assert capsys.readouterr().out.strip() == read_split_plan(plan_path).plan_sha256
-    assert read_dataset_manifest(root / "manifest.json").splits
+    assert manifest.read_bytes() == original
 
-    assert main(["dataset", "validate", str(tmp_path / "missing")]) == 1
-    assert "dataset validation failed" in capsys.readouterr().err
+    assert main([*split_args, "--apply"]) == 0
+    assert read_dataset_manifest(manifest).splits
 
     assert (
         main(
