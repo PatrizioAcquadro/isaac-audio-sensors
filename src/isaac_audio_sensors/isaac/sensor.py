@@ -7,6 +7,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from typing import Any
 
+from isaac_audio_sensors.core.backends.analytic import _resolve_analytic_solver
 from isaac_audio_sensors.core.backends.base import get_backend
 from isaac_audio_sensors.core.constants import DEFAULT_SPEED_OF_SOUND_MPS
 from isaac_audio_sensors.core.effects.config import EffectsConfig
@@ -274,27 +275,12 @@ class IsaacAudioArraySensor:
             ):
                 raise ValueError("Geometry does not accept analytic solver controls.")
             return
-        kind = self.environment.kind
-        if kind == "surface_set":
-            raise UnsupportedEffectError(
-                "analytic_acoustics does not support surface_set; "
-                "use the prepared-session GeometryAcoustics API."
-            )
-        if kind == "free_field" and self.analytic_max_order != 0:
-            raise UnsupportedEffectError(
-                "free_field analytic propagation requires max_order=0."
-            )
-        if kind == "half_space" and self.analytic_max_order not in {0, 1}:
-            raise UnsupportedEffectError(
-                "half_space analytic propagation supports max_order 0 or 1."
-            )
-        if kind in {"free_field", "half_space"} and (
-            self.analytic_air_absorption or self.analytic_ray_tracing
-        ):
-            raise UnsupportedEffectError(
-                "air_absorption and ray_tracing are available only for PyRoom "
-                "analytic solvers."
-            )
+        _resolve_analytic_solver(
+            self.environment.kind,
+            max_order=self.analytic_max_order,
+            air_absorption=self.analytic_air_absorption,
+            ray_tracing=self.analytic_ray_tracing,
+        )
 
     @classmethod
     def from_stage(

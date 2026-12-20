@@ -428,7 +428,7 @@ def attach_acoustic_environment_attrs(
     kind: str,
     priority: int = 0,
 ) -> dict[str, object]:
-    """Mark one USD prim for deterministic R7.2 environment resolution."""
+    """Mark one USD prim for deterministic environment resolution."""
 
     identifier = str(environment_id).strip()
     if not identifier:

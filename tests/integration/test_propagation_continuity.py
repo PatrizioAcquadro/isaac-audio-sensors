@@ -12,6 +12,7 @@ from isaac_audio_sensors.core.acoustics import (
     shoebox_environment,
 )
 from isaac_audio_sensors.core.backends.analytic import AnalyticAcoustics
+from isaac_audio_sensors.core.exceptions import UnsupportedEffectError
 from tests.analytic_helpers import emitter as _source
 from tests.analytic_helpers import receiver as _array
 from tests.analytic_helpers import scene as _scene
@@ -97,6 +98,24 @@ def test_retarded_motion_is_partition_independent(source_velocity, receiver_velo
     np.testing.assert_allclose(
         np.concatenate(pieces, axis=1), whole, atol=1e-8, rtol=2e-5
     )
+
+
+def test_rejected_solver_change_preserves_delayed_arrivals():
+    scene = _scene(
+        half_space_environment(environment_id="floor"),
+        source=_source((40.0, 0.0, 1.0)),
+    )
+    backend = AnalyticAcoustics(max_order=1)
+    backend.propagate(scene, "rig", window(0.0, 0.1))
+    removed = replace(scene, sources=())
+    arrival = window(0.1, 0.2, 1)
+    invalid = replace(
+        removed, environment=free_field_environment(environment_id="free")
+    )
+    with pytest.raises(UnsupportedEffectError, match="max_order"):
+        backend.propagate(invalid, "rig", arrival)
+    # The 40 m path carries the first window's impulse into the retry.
+    assert np.any(backend.propagate(removed, "rig", arrival).samples)
 
 
 def test_removed_emitter_drains_and_explicit_reset_discards_history():

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -16,8 +17,8 @@ from isaac_audio_sensors.core.acoustics.environments import (
     half_space_environment,
     polygon_prism_environment,
     shoebox_environment,
-    surface_set_environment,
 )
+from isaac_audio_sensors.core.backends.analytic import _resolve_analytic_solver
 from isaac_audio_sensors.core.backends.base import registered_backend_ids
 from isaac_audio_sensors.core.constants import (
     COORDINATE_CONVENTION,
@@ -37,7 +38,6 @@ from isaac_audio_sensors.core.effects.validation import (
 from isaac_audio_sensors.core.exceptions import ConfigValidationError
 from isaac_audio_sensors.core.types import (
     AcousticEnvironmentSpec,
-    AcousticSurfaceSpec,
     AudioSceneSnapshot,
     AudioSourceSpec,
     MicrophoneArraySpec,
@@ -78,30 +78,23 @@ def validate_audio_config(raw: dict[str, Any]) -> AudioSensorConfig:
 
     try:
         if "room" in raw:
-            raise ConfigValidationError(
-                "[room] was removed by R7.1; use the canonical [environment] table."
-            )
+            raise ConfigValidationError("Replace [room] with [environment].")
         scene = _required_table(raw, "scene")
         audio = _required_table(raw, "audio")
         if "room_acoustics" in audio:
             raise ConfigValidationError(
-                "[audio.room_acoustics] was removed by R8.3; use "
-                "[audio.analytic_acoustics]."
+                "Replace [audio.room_acoustics] with [audio.analytic_acoustics]."
             )
         if "sample_rate_hz" in audio:
             raise ConfigValidationError(
-                "audio.sample_rate_hz was removed; configure arrays.*.sample_rate_hz."
+                "Move audio.sample_rate_hz to arrays.*.sample_rate_hz."
             )
-        if "tdoa_ambiguity_policy" in audio:
-            raise ConfigValidationError(
-                "audio.tdoa_ambiguity_policy was removed; contextual DOA "
-                "disambiguation belongs in downstream consumers."
-            )
-        if "doa_estimator" in audio:
-            raise ConfigValidationError(
-                "audio.doa_estimator was removed by Plan 02.2; DOA belongs to "
-                "AudioPerceptionPipeline."
-            )
+        for field_name in ("tdoa_ambiguity_policy", "doa_estimator"):
+            if field_name in audio:
+                raise ConfigValidationError(
+                    f"Remove audio.{field_name}. Configure AudioPerceptionPipeline "
+                    "and resolve ambiguity in the consumer."
+                )
         scene_id = _required_str(scene, "scene_id", table="scene")
         stage_units = str(scene.get("stage_units", "meters"))
         up_axis = str(scene.get("up_axis", "z")).lower()
@@ -126,18 +119,24 @@ def validate_audio_config(raw: dict[str, Any]) -> AudioSensorConfig:
             raise ConfigValidationError(
                 f"audio.runtime_profile must be one of {list(RUNTIME_PROFILES)}."
             )
-        write_waveforms = bool(audio.get("write_waveforms", False))
+        write_waveforms = audio.get("write_waveforms", False)
+        if not isinstance(write_waveforms, bool):
+            raise ConfigValidationError("audio.write_waveforms must be a boolean.")
         if runtime_profile == "training_features" and write_waveforms:
             raise ConfigValidationError(
                 "audio.runtime_profile 'training_features' is incompatible with "
                 "audio.write_waveforms=true; select 'waveform_fidelity' or disable "
                 "waveform export."
             )
-        speed_of_sound = float(
-            audio.get("speed_of_sound_mps", DEFAULT_SPEED_OF_SOUND_MPS)
-        )
-        if speed_of_sound <= 0.0:
-            raise ConfigValidationError("audio.speed_of_sound_mps must be positive.")
+        speed_of_sound = audio.get("speed_of_sound_mps", DEFAULT_SPEED_OF_SOUND_MPS)
+        if (
+            type(speed_of_sound) not in (int, float)
+            or not math.isfinite(speed_of_sound)
+            or speed_of_sound <= 0
+        ):
+            raise ConfigValidationError(
+                "audio.speed_of_sound_mps must be positive and finite."
+            )
         sources = _parse_sources(raw.get("sources"))
         arrays = _parse_arrays(raw.get("arrays", {}))
         effects = parse_effects_config(audio.get("effects"))
@@ -170,14 +169,13 @@ def validate_audio_config(raw: dict[str, Any]) -> AudioSensorConfig:
                     for microphone in array.microphones
                 },
             )
-        environment = _parse_environment(raw.get("environment"))
         (
             analytic_max_order,
             analytic_air_absorption,
             analytic_ray_tracing,
         ) = _parse_analytic_acoustics_options(audio.get("analytic_acoustics"))
-        _validate_backend_requirements(
-            environment=environment,
+        environment = _parse_environment(
+            _required_table(raw, "environment"),
             max_order=analytic_max_order,
             air_absorption=analytic_air_absorption,
             ray_tracing=analytic_ray_tracing,
@@ -187,7 +185,7 @@ def validate_audio_config(raw: dict[str, Any]) -> AudioSensorConfig:
             default_backend=default_backend,
             runtime_profile=runtime_profile,
             effects=effects,
-            speed_of_sound_mps=speed_of_sound,
+            speed_of_sound_mps=float(speed_of_sound),
             write_waveforms=write_waveforms,
             waveform_dir=(
                 None
@@ -325,17 +323,25 @@ def _parse_microphones(raw_microphones: Any) -> tuple[MicrophoneSpec, ...]:
     return tuple(microphones)
 
 
-def _parse_environment(raw_environment: Any) -> AcousticEnvironmentSpec:
-    if raw_environment is None:
-        raise ConfigValidationError("[environment] table is required by R7.2.")
-    if not isinstance(raw_environment, dict):
-        raise ConfigValidationError("[environment] must be a table.")
+def _parse_environment(
+    raw_environment: dict[str, Any],
+    *,
+    max_order: int,
+    air_absorption: bool,
+    ray_tracing: bool,
+) -> AcousticEnvironmentSpec:
     environment_id = _required_str(
         raw_environment,
         "environment_id",
         table="environment",
     )
     kind = _required_str(raw_environment, "kind", table="environment")
+    _resolve_analytic_solver(
+        kind,
+        max_order=max_order,
+        air_absorption=air_absorption,
+        ray_tracing=ray_tracing,
+    )
     position = tuple(raw_environment.get("position_world", (0.0, 0.0, 0.0)))
     orientation = tuple(
         raw_environment.get("orientation_world_quat", (0.0, 0.0, 0.0, 1.0))
@@ -408,55 +414,7 @@ def _parse_environment(raw_environment: Any) -> AcousticEnvironmentSpec:
             position_world=position,
             orientation_world_quat=orientation,
         )
-    if kind == "surface_set":
-        _reject_unknown_keys(
-            raw_environment,
-            common | {"surfaces"},
-            table="environment",
-        )
-        raw_surfaces = raw_environment.get("surfaces")
-        if not isinstance(raw_surfaces, list) or not raw_surfaces:
-            raise ConfigValidationError(
-                "[[environment.surfaces]] must define at least one surface."
-            )
-        surfaces: list[AcousticSurfaceSpec] = []
-        for index, raw_surface in enumerate(raw_surfaces):
-            if not isinstance(raw_surface, dict):
-                raise ConfigValidationError(
-                    "Each [[environment.surfaces]] entry must be a table."
-                )
-            table = f"environment.surfaces[{index}]"
-            _reject_unknown_keys(
-                raw_surface,
-                {"surface_id", "role", "vertices_local_m", "absorption"},
-                table=table,
-            )
-            try:
-                vertices = tuple(
-                    tuple(vertex) for vertex in raw_surface["vertices_local_m"]
-                )
-            except KeyError as exc:
-                raise ConfigValidationError(
-                    f"{table}.vertices_local_m is required."
-                ) from exc
-            surfaces.append(
-                AcousticSurfaceSpec(
-                    surface_id=_required_str(raw_surface, "surface_id", table=table),
-                    role=_required_str(raw_surface, "role", table=table),
-                    vertices_local_m=vertices,
-                    absorption=raw_surface.get("absorption", 0.35),
-                )
-            )
-        return surface_set_environment(
-            environment_id=environment_id,
-            surfaces=surfaces,
-            position_world=position,
-            orientation_world_quat=orientation,
-        )
-    raise ConfigValidationError(
-        "environment.kind must be free_field, half_space, shoebox, "
-        "polygon_prism, or surface_set."
-    )
+    raise ConfigValidationError(f"No TOML support for environment.kind {kind!r}.")
 
 
 def _parse_analytic_acoustics_options(raw_options: Any) -> tuple[int, bool, bool]:
@@ -485,36 +443,6 @@ def _parse_analytic_acoustics_options(raw_options: Any) -> tuple[int, bool, bool
             "audio.analytic_acoustics.ray_tracing must be a boolean."
         )
     return max_order, air_absorption, ray_tracing
-
-
-def _validate_backend_requirements(
-    *,
-    environment: AcousticEnvironmentSpec,
-    max_order: int,
-    air_absorption: bool,
-    ray_tracing: bool,
-) -> None:
-    if environment.kind == "surface_set":
-        raise ConfigValidationError(
-            "analytic_acoustics does not support environment.kind='surface_set' "
-            "in R8.1; use GeometryAcoustics when it becomes available."
-        )
-    if environment.kind == "free_field" and max_order != 0:
-        raise ConfigValidationError(
-            "free_field analytic propagation requires max_order=0."
-        )
-    if environment.kind == "half_space" and max_order not in {0, 1}:
-        raise ConfigValidationError(
-            "half_space analytic propagation supports max_order 0 or 1."
-        )
-    if environment.kind in {"free_field", "half_space"} and air_absorption:
-        raise ConfigValidationError(
-            "air_absorption is available only for PyRoom analytic solvers in R8.1."
-        )
-    if environment.kind in {"free_field", "half_space"} and ray_tracing:
-        raise ConfigValidationError(
-            "ray_tracing is available only for PyRoom analytic solvers."
-        )
 
 
 def _required_table(raw: dict[str, Any], key: str) -> dict[str, Any]:

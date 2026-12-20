@@ -1,5 +1,5 @@
 [scene]
-scene_id = "demo_audio_lab_single_source"
+scene_id = "demo_audio_lab"
 stage_units = "meters"
 up_axis = "z"
 
@@ -7,7 +7,6 @@ up_axis = "z"
 speed_of_sound_mps = 343.0
 default_backend = "analytic_acoustics"
 write_waveforms = false
-default_array_layout = "quad_front"
 
 [[sources]]
 source_id = "speaker_front_right"

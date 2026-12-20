@@ -91,7 +91,9 @@ unqualified. General perceptual misses/extras are not solved by correct attenuat
 The shared [room renderer](../topics/acoustic-modeling.md#motion-and-doppler)
 now handles ordinary and segmented captures. PyRoom supplies impulse
 responses under the requested settings. The SDK schedules emissions and
-uses the same clock for direct and reflected arrivals.
+uses the same clock for direct and reflected arrivals. Core, TOML and
+Isaac Sim check topology and solver options together. Rejecting an
+incompatible solver leaves pending arrivals intact for a valid retry.
 
 ## Artifacts
 

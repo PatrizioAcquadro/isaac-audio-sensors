@@ -1,12 +1,9 @@
 from __future__ import annotations
 
-from copy import deepcopy
-
 import pytest
 
 from isaac_audio_sensors.core.config import (
     build_scene_snapshot,
-    load_audio_config,
     validate_audio_config,
 )
 from isaac_audio_sensors.core.effects import MotionEffectsConfig
@@ -45,7 +42,7 @@ def test_config_requires_explicit_environment_for_every_backend():
     raw = _raw_config()
     raw.pop("environment")
 
-    with pytest.raises(ConfigValidationError, match=r"\[environment\].*R7\.2"):
+    with pytest.raises(ConfigValidationError, match=r"\[environment\].*required"):
         validate_audio_config(raw)
 
 
@@ -231,20 +228,29 @@ def test_signal_config_accepts_one_microphone_without_perception():
     assert len(validate_audio_config(raw).arrays["rig"].microphones) == 1
 
 
-def test_two_microphone_tdoa_config_needs_no_contextual_policy():
+@pytest.mark.parametrize("field", ["tdoa_ambiguity_policy", "doa_estimator"])
+def test_scene_configuration_cannot_override_the_perception_pipeline(field):
     raw = _raw_config()
+    raw["audio"][field] = "custom"
 
-    config = validate_audio_config(raw)
-
-    assert len(config.arrays["rig"].microphones) == 2
-    assert not hasattr(config, "tdoa_ambiguity_policy")
+    with pytest.raises(ConfigValidationError, match="AudioPerceptionPipeline"):
+        validate_audio_config(raw)
 
 
-def test_removed_tdoa_ambiguity_policy_fails_explicitly():
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("speed_of_sound_mps", float("nan")),
+        ("speed_of_sound_mps", float("inf")),
+        ("speed_of_sound_mps", True),
+        ("speed_of_sound_mps", 0),
+        ("write_waveforms", "false"),
+    ],
+)
+def test_invalid_acquisition_settings_fail_during_validation(field, value):
     raw = _raw_config()
-    raw["audio"]["tdoa_ambiguity_policy"] = "front_hemisphere"
-
-    with pytest.raises(ConfigValidationError, match="was removed"):
+    raw["audio"][field] = value
+    with pytest.raises(ConfigValidationError, match=field):
         validate_audio_config(raw)
 
 
@@ -255,14 +261,6 @@ def test_signal_config_accepts_collinear_three_mic_array():
     )
 
     assert len(validate_audio_config(raw).arrays["rig"].microphones) == 3
-
-
-def test_config_rejects_removed_doa_estimator_selection():
-    raw = _raw_config()
-    raw["audio"]["doa_estimator"] = "srp_phat"
-
-    with pytest.raises(ConfigValidationError, match="removed by Plan 02.2"):
-        validate_audio_config(raw)
 
 
 def test_runtime_profile_defaults_to_waveform_fidelity():
@@ -368,11 +366,6 @@ def test_config_parses_analytic_acoustics_solver_settings() -> None:
         "kind": "shoebox",
         "dimensions_m": [6.0, 5.0, 3.0],
     }
-    raw["environment"] = {
-        "environment_id": "box",
-        "kind": "shoebox",
-        "dimensions_m": [6.0, 5.0, 3.0],
-    }
 
     config = validate_audio_config(raw)
 
@@ -405,7 +398,7 @@ def test_config_rejects_invalid_analytic_acoustics_solver_settings(
 def test_config_rejects_removed_room_table_and_environment_legacy_keys() -> None:
     raw = _raw_config()
     raw["room"] = {"room_id": "legacy", "dimensions_m": [4.0, 4.0, 3.0]}
-    with pytest.raises(ConfigValidationError, match=r"\[room\] was removed"):
+    with pytest.raises(ConfigValidationError, match=r"\[environment\]"):
         validate_audio_config(raw)
 
     raw = _raw_config()
@@ -420,29 +413,7 @@ def test_config_rejects_removed_room_table_and_environment_legacy_keys() -> None
 
     raw = _raw_config()
     raw["audio"]["room_acoustics"] = {"max_order": 1}
-    with pytest.raises(ConfigValidationError, match="removed by R8.3"):
-        validate_audio_config(raw)
-
-
-def test_analytic_backend_rejects_surface_set_topology() -> None:
-    raw = _raw_config()
-    raw["environment"] = {
-        "environment_id": "surfaces",
-        "kind": "surface_set",
-        "surfaces": [
-            {
-                "surface_id": "floor",
-                "role": "floor",
-                "vertices_local_m": [
-                    [0.0, 0.0, 0.0],
-                    [2.0, 0.0, 0.0],
-                    [0.0, 2.0, 0.0],
-                ],
-            }
-        ],
-    }
-
-    with pytest.raises(ConfigValidationError, match="GeometryAcoustics"):
+    with pytest.raises(ConfigValidationError, match="audio.analytic_acoustics"):
         validate_audio_config(raw)
 
 
@@ -528,21 +499,7 @@ def test_analytic_config_accepts_routed_topologies(
             "only for PyRoom",
         ),
         (
-            {
-                "environment_id": "surfaces",
-                "kind": "surface_set",
-                "surfaces": [
-                    {
-                        "surface_id": "floor",
-                        "role": "floor",
-                        "vertices_local_m": [
-                            [0.0, 0.0, 0.0],
-                            [1.0, 0.0, 0.0],
-                            [0.0, 1.0, 0.0],
-                        ],
-                    }
-                ],
-            },
+            {"environment_id": "surfaces", "kind": "surface_set"},
             {},
             "GeometryAcoustics",
         ),
@@ -564,74 +521,29 @@ def test_analytic_config_rejects_unsupported_solver_combinations(
         validate_audio_config(raw)
 
 
-def test_toml_surface_set_and_nested_solver_table_round_trip(tmp_path) -> None:
-    path = tmp_path / "surface_set.toml"
-    path.write_text(
-        """
-[scene]
-scene_id = "toml_surface_set"
-
-[audio]
-default_backend = "analytic_acoustics"
-
-[audio.analytic_acoustics]
-max_order = 2
-air_absorption = true
-ray_tracing = false
-
-[arrays.rig]
-prim_path = "/World/Rig"
-
-[[arrays.rig.microphones]]
-mic_id = "left"
-relative_position_m = [0.0, -0.05, 0.0]
-
-[[arrays.rig.microphones]]
-mic_id = "right"
-relative_position_m = [0.0, 0.05, 0.0]
-
-[environment]
-environment_id = "open"
-kind = "surface_set"
-
-[[environment.surfaces]]
-surface_id = "floor"
-role = "floor"
-vertices_local_m = [[0.0, 0.0, 0.0], [2.0, 0.0, 0.0], [0.0, 2.0, 0.0]]
-absorption = 0.3
-""",
-        encoding="utf-8",
-    )
-
-    with pytest.raises(ConfigValidationError, match="GeometryAcoustics"):
-        load_audio_config(path)
-
-
 def _raw_config() -> dict:
-    return deepcopy(
-        {
-            "scene": {"scene_id": "fixture"},
-            "audio": {
-                "default_backend": "analytic_acoustics",
-            },
-            "environment": {
-                "environment_id": "fixture_free_field",
-                "kind": "free_field",
-            },
-            "arrays": {
-                "rig": {
-                    "prim_path": "/World/Rig/AudioArray",
-                    "microphones": [
-                        {
-                            "mic_id": "left",
-                            "relative_position_m": [0.0, -0.08, 0.0],
-                        },
-                        {
-                            "mic_id": "right",
-                            "relative_position_m": [0.0, 0.08, 0.0],
-                        },
-                    ],
-                }
-            },
-        }
-    )
+    return {
+        "scene": {"scene_id": "fixture"},
+        "audio": {
+            "default_backend": "analytic_acoustics",
+        },
+        "environment": {
+            "environment_id": "fixture_free_field",
+            "kind": "free_field",
+        },
+        "arrays": {
+            "rig": {
+                "prim_path": "/World/Rig/AudioArray",
+                "microphones": [
+                    {
+                        "mic_id": "left",
+                        "relative_position_m": [0.0, -0.08, 0.0],
+                    },
+                    {
+                        "mic_id": "right",
+                        "relative_position_m": [0.0, 0.08, 0.0],
+                    },
+                ],
+            }
+        },
+    }

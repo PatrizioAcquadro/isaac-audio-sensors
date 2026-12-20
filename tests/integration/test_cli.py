@@ -23,7 +23,8 @@ REFERENCE = Path("tests/fixtures/recording/session")
 def test_core_commands_render_service_results(tmp_path, capsys):
     assert main(["validate-config", str(CONFIG)]) == 0
     config = json.loads(capsys.readouterr().out)
-    assert config["scene_id"] == "demo_audio_lab_single_source"
+    assert config["scene_id"] == "demo_audio_lab"
+    assert config["sources"] == ["speaker_front_right", "speaker_left"]
 
     trace_path = tmp_path / "frame.json"
     assert (

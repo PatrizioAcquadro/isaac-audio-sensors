@@ -734,7 +734,7 @@ class ConfigurationService(ControllerService):
         missing_environment_keys = required_environment_keys - set(environment)
         if missing_environment_keys:
             raise ValueError(
-                "environment is missing required R7.2 keys "
+                "environment is missing required keys "
                 f"{sorted(missing_environment_keys)!r}."
             )
         unknown_environment_keys = set(environment) - required_environment_keys

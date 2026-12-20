@@ -766,8 +766,8 @@ def build_environment_section(window: OmniReferenceWindow) -> None:
         window._bool_row("Air Absorption", "analytic_air_absorption")
         window._bool_row("Ray Tracing", "analytic_ray_tracing")
         ui.Label(
-            "R7.2 is fail-closed: select explicit free field, an anchor, or "
-            "marked USD environment auto-discovery before configuring.",
+            "Select free field, an environment anchor, or "
+            "automatic discovery of a marked USD environment.",
             word_wrap=True,
         )
         window._readonly_label("environment")

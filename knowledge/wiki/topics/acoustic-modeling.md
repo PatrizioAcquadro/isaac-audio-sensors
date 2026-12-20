@@ -40,7 +40,9 @@ Only closed analytic rooms accept air absorption and ray tracing. The
 supported PyRoomAcoustics provider computes impulse responses at the
 configured speed of sound. The SDK checks containment in local coordinates
 and verifies the room's sound speed. Invalid settings fail without silently
-dropping solver options. A stream can reuse up to four responses for
+dropping solver options. If a topology and its solver settings conflict,
+the stream retains its previous arrival history for a valid retry.
+A stream can reuse up to four responses for
 unchanged geometry and solver settings. Source samples stay on the SDK
 clock, so reusing a response never replays an earlier emission.
 

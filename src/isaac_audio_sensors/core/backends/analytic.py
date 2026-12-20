@@ -155,29 +155,30 @@ class AnalyticAcoustics:
     ) -> tuple[PreparedRoomFrame, RenderedRoom, str]:
         """Render and effect one mixture without constructing public observations."""
 
-        stream_key = (scene.stage_id, array_id)
-        first_use = stream_key not in self._streams
-        stream = self._streams.setdefault(stream_key, ArrivalStream())
-        scene, discontinuity = stream.prepare(
-            scene,
-            scene.array_by_id(array_id),
-            time_window,
-            self.window_motion,
-            self.speed_of_sound_mps,
-        )
         sensor = scene.array_by_id(array_id)
-        environment = scene.environment
-        if environment is None:
-            raise ValueError(
-                "analytic_acoustics requires AudioSceneSnapshot.environment."
-            )
-        solver_id = self._solver_for(environment)
-        self._validate_solver_options(solver_id)
+        solver_id = _resolve_analytic_solver(
+            scene.environment.kind,
+            max_order=self.max_order,
+            air_absorption=self.air_absorption,
+            ray_tracing=self.ray_tracing,
+        )
         if solver_id in _CORE_SOLVERS and self.effects.motion.segments_per_window > 1:
             raise UnsupportedEffectError(
                 "Core analytic solvers do not support "
                 "audio.effects.motion.segments_per_window>1."
             )
+        # A rejected topology must not reset an existing arrival history.
+        provider = (
+            _CORE_PROVIDER if solver_id in _CORE_SOLVERS else _import_pyroomacoustics()
+        )
+        stream_key = (scene.stage_id, array_id)
+        stream = self._streams.get(stream_key)
+        first_use = stream is None
+        if stream is None:
+            self._streams[stream_key] = stream = ArrivalStream()
+        scene, discontinuity = stream.prepare(
+            scene, sensor, time_window, self.window_motion, self.speed_of_sound_mps
+        )
         prepared = prepare_room_frame(
             scene,
             sensor,
@@ -189,9 +190,7 @@ class AnalyticAcoustics:
             air_absorption=self.air_absorption,
             ray_tracing=self.ray_tracing,
             window_motion=self.window_motion,
-            pra=_CORE_PROVIDER
-            if solver_id in _CORE_SOLVERS
-            else _import_pyroomacoustics(),
+            pra=provider,
         )
         original_prepared = prepared
         scheduled = tuple(
@@ -271,37 +270,31 @@ class AnalyticAcoustics:
         rendered.discontinuity = discontinuity or (first_use and self._reset_notice)
         return original_prepared, rendered, solver_id
 
-    def _solver_for(self, environment: AcousticEnvironmentSpec) -> str:
-        if environment.kind == "surface_set":
-            raise UnsupportedEffectError(
-                "analytic_acoustics does not support environment.kind='surface_set'. "
-                "Use GeometryAcoustics with a prepared scene."
-            )
-        try:
-            return ANALYTIC_SOLVER_BY_ENVIRONMENT[environment.kind]
-        except KeyError as exc:
-            raise UnsupportedEffectError(
-                f"Unsupported analytic environment topology {environment.kind!r}; "
-                "use GeometryAcoustics."
-            ) from exc
 
-    def _validate_solver_options(self, solver_id: str) -> None:
-        if solver_id == "free_field_direct" and self.max_order != 0:
-            raise UnsupportedEffectError(
-                "free_field analytic propagation requires max_order=0."
-            )
-        if solver_id == "half_space_image_source" and self.max_order not in {0, 1}:
-            raise UnsupportedEffectError(
-                "half_space analytic propagation supports max_order 0 or 1."
-            )
-        if solver_id in _CORE_SOLVERS and self.air_absorption:
-            raise UnsupportedEffectError(
-                "air_absorption is available only for PyRoom analytic solvers."
-            )
-        if solver_id in _CORE_SOLVERS and self.ray_tracing:
-            raise UnsupportedEffectError(
-                "ray_tracing is available only for PyRoom analytic solvers."
-            )
+def _resolve_analytic_solver(
+    kind: str, *, max_order: int, air_absorption: bool, ray_tracing: bool
+) -> str:
+    """Check the same topology constraints for TOML, live stages and Core."""
+    if kind == "surface_set":
+        raise UnsupportedEffectError(
+            "Use GeometryAcoustics with a prepared USD scene for surface_set."
+        )
+    if kind not in ANALYTIC_SOLVER_BY_ENVIRONMENT:
+        raise UnsupportedEffectError(f"Unsupported analytic environment.kind {kind!r}.")
+    solver = ANALYTIC_SOLVER_BY_ENVIRONMENT[kind]
+    if kind == "free_field" and max_order != 0:
+        raise UnsupportedEffectError(
+            "free_field analytic propagation requires max_order=0."
+        )
+    if kind == "half_space" and max_order not in {0, 1}:
+        raise UnsupportedEffectError(
+            "half_space analytic propagation supports max_order 0 or 1."
+        )
+    if solver in _CORE_SOLVERS and (air_absorption or ray_tracing):
+        raise UnsupportedEffectError(
+            "air_absorption and ray_tracing are available only for PyRoom solvers."
+        )
+    return solver
 
 
 def _render_core(

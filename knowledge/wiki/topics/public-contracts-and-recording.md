@@ -129,13 +129,26 @@ changes when a serialized shape or meaning becomes incompatible.
 
 ## Configuration and Runtime Profiles
 
-`AudioSensorConfig` validates simulator-independent scene, audio, source, array, environment, backend, runtime-profile, analytic-solver, and effects settings from TOML before simulation. Each `arrays.*.sample_rate_hz` value is a positive integer, defaults to 48 kHz, and effects are validated for every configured array rate. `[audio].sample_rate_hz` is rejected. `[audio.analytic_acoustics]` owns `max_order`, `air_absorption`, and `ray_tracing`; the removed `[audio.room_acoustics]` table has no parser. It validates meters and Z-up without storing fixed-value convention fields. Isaac Lab configuration belongs to `isaac_audio_sensors.lab.AudioArraySensorCfg`.
+`load_audio_config()` parses TOML into an `AudioSensorConfig`. Use
+`validate_audio_config()` for an equivalent Python mapping. The
+[example configuration](../../../examples/configs/isaac_audio_sensors_demo.toml)
+defines two sources and two arrays.
 
-Sources and microphones own their directivity. TOML accepts only `omni`, `cardioid`, `supercardioid`, and `figure_eight`; non-omni sources require world orientation and non-omni microphones require relative orientation. `[audio.effects.directivity]` is an unknown key in v3 rather than a deprecated alias.
-
-`waveform_fidelity` is the default runtime profile and permits waveform-producing behavior; `training_features` is a constrained feature-oriented profile and rejects incompatible waveform export. Core TOML no longer selects `doa_estimator`; an optional existing `DoaEstimator` is injected into `AudioPerceptionPipeline` with its detector.
-
-Unknown backends, profiles, coordinate conventions, removed `tdoa_ambiguity_policy` or `doa_estimator` configuration, invalid time windows, invalid array geometry, and unsupported combinations fail closed. Signal propagation supports mono arrays because it performs no localization. Perception skips DOA below two valid channels; individual estimators retain their own geometry requirements.
+- Use meters and Z-up coordinates. The [array](#audiosensorframe) owns the
+  sample rate. The loader checks effects at every configured rate.
+- Set a positive, finite number for `audio.speed_of_sound_mps` and a Boolean
+  for `audio.write_waveforms`. The default profile is `waveform_fidelity`.
+  The `training_features` profile rejects waveform export. Registered
+  propagation backends require `waveform_fidelity`.
+- Use `[environment]` and `[audio.analytic_acoustics]` for
+  [topology and solver options](acoustic-modeling.md#choose-a-propagation-model).
+  Configure [directivity](acoustic-modeling.md#entity-directivity) on each
+  source and microphone. A directional element needs an orientation.
+- One channel suffices for propagation and activity. For localization,
+  [choose an estimator](direction-estimation.md#choose-an-estimator)
+  in the perception pipeline. Use `AudioArraySensorCfg` for [Lab](isaac-lab-integration.md#configuration).
+  See the [migration guide](../decisions/product-boundary-and-compatibility.md#consumer-readiness-migration)
+  for older configurations.
 
 ## Plugins and Capabilities
 
@@ -165,7 +178,15 @@ Capability declarations record identifiers, profiles, device support, `PluginDec
 
 Registry resolution rejects duplicate declarations, unknown identifiers, unavailable dependencies, unsupported devices/profiles, factory results that do not satisfy `PropagationBackend`, and mismatched `backend_id` values. Dependency and capability checks occur before backend construction.
 
-The built-in propagation registry contains only `analytic_acoustics`, and the built-in activity-detector registry contains only `auditok`; resolution requires `factory_kwargs={"energy_threshold_dbfs": ...}`. The DOA registry contains only `tdoa_least_squares` and optional `pyroomacoustics_srp`; removed IDs are unknown and have no aliases. `discover_capabilities()` reports each maintained level and optional feature as `bundled`, `external`, or `absent`. Standard Python installs Auditok with Core and resolves room, WPE and FLAC dependencies from the `room` extra. The [Kit archive](validation-and-release.md#offline-kit-archive) includes eight dependencies. Modules already loaded by the host can remain external.
+| Registry | Built-in identifiers | Configuration |
+| --- | --- | --- |
+| Propagation | `analytic_acoustics`, `geometry_acoustics` | TOML supports Analytic. Geometry requires a [prepared USD session](geometry-acoustics.md) through the Python API. |
+| Activity | `auditok` | Pass `factory_kwargs={"energy_threshold_dbfs": ...}` to the resolver. |
+| Direction | `tdoa_least_squares`, `pyroomacoustics_srp` | SRP needs the room extra. |
+
+`discover_capabilities()` distinguishes bundled, external and absent
+dependencies. See [runtime setup](getting-started.md#check-dependencies)
+and the [Kit archive](validation-and-release.md#offline-kit-archive).
 
 ## Trace IO
 
