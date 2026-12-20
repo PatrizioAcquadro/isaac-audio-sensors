@@ -83,18 +83,25 @@ def estimate(xp, samples, grid, window, broad, spectrum, pairs):
     # transfer. Pool with weight proportional to angular resolution.
     # This cancels the per-bin division by the steering Gram determinant
     # and keeps nearly parallel beams from amplifying rounding noise.
-    p, q = (xp.abs(one) ** 2).sum(1), (xp.abs(two) ** 2).sum(1)
+    p1, p2 = xp.abs(one) ** 2, xp.abs(two) ** 2
+    p, q = p1.sum(1), p2.sum(1)
     determinant = p * q
     determinant -= xp.abs((one.conj() * two).sum(1)) ** 2
     support = occupancy.mean(1)
     gap = 1 - xp.abs(dot[:, 0]) ** 2
     volume = (4 * occupancy.sum(1)) ** 2
     rank = (support * determinant / xp.clip(volume, 1e-20, None)).sum(1)
-    valid &= rank > 0.075 * (support * gap).sum(1)
+    resolution = (support * gap).sum(1)
+    valid &= rank > 0.075 * resolution
 
     first, second = one - dot * two, two - dot.conj() * one
     f, g = (xp.abs(first) ** 2).sum(1), (xp.abs(second) ** 2).sum(1)
     shared = xp.minimum(f, g).sum(1)
+    # Neighboring bins share a Hann main lobe. A per-bin minimum can
+    # understate their common energy when the two spectra fluctuate.
+    grouped = xp.minimum(
+        f.reshape(len(f), -1, 3).sum(2), g.reshape(len(g), -1, 3).sum(2)
+    ).sum(1)
     f, g = f.sum(1), g.sum(1)
     # In a reflection field, nulling can remove some of the other wave.
     # Weight the balance test by how much of the mixture a single ray
@@ -103,8 +110,17 @@ def estimate(xp, samples, grid, window, broad, spectrum, pairs):
     total = xp.clip(4 * occupancy.sum((1, 2)), 1e-15, None)
     peak = xp.maximum(p.sum(1), q.sum(1)) / total
     dominance = xp.clip(2 * xp.maximum(xp.amax(broad, 1), peak), 0.9, 1.0)
-    valid &= shared > 0.35 * dominance * (f + g)
-    valid &= 3 * xp.minimum(f, g) > 2 * dominance * xp.maximum(f, g)
+    required = 0.35 * dominance * (f + g)
+    balanced = 3 * xp.minimum(f, g) > 2 * dominance * xp.maximum(f, g)
+    # For uneven returns require stronger spatial rank and corroboration.
+    # In a dominant field look for the same bin favoring opposite beams
+    # at different times. A single fixed transfer cannot switch like this.
+    left_wins = (p1 > 0.95 * 4 * occupancy) & (p1 > p2 + occupancy)
+    right_wins = (p2 > 0.95 * 4 * occupancy) & (p2 > p1 + occupancy)
+    switches = (left_wins.any(1) & right_wins.any(1)).sum(1)
+    supported = (rank > 0.09 * resolution) & (grouped > required)
+    supported &= (xp.amax(broad, 1) < 0.5) | (switches >= 2)
+    valid &= (balanced & (shared > required)) | supported
     # Check delayed copies across frame boundaries as well as within a
     # frame. Zero-padding prevents a return at the opposite edge wrapping.
     a = xp.fft.fft(first, 32, axis=1)
@@ -113,4 +129,36 @@ def estimate(xp, samples, grid, window, broad, spectrum, pairs):
     cross = xp.fft.ifft(xp.roll(cross, 5, 1)[:, :11], 512)
     peak = 512 * xp.amax(xp.amax(xp.abs(cross), 2) * correction, 1)
     valid &= peak**2 < 0.45**2 * f * g
+    left, right = _center_fit(xp, i, j, left, right, score)
     return left, right, valid
+
+
+def _center_fit(xp, i, j, left, right, score):
+    """Center two broad lobes without changing the independent-wave test."""
+
+    # Nearby unordered fits can exchange places across 0 degrees. Align
+    # both ends to the winner before averaging signed 5-degree offsets.
+    def delta(nodes, center):
+        return (nodes[None, :] - center[:, None] + 36) % 72 - 36
+
+    li, lj = delta(i, left), delta(j, left)
+    ri, rj = delta(i, right), delta(j, right)
+    swap = abs(lj) + abs(ri) < abs(li) + abs(rj)
+    dl, dr = xp.where(swap, lj, li), xp.where(swap, ri, rj)
+
+    # Only fits within 45 degrees on both sides and within 10% of
+    # the winning score contribute. Retain the 60-degree separation.
+    weight = xp.clip(score - 0.9 * xp.amax(score, 1)[:, None], 0, None)
+    weight *= (abs(dl) <= 9) & (abs(dr) <= 9)
+    weight /= xp.clip(weight.sum(1, keepdims=True), 1e-15, None)
+
+    def shift(center, offset):
+        steps = xp.round((weight * offset).sum(1))
+        return (center + (steps.astype(int) if xp is np else steps.long())) % 72
+
+    a, b = shift(left, dl), shift(right, dr)
+    keep = (abs(a - b) >= 12) & (abs(a - b) <= 60)
+    return (
+        xp.where(keep, xp.minimum(a, b), left),
+        xp.where(keep, xp.maximum(a, b), right),
+    )

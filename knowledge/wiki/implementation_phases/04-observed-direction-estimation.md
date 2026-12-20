@@ -101,6 +101,17 @@ and results intact.
   cover a turning array across the angle wrap, an invalid sample, a
   long reflected wave and periodic noise. Short, quiet returns remain
   difficult to separate from echoes.
+- **Weak overlap.** The December 19 [integrated repeat](../experiments/sdk-paper-ghi.md)
+  refined widely separated bearings with valid yaw. Its regression
+  check covers angle wrap, disjoint neighborhoods and unchanged counts.
+  A missing second detection still leaves the pair incomplete.
+- **Second detection.** The subsequent recovery change checks simultaneous
+  support in aligned slices before adding a second bearing. Regression
+  cases include stopped, alternating and weak arrivals.
+- **Joint angle refinement.** After a pair passes the direct-wave checks,
+  use nearby fits to reduce jumps between competing angles in the low
+  band. Tests cover an unordered pair crossing zero, an unrelated fit
+  and the separation limit.
 
 See [direction estimation](../topics/direction-estimation.md) for the operating
 constraints and [event support](../topics/public-contracts-and-recording.md#adaptive-event-support)

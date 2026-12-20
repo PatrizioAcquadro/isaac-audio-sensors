@@ -3,6 +3,7 @@
 import argparse
 import os
 import traceback
+from collections import Counter
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
@@ -11,6 +12,7 @@ from types import SimpleNamespace
 def capture(path, asset):
     import isaaclab.sim as sim
     import torch
+    from lag_reader import LagReader
     from recording_session import open_session
 
     from isaac_audio_sensors.core.acoustics import free_field_environment
@@ -58,6 +60,10 @@ def capture(path, asset):
     )
     world.reset()
     reader = sensor.audio_reader()
+    fast = sensor.audio_reader()
+    layout = sensor.read_audio(1)
+    replacement = LagReader(layout.microphone_positions_m, layout.sample_rate_hz)
+    decisions = Counter()
     # Record row 1. Row 0 and the independent 20 Hz consumer keep running.
     with open_session(path, sensor, background=True) as writer:
         for tick in range(120):
@@ -75,6 +81,13 @@ def capture(path, asset):
                 index = next_sample = 0
             world.step(render=False)
             sensor.update(1 / 60)
+            block = fast.read(267)
+            state, rays = replacement.push(
+                block.samples[1, :, : int(block.valid_samples[1])].cpu().numpy(),
+                block.channel_validity[1].tolist(),
+                boundary=bool(block.discontinuity[1]),
+            )
+            decisions[state] += 1
             data = sensor.data
             bearings = data.bearing_deg[data.bearing_deg_mask]
             frame, signal = sensor.recording_frame(
@@ -90,9 +103,16 @@ def capture(path, asset):
                     / audio.valid_samples[:, None].clamp_min(1)
                 ).sqrt()
                 print(
-                    tick, bearings.tolist(), rms.tolist(), audio.lost_samples.tolist()
+                    tick,
+                    bearings.tolist(),
+                    rms.tolist(),
+                    audio.lost_samples.tolist(),
+                    "row 1 replacement",
+                    state,
+                    rays,
                 )
     print(writer.stats)
+    print("Replacement", decisions)
     world.stop()
     world.clear_instance()
 

@@ -392,6 +392,35 @@ def read_cameras(cameras, hz, stats):
         )
 
 
+def warm_cameras(sim, cameras, args):
+    """Exercise RGB-D readback at its requested rate without advancing physics."""
+    import torch
+
+    step, frame = sim.get_physics_step_count(), sim.render_generation
+    stats = [[] for _ in cameras]
+    times = []
+    origin = CLOCK()
+    for i in range(1, args.camera_warmup_seconds * args.camera_hz + 1):
+        due = origin + i / args.camera_hz
+        time.sleep(max(0, due - CLOCK()))
+        sim.render()
+        rendered = CLOCK()
+        read_cameras(cameras, args.camera_hz, stats)
+        torch.cuda.synchronize()
+        ready = CLOCK()
+        times.append((i, due - origin, rendered - origin, ready - origin))
+    if sim.get_physics_step_count() != step or sim.render_generation - frame != len(
+        times
+    ):
+        raise RuntimeError("Unexpected physics or render count during camera warmup")
+    np.savetxt(
+        args.out / "camera_warmup.csv",
+        times,
+        delimiter=",",
+        header="frame,due_s,rendered_s,ready_s",
+    )
+
+
 def worker_usage(sensor):
     """Linux process CPU seconds and summed per-worker RSS high-water marks."""
     pool = getattr(sensor._entity_backend, "workers", None)
@@ -648,6 +677,12 @@ def main():
         action="store_true",
         help="Suspend Kit's headless viewport while keeping all sensor cameras live.",
     )
+    p.add_argument(
+        "--camera-warmup-seconds",
+        type=int,
+        default=0,
+        help="Run paced camera reads with physics stopped before isolation.",
+    )
     p.add_argument("--workers", type=int, default=0)
     p.add_argument("--mics", type=int, choices=(2, 4), default=4)
     p.add_argument("--sources", type=int, choices=(1, 2), default=1)
@@ -672,6 +707,10 @@ def main():
     args = p.parse_args()
     if args.kit_threads is not None and args.kit_threads < 1:
         p.error("--kit-threads must be positive.")
+    if args.camera_warmup_seconds < 0 or (
+        args.camera_warmup_seconds and args.camera == "off"
+    ):
+        p.error("Camera warmup requires a nonnegative duration and an enabled camera.")
     if args.disable_viewport and args.camera == "off":
         p.error("--disable-viewport requires a camera workload.")
     if args.pin_workers and len(args.worker_cpus or ()) < min(args.envs, args.workers):
@@ -770,6 +809,8 @@ def main():
             for c in cameras:
                 c.update(3.0)
                 _ = c.data.output
+            if args.camera_warmup_seconds:
+                warm_cameras(sim, cameras, args)
             if args.worker_cpus:
                 for i, child in enumerate(group[0]._entity_backend.workers.processes):
                     cpus = (

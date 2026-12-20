@@ -155,7 +155,7 @@ rises. It reuses 40 overlapping 32 ms spectra at 16 ms hops (656 ms)
 from the same history. In the 312.5–2,781.25 Hz band, each slice blends
 geometric and arithmetic mean power to keep a few loud harmonics from
 dominating the votes. A candidate must form a distinct peak more than 55°
-from the first grid direction. Its final bearing favors the last 112 ms
+from the first grid direction. Its initial bearing favors the last 112 ms
 to follow small movements.
 
 Each beam must contribute coherent bins that favor it over the other
@@ -170,7 +170,27 @@ Allow overlapping rises even without the flatness and balance conditions
 when each lobe has more than one full vote in the last 112 ms and over
 64 times the background power after discounting the opposite beam's
 recent energy. Ordinary presence requires 16 times background. These
-are empirical criteria. A recently stopped voice can still pass.
+are empirical criteria. A second way to confirm a masked voice requires
+a strongly supported opposite lobe, more than eight accumulated rise votes,
+a new independent rise within 112 ms and excess energy above 64 times
+background. Both lobes must pass the ordinary presence test for
+these checks.
+
+With valid yaw history a separate check can recover a missed second
+direction. It requires the same distinct, separated peak and more than
+2.5 accumulated independent rise votes on each side. A steady pair
+may have few new onsets. Require both directions to earn more than
+half a vote in the same slice at least eight times in 656 ms, including
+twice in the last 112 ms.
+
+For sparse signals, another way to corroborate the pair requires
+more than half a vote per direction over the last 64 ms and excess
+power above 64 times background in the last 112 ms. Both sides must
+also meet one of two criteria. Either each has more than a quarter
+vote from bins with fit above 0.94 in three of the last six slices,
+or each has more than 2.5 independent rise votes in 208 ms including
+over a quarter vote in the last 112 ms. These are empirical checks.
+A stopped talker or strong reflection can still pass.
 
 For an existing wide pair, a severe imbalance of independent rises in
 a sparse spectrum can still remove one direction. Also check for a
@@ -178,6 +198,15 @@ pause after earlier activity. The quieter direction must have little
 recent excess energy over the opposite beam and few new independent
 rises. Protect that direction if it accumulated strong sparse evidence
 before the drop. A masked voice and a stopped voice can still look alike.
+
+With valid yaw history, refine an accepted sparse pair using the last
+400 ms of aligned, coherence-weighted votes. Average unit vectors
+within 35° of each detected grid direction only when the centers are
+more than 70° apart and each region has over 2.5 votes. Keep the new
+bearings if they remain more than 50° apart. This can correct a biased
+direction when a faint voice overlaps a strong one. It cannot recover
+an absent second detection. Without yaw history, a turn can smear
+the older votes, so skip this refinement.
 
 For a level array, pass optional `array_yaw_rad` to
 `MaintainedEventLocalizer.localize` as a one-dimensional array with
@@ -201,14 +230,37 @@ on the 5° grid. It removes the direction-independent diagonal from the
 covariance model. The search considers pairs at least 50° apart. A winner
 closer than 60° cannot replace the original result.
 
+Once the winning pair passes all the checks below, refine its angles
+using nearby positive-power fits. Low frequencies can produce broad,
+nearly tied maxima. Align each unordered pair with the winner by minimum
+total angular distance. Average the signed offsets within 45° on both
+sides, weighted by the score above 90% of the best score. Round each
+result to the grid and retain the original angles if separation would
+fall below 60°. This step cannot introduce a second detection. Averaging
+can hurt individual estimates when a reflection competes with a direct
+wave. The neighborhood and score margin are development choices.
+
 The check uses eleven overlapping 32 ms frames from the existing 200 ms
 of audio. It requires sustained bandwidth and level. The covariance
 test gives less weight to frequencies where the two steering vectors
 are nearly parallel. After each beam suppresses the other, both must
-retain comparable energy in common bands. If neither beam explains half
+normally retain comparable energy in common bands. If neither beam explains half
 of the whitened mixture power on either time scale, the check reduces
 the minimum energy ratios by up to 10% to account for cancellation of
-reflected sound. A correlation check over ±5 frame hops plus
+reflected sound.
+
+For unequal levels, pool three adjacent frequency bins (about 94 Hz) before
+checking shared energy. This limits sensitivity to fluctuations within a
+Hann main lobe. Require spatial rank above 0.09 of the resolution-weighted
+support, versus 0.075 for the balanced case. If one recent beam explains
+at least half the power, at least two bins must switch between the two
+directions over time. In each winning frame the beam must explain over
+95% of the bin power and exceed the other by over 25 percentage points.
+The original separation, absolute and relative fitted powers, sustained
+bandwidth and echo checks apply to both paths. These development settings
+can admit extra partners on a single moving source.
+
+A correlation check over ±5 frame hops plus
 within-frame lags screens for delayed copies. These empirical
 checks can reject a genuine pair, especially if one sound is weak or
 intermittent. A strong reflection can still add a false direction.

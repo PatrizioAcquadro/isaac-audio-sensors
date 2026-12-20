@@ -1,16 +1,23 @@
 # Current Status
 
-Updated: 2026-12-18. Package version: `3.0.0`.
+Updated: 2026-12-19. Package version: `3.0.0`.
 
-Isaac Audio Sensors simulates what each microphone receives and derives activity
-and direction from the combined audio. The [installed development candidate](experiments/sdk-paper-candidate.md)
-improved live overlapping speech from 68.2% to 69.5%. Replaying the WAVs
-with receiver orientation reproduced every tested policy field. For short
-controls refer to the [configuration guide](experiments/sdk-paper-operating-limits.md).
-The ten-minute four-room runs did not qualify a common operating point.
-At 20 Hz every listener had an excessive gap. At 60 Hz the 4090 met
-the accuracy criteria, but desktop activity disqualified timing. Keep
-the freeze pending.
+Isaac Audio Sensors simulates microphone signals and derives activity
+and direction from combined audio. The [latest ten-minute test](experiments/sdk-paper-recovery.md)
+passed quality and timing on the RTX 4090 and RTX 3090. Four moving
+arrays in reflective rooms recovered **95.78% of complete pairs** with
+a 433 ms maximum gap at **30 Hz observations, shared 15 Hz RGB-D,
+recording and eight seconds of camera warmup**. The 3090 missed 29 of
+17,970 readiness deadlines. Longer stalls in earlier trials remain
+relevant. We retained the [earlier integrated results](experiments/sdk-paper-ghi.md)
+and all five 4090 runs excluded for external activity on the latest build.
+
+On fresh attenuated synthetic speech the SDK recovered 749 of 2,012
+complete pairs, up from 744 on identical inputs. False partners held
+steady in the tested controls. Most weak overlaps still lacked a
+second detection. The [earlier candidate](experiments/sdk-paper-candidate.md)
+reproduced every tested policy field from the WAVs and receiver
+orientation. Keep the freeze pending.
 
 On an earlier build, a ten-minute [combined-motion trial](experiments/sdk-paper-runtime.md#ten-minutes-of-combined-motion-at-30-hz-rgb-d)
 sustained 60 Hz perception and recording with 30 Hz RGB-D on one RTX 4090.
@@ -31,6 +38,18 @@ microphone behavior remain open.
 
 ## What has been demonstrated?
 
+The [independent reader study](experiments/sdk-paper-readers.md) reproduced
+2,268 live row polls from six sessions. Both mounts retained all nominal
+irregular reads with 2,400 samples. The 800-sample budget prevented the
+four-tick replacement from warming up at that cadence. This development
+check used a single source and direct native propagation.
+
+In a separate [live image selection study](experiments/sdk-paper-gaze.md),
+the robot cropped exactly the active emitters on 755 of 1,239 active views
+under normal service. With injected stalls the latest reader fell to 417.
+Synchronous waiting kept 755 exact choices, but only 160 of those crops
+were ready within one camera period. The motion was scripted in free field.
+
 The [Phase 5 development pilots](experiments/sdk-paper-phase5.md) cover live
 accuracy and latency, synthetic speech, archived captures, external controls,
 unpaced scaling and a two-host paced comparison. In the [candidate repeat](experiments/sdk-paper-phase5.md#repeat-on-the-selected-runner),
@@ -38,10 +57,10 @@ the first four listeners had identical signals and estimates across loads.
 With recording enabled on eLab1, correct pairs ready within 16.67 ms fell
 from 92.30% at four rooms to zero at eight. At 60/30 Hz eLab3 missed
 the deadline even at four rooms. At 20/15 Hz it passed all 12 short
-runs at four and six rooms. Separate ten-minute trials at four rooms
+runs at four and six rooms. Earlier ten-minute trials at four rooms
 failed sustained localization quality. The retained reader was modeled
 offline. The [approval proposal](decisions/phase5-protocol.md)
-keeps live consumer behavior, physical placements and reserved evaluation open.
+leaves reflective-room consumer behavior, physical placements and reserved evaluation open.
 
 | Evidence | Result and scope |
 | --- | --- |

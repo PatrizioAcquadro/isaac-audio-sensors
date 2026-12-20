@@ -2,6 +2,9 @@
 
 **Development comparison · December 18, 2026**
 
+See the [December 19 follow-up](sdk-paper-endurance.md) for the later
+SDK, the first missed bearings and the clean two-host preflight trials.
+
 The installed candidate recovered more overlapping voices. It still missed
 pairs, invented occasional second directions and could not sustain 60 Hz on
 the RTX 3090. Keep the formal inputs sealed. This is an operating study

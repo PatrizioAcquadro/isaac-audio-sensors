@@ -8,20 +8,27 @@ PARTNER_SAMPLES = 12800  # 800 ms of causal mixture for the transfer estimate.
 HISTORY_SAMPLES = 25600  # 1.6 s at 16 kHz. Does not delay startup.
 
 
-def current_activity(xp, samples, threshold_dbfs):
+def current_activity(xp, samples, threshold_dbfs, channel_validity=None):
     """Energy in this read, without borrowing an earlier token's silence."""
     # At 30 or 60 Hz the sample clock uses fractional intervals. Keep
     # all of the current block, including its partial final 10 ms slice.
     n = samples.shape[-1]
     frames = samples.reshape(*samples.shape[:2], -1, min(800, n))
-    peak = xp.amax((frames**2).mean(-1), (1, 2))
+    power = (frames**2).mean(-1)
     # For brief arrivals, require a simultaneous crossing on every
-    # channel if neither 50 ms frame is above threshold.
+    # available channel if neither 50 ms frame is above threshold.
     fast = samples[..., : n // 160 * 160].reshape(*samples.shape[:2], -1, 160)
     if n % 160:
         fast = xp.concatenate((fast, samples[:, :, None, -160:]), axis=2)
-    common = xp.amax(xp.amin((fast**2).mean(-1), 1), 1)
-    peak = xp.maximum(peak, common)
+    short = (fast**2).mean(-1)
+    if channel_validity is not None:
+        valid = channel_validity[:, :, None]
+        power = xp.where(valid, power, 0.0)
+        short = xp.where(valid, short, xp.inf)
+    common = xp.amax(xp.amin(short, 1), 1)
+    if channel_validity is not None:
+        common = xp.where(channel_validity.any(1), common, 0.0)
+    peak = xp.maximum(xp.amax(power, (1, 2)), common)
     return (peak > 0) & (10 * xp.log10(xp.clip(peak, 1e-30, None)) >= threshold_dbfs)
 
 
@@ -1016,10 +1023,11 @@ def _intermittent_pair(
         # Positive excess power pointing into this lobe, including
         # less coherent bins that low-level speech may still occupy.
         selected = local[:, :, -6:] * xp.clip(advantage[:, :, -6:], 0, None)
-        return direct, present, rises, (selected * power).sum((1, 2)), strong_now
+        excess = (selected * power).sum((1, 2))
+        return direct, present, rises, excess, strong_now, support
 
-    a, now_a, rises_a, energy_a, strong_a = evidence(first, contrast, previous)
-    b, now_b, rises_b, energy_b, strong_b = evidence(second, -contrast, past)
+    a, now_a, rises_a, energy_a, strong_a, votes_a = evidence(first, contrast, previous)
+    b, now_b, rises_b, energy_b, strong_b, votes_b = evidence(second, -contrast, past)
 
     # Two peaks in disjoint intervals can describe a single moving source.
     def adjacent(values):
@@ -1036,8 +1044,28 @@ def _intermittent_pair(
     # Strong recent evidence in both lobes can corroborate overlapping
     # rises even when one talker dominated the longer history.
     confirmed = (overlap > 0.75) & strong_a & strong_b
+    # A short mask may leave fewer than one full vote now. Require a
+    # fresh independent rise and substantial history in that same lobe,
+    # with the opposite lobe still strongly supported.
+    renewed_a = (left > 8) & (rises_a > 0) & (energy_a > 64 * background)
+    renewed_b = (right > 8) & (rises_b > 0) & (energy_b > 64 * background)
+    confirmed |= (overlap > 0.75) & ((strong_a & renewed_b) | (strong_b & renewed_a))
     usual = sparse & (sustained | (independent > 0.5 + margin))
     add &= (weak > 2.5) & (usual | confirmed)
+    if shift is not None:
+        # Only compare the histories in a common array frame.
+        supported = _simultaneous_support(
+            xp,
+            votes_a,
+            votes_b,
+            a,
+            b,
+            peak,
+            sparse,
+            xp.minimum(energy_a, energy_b),
+            background,
+        )
+        add |= (count == 1) & clear & valid[:, 0] & (weak > 2.5) & supported
 
     # Follow small motion inside the proposed lobe with the last 112 ms.
     recent = _histogram(xp, index[..., -6:], (weight * distinct)[..., -6:])
@@ -1069,6 +1097,55 @@ def _intermittent_pair(
     found[:, 0] = xp.where(swap[:, None], found[:, 1], found[:, 0])
     mask[:, 1] &= ~reject
     _insert_partner(xp, found, mask, found[:, 0], ray, add)
+
+    # A few bins of the louder talker can pull a short fit toward a
+    # reflection. Average coherent arrivals over 400 ms, in the current
+    # array frame when yaw is available. Only move existing bearings.
+    if shift is not None:
+        votes = _histogram(xp, index[..., -24:], weight[..., -24:])
+        _center_pair(xp, vectors, nodes, votes, found, mask, sparse & valid[:, 0])
+
+
+def _simultaneous_support(xp, votes_a, votes_b, a, b, peak, sparse, excess, background):
+    """Check for continuing evidence when the opposite beam masks a rise."""
+    # With two sustained sources there may be few new onsets. Require
+    # simultaneous votes in both the 656 ms history and the last 112 ms.
+    first, second = votes_a.sum(1), votes_b.sum(1)
+    joint = (first > 0.5) & (second > 0.5)
+    sustained = (joint.sum(1) >= 8) & (joint[:, -6:].sum(1) >= 2)
+
+    # For sparse arrivals, corroborate each side with sharply steered
+    # bins in multiple slices or repeated independent rises. Both sides
+    # must still be audible in the last 64 ms.
+    sharp = peak[..., -6:] > 0.94
+
+    def repeated(votes):
+        slices = (votes[..., -6:] * sharp).sum(1)
+        return (slices > 0.25).sum(1) >= 3
+
+    def renewed(rises):
+        return (rises[:, -12:].sum(1) > 2.5) & (rises[:, -6:].sum(1) > 0.25)
+
+    recent = xp.minimum(first[:, -3:].sum(1), second[:, -3:].sum(1))
+    current = (recent > 0.5) & (excess > 64 * background)
+    clear = (repeated(votes_a) & repeated(votes_b)) | (renewed(a) & renewed(b))
+    return sustained | (sparse & current & clear)
+
+
+def _center_pair(xp, vectors, nodes, votes, found, mask, sparse):
+    """Refine a sparse pair without pooling either lobe into its neighbor."""
+    pair = sparse & mask[:, 0] & mask[:, 1] & (mask.sum(1) == 2)
+    focus = (found[:, :2] @ vectors.T).argmax(-1)
+    # Disjoint 35 degree neighborhoods prevent double-counting a vote.
+    pair &= _planar_separation(xp, focus[:, 0], focus[:, 1]) > 70
+    distance = _planar_separation(xp, focus[:, :, None], nodes)
+    local = votes[:, None, :] * (distance <= 35)
+    pair &= xp.amin(local.sum(2), 1) > 2.5
+    rays = local @ vectors
+    rays /= xp.clip((rays**2).sum(2, keepdims=True) ** 0.5, 1e-18, None)
+    first, second = rays[:, 0], rays[:, 1]
+    pair &= (first * second).sum(1) < np.cos(np.deg2rad(50))
+    _insert_partner(xp, found, mask, first, second, pair)
 
 
 def _histogram(xp, index, votes):

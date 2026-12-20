@@ -468,6 +468,8 @@ def test_adaptive_pair_recovers_overlapping_noise_and_checks_independence():
     samples = np.stack(
         [
             mixture,
+            first + 0.7 * wave(b, 80),
+            first + 0.7 * wave(np.roll(a, 128), 80),
             first,
             first + wave(b, 345),
             first + wave(np.roll(a, 128), 80),
@@ -487,7 +489,18 @@ def test_adaptive_pair_recovers_overlapping_noise_and_checks_independence():
         spectrum,
         pair.table(tuple(map(tuple, positions))),
     )
-    assert accept.tolist() == [True, False, False, False, False, False]
+    assert accept.tolist() == [True, True, False, False, False, False, False, False]
+
+
+def test_joint_center_aligns_wraparound_and_preserves_separation():
+    from isaac_audio_sensors.core.plugins._broadband_pair import _center_fit
+
+    # The second fit wraps the first lobe across zero. The second
+    # row would narrow the pair to 55 degrees. The last fit is unrelated.
+    i, j = np.array([[10, 70], [2, 14], [1, 11], [35, 55]]).T
+    scores = np.array([[1.0, 0.99, 0.8, 0.99], [1.0, 0.8, 0.99, 0.8]])
+    a, b = _center_fit(np, i, j, np.array([10, 10]), np.array([70, 70]), scores)
+    assert list(zip(a, b, strict=True)) == [(0, 12), (10, 70)]
 
 
 def test_planar_partner_boundaries_are_exact_across_zero():
@@ -501,6 +514,59 @@ def test_planar_partner_boundaries_are_exact_across_zero():
     np.testing.assert_array_equal(
         _planar_separation(np, first, second), [60, 60, 45, 45, 30, 180]
     )
+
+
+def test_simultaneous_support_needs_recent_coincidence_or_independent_returns():
+    from isaac_audio_sensors.core.plugins._adaptive_localization import (
+        _simultaneous_support,
+    )
+
+    # A steady pair, a stopped partner, alternating directions, and
+    # coincident returns too brief to establish a sustained pair.
+    a = np.zeros((8, 2, 40))
+    a[:, 0, ::2] = 0.7
+    b = a.copy()
+    b[1, :, -6:] = 0
+    b[2] = np.roll(b[2], 1, axis=1)
+    b[3, :, :-6] = 0
+    # Sparse cases with only three sharp arrivals or independent rises.
+    a[4:] = b[4:] = 0
+    a[4:, 0, -3:] = b[4:, 0, -3:] = 0.4
+    coherence = np.full_like(a, 0.9)
+    coherence[4] = 0.99
+    rises = np.zeros((8, 40))
+    rises[5:, -8:] = 0.4
+    second = rises.copy()
+    second[6, -6:] = 0
+    energy = np.full(8, 80)
+    energy[7] = 64
+    result = _simultaneous_support(
+        np, a, b, rises, second, coherence, np.arange(8) >= 4, energy, np.ones(8)
+    )
+    np.testing.assert_array_equal(
+        result, [True, False, False, False, True, True, False, False]
+    )
+
+
+def test_sparse_pair_recentering_keeps_counts_and_separate_lobes():
+    from isaac_audio_sensors.core.plugins._adaptive_localization import _center_pair
+
+    vectors, _ = direction_grid(False)
+    # Correct a biased partner across 0 degrees. Keep a lone bearing,
+    # a touching pair of neighborhoods, weak support and broadband as-is.
+    found = vectors[np.tile([20, 68], (5, 1))]
+    found[2] = vectors[[13, 71]]
+    mask = np.ones((5, 2), bool)
+    mask[1, 1] = False
+    votes = np.zeros((5, 72))
+    votes[:, [1, 19, 71]] = [2, 4, 2]
+    votes[3, 19] = 2.5
+    before, counts = found.copy(), mask.copy()
+    _center_pair(np, vectors, np.arange(72), votes, found, mask, np.arange(5) != 4)
+    np.testing.assert_array_equal(mask, counts)
+    np.testing.assert_array_equal(found[1:], before[1:])
+    angles = np.rad2deg(np.arctan2(found[0, :, 1], found[0, :, 0]))
+    assert sorted(angles) == pytest.approx([0, 95])
 
 
 def test_sparse_partner_requires_a_distinguishable_delay():

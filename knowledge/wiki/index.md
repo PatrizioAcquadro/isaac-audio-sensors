@@ -30,6 +30,8 @@ to generate a sensor frame without a simulator.
 
 ### SDK development studies
 
+- [Independent waveform readers](experiments/sdk-paper-readers.md) — equal history budgets, two robot mounts, loss, isolation and exact estimator replay through faults.
+- [Live audio-guided image selection](experiments/sdk-paper-gaze.md) — actual camera crops, cue response and stale errors with two moving heads and independent reader timing.
 - [Phase 5 development benchmark](experiments/sdk-paper-phase5.md) — live, speech, physical and scaling pilots, a matched 60/30 repeat on both hosts and a 20/15 test on eLab3.
 - [SDK paper baseline](experiments/sdk-paper-baseline.md) — Phase 0 audit, reproducible indoor workflow, comparison scope and failure diagnosis.
 - [SDK paper acoustic validation](experiments/sdk-paper-acoustics.md) — paired development measurements, replay and lab checks.
@@ -43,6 +45,9 @@ to generate a sensor frame without a simulator.
 - [Intermittent voices](experiments/sdk-paper-speech.md) — quieter voice recovery, false partners, recorded speech in simulated rooms and 60 Hz repeats.
 - [Turning arrays and speech pauses](experiments/sdk-paper-motion-echo.md) — receiver rotation, long echo prediction, weak voices, false partners and live timing.
 - [Native rooms with concurrent CUDA and RGB-D](experiments/sdk-paper-pipeline.md) — five-minute listening trials, per-room cameras, timing tails, quality checks and launch settings.
+- [Second directions and delivery stalls](experiments/sdk-paper-recovery.md) — clean 30/15 runs on both hosts, low-band angle errors, speech controls and RTX timing.
+- [G, H and I integrated repeat](experiments/sdk-paper-ghi.md) — nonlooping signals, 3090 delivery, 4090 exclusions and weak speech with unchanged source counts.
+- [Localization gaps and ten-minute recording](experiments/sdk-paper-endurance.md) — matched 30/15 runs, bandwidth and motion, weak speech, camera stalls and delivery through WAV append.
 - [Installed audio candidate and endurance](experiments/sdk-paper-candidate.md) — paired live speech, recording and replay, long gaps and timing exclusions on both hosts.
 - [Choosing a configuration on two workstations](experiments/sdk-paper-operating-limits.md) — 3H accuracy, throughput, deadline misses, recording integrity and 4I readiness.
 - [Second-workstation reproduction](experiments/sdk-paper-reproduction.md) — clean native builds, robot and CUDA replay, speed by hardware and 4I scope.

@@ -50,6 +50,10 @@ Historical schema versions are not parallel runtime formats. See the current con
 
 ## Version Notes
 
+December 19, 2026. Dataset readers now check the session directory on
+loaded records to prevent mixing one environment's metadata with another's
+PCM. The check is local to the loader and leaves the file format unchanged.
+
 The December 15, 2026 follow-up adds [measured intervals](../topics/public-contracts-and-recording.md#measured-intervals)
 and exposes the episode sample range separately from the packed shard range.
 

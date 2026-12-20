@@ -552,3 +552,129 @@ from deadline measurements and development recordings from formal evaluation.
 Checked index coverage, 770 internal links across 67 pages, whitespace
 and raw material preservation. Verified the development kit against the
 current checker, playback signal, session sheet and capture instructions.
+
+## 2026-12-19 — update: Corroborate uneven directional returns
+
+Updated the adaptive direction profile with grouped spectral support,
+directional switches, renewed speech evidence and false-partner limits.
+
+## 2026-12-19 — lint: Check adaptive support documentation
+
+Verified the profile against both implementations, 768 local links, index coverage, raw material and whitespace.
+
+## 2026-12-19 — update: Measure paced camera startup separately
+
+Documented the optional camera preflight, its clock checks and recorded startup times in the Isaac Lab integration guide.
+
+## 2026-12-19 — lint: Check camera preflight guidance
+
+Checked runner options, live warmup traces, all 768 wiki links, index coverage, raw material and whitespace.
+
+## 2026-12-19 — experiment: Trace missing directions and qualify four-room recording
+
+Recorded the first missed bearings, matched bandwidth and motion, weak
+speech controls, all eight ten-minute outcomes and the two-host 30/15
+configuration. Updated status, navigation, operating guidance and the
+roadmap while preserving earlier results.
+
+## 2026-12-19 — lint: Verify the endurance report
+
+Checked the eight long runs, paired controls, archive receipt and reader
+restore, all 780 wiki links, index coverage, raw material and whitespace.
+
+## 2026-12-19 — experiment: Measure live image selection
+
+Added a [co-located camera and array](experiments/sdk-paper-gaze.md).
+Checked every crop and replayed the consumer on identical SDK estimates
+across three free-field development blocks. Retained all overload results.
+
+## 2026-12-19 — lint: Check the live consumer report
+
+Checked index coverage across 68 wiki pages and 821 local references
+including the README and example guide. Reconciled the tables against
+12 audited runs and verified the archive receipt. SDK and raw material
+were unchanged.
+
+## 2026-12-19 — update: Isolate independent session reads
+
+Documented the cross-session guard and support for reopening the same recording.
+
+## 2026-12-19 — update: Partial microphone activity
+
+Recorded the adaptive short-arrival correction and the separate fixed-array readiness rule.
+
+## 2026-12-19 — update: Independent estimator example
+
+Linked the two-reader streaming example and standalone signal replay.
+
+## 2026-12-19 — experiment: Independent reader budgets and fault replay
+
+Added matched live reader and standalone replay results for both mounts, including the failed control setup, irrecoverable samples and limits on timing claims.
+
+## 2026-12-19 — lint: Reader study and public contracts
+
+Checked the wiki tree, index coverage, links, headings, code references and Markdown whitespace. Raw inputs were unchanged.
+
+## 2026-12-19 — update: Integrate the consumer, reader and endurance changes
+
+Combined the development trees at 09c80a0, 5896f73 and 4e7fdb9 in a
+separate checkout. The studies retain their original build attribution.
+
+## 2026-12-19 — lint: Check integrated guide entries
+
+Verified 803 links, navigation, shared version notes, raw materials and whitespace.
+
+## 2026-12-19 — update: Refine two existing speech directions
+
+Documented the 400 ms average and the yaw requirement. Unaligned
+averaging lost complete pairs on moving development recordings.
+
+## 2026-12-19 — lint: Check the bearing refinement
+
+Verified all 803 links, index coverage, raw inputs and whitespace.
+
+## 2026-12-19 — experiment: Repeat ten minutes on the integrated SDK
+
+Recorded the new motion and signals, clean 3090 delivery, excluded
+4090 attempts, weak speech gains and remaining single-bearing misses.
+Linked the reader, live crop and archive checks.
+
+## 2026-12-19 — lint: Check the integrated repeat
+
+Verified 817 links across 71 pages, index coverage, phase and version
+notes, timing exclusions, archive records, raw inputs and whitespace.
+
+## 2026-12-19 — update: Recover missed second directions
+
+Documented aligned simultaneous evidence, recent sparse support and
+the limits of distinguishing overlapping talkers from room returns.
+
+## 2026-12-19 — lint: Check the recovery criteria
+
+Verified 817 links, phase and version notes, index coverage, raw inputs and whitespace.
+
+## 2026-12-19 — update: Center near-tied broadband pairs
+
+Documented joint angle refinement after independent-wave validation.
+The acceptance decision and number of directions are unchanged.
+
+## 2026-12-19 — lint: Check joint angle refinement
+
+Checked 817 links, phase notes, index coverage, raw inputs and whitespace.
+
+## 2026-12-19 — experiment: Repeat 30/15 with fresh speech, signals and motion
+
+Recorded the failed low-band trial, paired CUDA comparisons, clean
+ten-minute passes, timing exclusions and remaining acquisition,
+rendering and recording delays. Recorded the archive verification and speech controls.
+
+## 2026-12-19 — lint: Check the two-host recovery report
+
+Verified 827 links across 72 pages, index coverage, version notes,
+raw input preservation, signal and timing totals, restore and whitespace.
+
+## 2026-12-19 — lint: Verify the G, H and I merge into main
+
+Verified both wiki histories, the SDK roadmap, all 829 links across 72
+pages, index coverage, whitespace and unchanged raw inputs. All 1,243
+repository tests passed with the code from `45f961a`.

@@ -214,7 +214,10 @@ For learning, use the dataset API's normalized waveforms.
 
 Use `dataset = SessionDataset.open(path)` and pass each record from
 `dataset.iter_records()` to `dataset.read_signal_block(record)`. This restores
-one immutable float32 mixture in manifest order. It uses the original frame
+one immutable float32 mixture in manifest order. A loaded record belongs to
+its session directory. Independent handles on that directory can share
+records. Both audio readers reject a record loaded from a different directory,
+even when all shard names and sample offsets match. It uses the original frame
 window and provenance, local geometry, validity, clipping, sample clock and
 discontinuity. Integer FLAC uses the same unit conversion as learning samples.
 Reconstruction excludes observations, poses, acquisition diagnostics, truth

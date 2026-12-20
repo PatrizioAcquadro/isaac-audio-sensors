@@ -456,7 +456,10 @@ class TorchPerception:
                     active = torch.where(
                         length == size,
                         recent.current_activity(
-                            torch, block[:, :, -size:], self.threshold
+                            torch,
+                            block[:, :, -size:],
+                            self.threshold,
+                            self.channel_validity[env_ids],
                         ),
                         active,
                     )

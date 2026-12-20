@@ -157,7 +157,16 @@ different clock domain or different local microphone positions. This
 uses the existing [row-local fault and recovery contract](../topics/isaac-lab-integration.md#acquisition-faults-and-recovery)
 before the mixture reaches perception or a recording.
 
+The December 19 adaptive detector correction excludes unavailable channels
+from the common 10 ms energy test. A stereo regression separates a missing
+channel from an available silent channel. The direction solver still requires
+the complete layout.
+
 ## Artifacts
+
+The December 19 [reader comparison](../experiments/sdk-paper-readers.md)
+extends the public entity workflow to matched polling, explicit history
+limits and a portable replacement on the rover and rotating head.
 
 The [36-recording reference](../experiments/lab-perception-runtime.md)
 covered 1,440 updates. Activity and count agreed on every update, with
