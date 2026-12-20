@@ -512,28 +512,11 @@ for the original validation scope.
 
 ## Version Notes
 
-- December 19, 2026. The adaptive quad now centers near-tied broadband
-  fits after accepting a pair. The [two-host test](../experiments/sdk-paper-recovery.md)
-  records the resulting accuracy and deadlines.
-- December 19, 2026. With valid yaw, the adaptive planar quad now checks
-  for simultaneous support before dismissing a weak second direction.
-- December 19, 2026. Valid yaw now permits [refining two existing
-  bearings](direction-estimation.md#adaptive-localization) on the adaptive
-  planar quad. The split decision is unchanged.
-- December 19, 2026. The [live crop example](../../../examples/isaac_lab/look_at_sound.md)
-  copies masked observations before the next acquisition and compares
-  retention policies on an independent camera clock. The SDK API is unchanged.
-- December 19, 2026. Excluded invalid channels from the brief-arrival test.
-
-- December 18, 2026. Combined the planar residual and correction on CUDA.
-
-- December 16, 2026. Reused beam powers and fixed steering terms for
-  four-channel planar CUDA localization.
-- December 15, 2026. Added opt-in parallel native room processing.
-- December 15, 2026. Added optional owned PCM history and independent readers.
-
-- December 2026. One pose gap counts once across recovery. CUDA grid exclusion
-  agrees with Core at 20°. Peak contrast, dynamic and adaptive processing are
-  opt-in. The observation fields and default profile remain unchanged.
+- December 2026. The checkout adds independent waveform readers, parallel
+  native rooms and optional [localization profiles](direction-estimation.md#configure-a-profile).
+  The adaptive quad can compensate for rotation, verify weak returns and
+  refine pairs. The [two-host study](../experiments/sdk-paper-recovery.md)
+  reports accuracy and timing. The default profile and observation fields
+  remain unchanged.
 - October 2026. Added selectable context and WPE, native Geometry effects,
   execution diagnostics and captured single-array fitting.

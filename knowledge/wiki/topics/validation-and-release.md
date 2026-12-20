@@ -80,39 +80,36 @@ can retain it. Neither check verifies Community Registry availability.
 
 ## Lab perception checks
 
-For the checkout's [live waveform interface](isaac-lab-integration.md#received-audio-on-cuda),
-run `examples/isaac_lab/live_waveform.py` with the CUDA launcher. Add
-`--record build/my-session` with a new path and open it in the core environment
-with `examples/isaac_lab/recording_session.py`. Check 40 consecutive four-channel
-frames, including valid silence. The [loaded benchmark](../../../examples/isaac_lab/indoor_benchmark.md)
-records continuous WAV separately. Compare public and disabled acquisition
-on the same inputs and camera load. Inspect scheduled delay, lost ranges
-and reset prefixes in addition to throughput. The [session measurements](../experiments/sdk-paper-runtime.md#faults-and-recording)
-include the cost of shard rollover.
+Run the [40-frame waveform example](getting-started.md#isaac-runtime-and-development)
+first. The [loaded benchmark](../../../examples/isaac_lab/indoor_benchmark.md)
+records continuous WAV separately. Compare enabled and disabled waveform
+access on identical inputs and camera load. Inspect scheduled delay, loss
+and reset boundaries as well as throughput.
 
-For a variable-width end-to-end check use a new destination under an
-existing directory. Activate the installed SDK in each environment. In
-the Lab command, keep the staged wheel dependencies on the launcher path.
+To exercise variable-length windows, use the staged `audio` path from
+the setup guide and the matching standalone SDK in `.venv`. Choose a
+new directory under `build/` and run from the checkout root.
 
 ```bash
-out="$PWD/build/validation/stream-$(date +%s)"
-PYTHONPATH="$deps" isaaclab -p examples/isaac_lab/streaming_session.py "$out"
-python -I examples/isaac_lab/streaming_session.py "$out" --replay
+out="$PWD/build/session"
+PYTHONPATH="$audio" isaaclab -p examples/isaac_lab/streaming_session.py "$out"
+.venv/bin/python examples/isaac_lab/streaming_session.py "$out" --replay
+.venv/bin/python examples/isaac_lab/lag_reader.py "$out"
+.venv/bin/python -m isaac_audio_sensors dataset validate "$out" --deep-audio
 ```
 
-Check for 120 frames split at a selective reset, 49 in the first episode
-and 71 in the second. Each new episode starts with 266 samples. Verify
-every valid range and the independent waveform reader. Run the recording
-and fault tests with the optional audio dependencies for FLAC coverage.
+Expect 120 frames split at a selective reset, 49 in the first episode and
+71 in the second. Each episode begins with 266 samples. The replacement
+estimator should report the same counts live and in replay. See the
+[reader comparison](../experiments/sdk-paper-readers.md) for the effect
+of history capacity and [recording contracts](public-contracts-and-recording.md#background-recording)
+for the difference between accepting a frame and publishing a shard.
+
+For FLAC and recovery checks, install the room extra and run
 
 ```bash
 python -m pytest -q tests/integration/test_async_recorder.py tests/integration/test_recording*.py
 ```
-
-The [loaded trials](../experiments/sdk-paper-runtime.md#streaming-at-60-hz)
-also measure RGB-D, shutdown time and the published prefix. Distinguish
-queue acceptance, append completion, shard publication and a complete
-session. Replay lost input only when the original data are available.
 
 For tensor semantics, clocks and isolation, use `make test-isaac`. If
 the launcher lacks pytest, stage it separately. On the Python 3.12 host

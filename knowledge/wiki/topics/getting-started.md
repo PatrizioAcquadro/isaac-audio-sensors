@@ -13,23 +13,14 @@ install that covers your experiment.
 | Kit UI | [Extracted Linux archive](validation-and-release.md#offline-kit-archive), Kit with Python 3.12, NumPy and typing extensions | Enable the extension and open its window |
 | Prepared USD Geometry | [Separate qualified builds](geometry-acoustics.md#build-the-qualified-providers) and a USD runtime | Verify both provider paths before loading a scene |
 
-For a working robot example on main, use the [moving rover and stereo head
+For a complete robot example, use the [moving rover and stereo head
 guide](../../../examples/isaac_lab/robot_audio.md). It covers a matching local
 wheel, live and offline model inputs, selective resets, synchronized images
 and a provider swap. Use the development build for both capture and replay.
 
-## Check dependencies
-
-Run `python -m isaac_audio_sensors capabilities` in the interpreter that will
-run the sensor. Add `--json` for scripts. Check each feature's status, origin
-and error. A successful report can include unavailable features. L2 describes
-the built-in propagation code. Check Auditok separately for activity detection.
-The WPE check imports its NumPy functions and SciPy. It does not launch CUDA.
-A Geometry session checks the external libraries against a specific scene.
-
 ## Install the Stable Package
 
-Install version 3.0.0 from PyPI:
+Install the base package from PyPI in a fresh Python environment.
 
 ```bash
 python -m pip install "isaac-audio-sensors==3.0.0"
@@ -37,7 +28,7 @@ python -m pip install "isaac-audio-sensors==3.0.0"
 
 Use `python -m pip install "isaac-audio-sensors[room]==3.0.0"` when room acoustics or planar DOA is required. Isaac runtimes and optional native Geometry providers remain separate installations.
 
-Version 3 breaks the 2.0 contracts; follow [[decisions/product-boundary-and-compatibility|migration guidance]] before upgrading. Older installations need the documentation at their release tag.
+Follow the [migration guide](../decisions/product-boundary-and-compatibility.md#consumer-readiness-migration) when upgrading from 2.0. Use the documentation at the release tag for older versions.
 
 ## Install the Checkout
 
@@ -53,7 +44,7 @@ python -m pip install --upgrade pip
 python -m pip install --editable ".[dev]"
 ```
 
-Install approximate room-acoustics support only when needed:
+For optional room processing, add the room extra.
 
 ```bash
 python -m pip install --editable ".[room]"
@@ -73,30 +64,35 @@ python -c 'import isaac_audio_sensors as sdk; print(sdk.__file__)'
 python -m isaac_audio_sensors capabilities
 ```
 
+## Check dependencies
+
+Run `python -m isaac_audio_sensors capabilities` in the interpreter that will
+run the sensor. Add `--json` for scripts. Check each feature's status, origin
+and error. A successful report can include unavailable features. L2 describes
+the built-in propagation code. Check Auditok separately for activity detection.
+The WPE check imports its NumPy functions and SciPy. It does not launch CUDA.
+A Geometry session checks the external libraries against a specific scene.
+
 ## First CLI Workflow
 
-Validate the maintained example configuration:
+Run these commands at the checkout root. The example uses free-field
+propagation and needs only the base package.
 
 ```bash
-isaac-audio-sensors validate-config examples/configs/isaac_audio_sensors_demo.toml
+config=examples/configs/isaac_audio_sensors_demo.toml
+isaac-audio-sensors validate-config "$config"
+isaac-audio-sensors simulate "$config" --array-id rig_front \
+  --energy-threshold-dbfs -60 --out build/analytic_trace.json
+isaac-audio-sensors export-schema --out build/audio_sensor_frame.v4.schema.json
 ```
 
-Generate a deterministic analytic frame:
+Expect four valid channels at 48 kHz and nonzero levels. The selected
+array sets the sample rate. Choose a threshold for the input signal.
+The default detector requires 100 ms of activity, so an initial 50 ms
+block can have no events. Add `--enable-doa` for [direction estimates](direction-estimation.md).
+Use `--max-observations` to limit reported events after perception.
 
-```bash
-isaac-audio-sensors simulate examples/configs/isaac_audio_sensors_demo.toml --backend analytic_acoustics --array-id rig_front --energy-threshold-dbfs -60
-```
-
-Expect four valid channels at 48 kHz and nonzero levels. The maintained configuration uses `free_field`, so neither command needs Isaac, a GPU, or the optional `room` extra.
-
-Export an analytic trace and the public frame schema:
-
-```bash
-isaac-audio-sensors simulate examples/configs/isaac_audio_sensors_demo.toml --backend analytic_acoustics --array-id rig_front --energy-threshold-dbfs -60 --out build/validation/isaac_audio_sensors/analytic_trace.json
-isaac-audio-sensors export-schema --out build/validation/isaac_audio_sensors/audio_sensor_frame.v4.schema.json
-```
-
-The selected array sets the sample rate. Choose an activity threshold for your signal level. Here `-60` dBFS works for the generated example. Auditok requires 100 ms of activity, so an initial 50 ms block can be empty. Use `--enable-doa` for direction estimates. The optional `--max-observations` limits reported events after perception.
+### Session commands
 
 Use `isaac-audio-sensors dataset validate SESSION` to check a recording and
 `dataset stats SESSION` to print counts. To preview an episode split, run
@@ -108,6 +104,10 @@ isaac-audio-sensors dataset split SESSION --kind tvt --ratios train=0.8,test=0.2
 Only the full `--apply` flag updates the session manifest. A `fit-holdout` plan
 stays separate. For splits across acquisitions, see the
 [learning dataset guide](public-contracts-and-recording.md).
+
+The `guided run-headless` workflow requires an initialized Isaac Sim stage
+and an exported Kit JSON configuration. See [headless recording](isaac-sim-and-kit.md#headless-recording)
+before invoking it from a simulator process.
 
 ## Examples
 
@@ -125,7 +125,7 @@ python examples/core/overlapping_sources.py
 python examples/core/dynamic_localization.py
 ```
 
-Record generated signals, split acquisitions, and collate a supervised NumPy batch:
+To record generated signals, split acquisitions and collate a supervised NumPy batch, run
 
 ```bash
 python examples/core/learning_samples.py
@@ -135,7 +135,7 @@ The Core examples use generated audio identifiers, write no persistent output, a
 
 Isaac examples under `examples/isaac_sim/` and `examples/isaac_lab/` are concise recipes for initialized compatible runtimes. Use the [moving-array benchmark](../../../examples/isaac_lab/indoor_benchmark.md) for a timed indoor workload and offline replay.
 
-### Python 3.12 on a minimal Ubuntu host
+## Python 3.12 on a minimal Ubuntu host
 
 Check that `python3.12 -m venv` has its matching `python3.12-venv` package.
 When `ensurepip` is missing and the system Python already has pip with

@@ -7,11 +7,12 @@ to generate a sensor frame without a simulator.
 | Goal | Route |
 | --- | --- |
 | Review the project | [ONR demonstrations](topics/onr-video-production.md) · [Evidence and limits](status.md#what-has-been-demonstrated) · [Open issues](status.md#open-issues) |
+| Evaluate a robot application | [Audio-guided camera crops](experiments/sdk-paper-gaze.md) · [Independent readers](experiments/sdk-paper-readers.md) · [Two robot mounts](../../examples/isaac_lab/robot_audio.md) |
 | Choose a sensor model | [Acoustic models](topics/acoustic-modeling.md) · [Direction profiles](topics/direction-estimation.md#configure-a-profile) · [Frame contract](topics/public-contracts-and-recording.md) |
 | Connect a simulator | [Isaac Sim and Kit](topics/isaac-sim-and-kit.md) · [Isaac Lab](topics/isaac-lab-integration.md) · [Native Geometry](topics/geometry-acoustics.md) |
 | Reproduce an experiment | [Indoor benchmark](../../examples/isaac_lab/indoor_benchmark.md) · [Scoring and validation](topics/validation-and-release.md#lab-perception-checks) · [Physical comparison](experiments/physical-signal-comparison.md) |
 | Develop or upgrade | [Architecture](topics/system-architecture.md) · [Migration](decisions/product-boundary-and-compatibility.md#consumer-readiness-migration) · [Release checks](topics/validation-and-release.md) |
-| Plan the next study | [Publication roadmap](decisions/publication-roadmap.md) · [Development evidence](#sdk-development-studies) |
+| Plan the next study | [Publication roadmap](decisions/publication-roadmap.md) · [Comparison protocol](decisions/phase5-protocol.md) |
 
 ## Topics
 
@@ -28,33 +29,43 @@ to generate a sensor frame without a simulator.
 
 ## Experiments
 
-### SDK development studies
+Start with the [two-host results](experiments/sdk-paper-recovery.md) for
+the latest sustained workload. Each study records the configuration,
+denominators, failures and scope of its own measurements.
 
-- [Independent waveform readers](experiments/sdk-paper-readers.md) — equal history budgets, two robot mounts, loss, isolation and exact estimator replay through faults.
+### Robot behavior and reusable audio
+
 - [Live audio-guided image selection](experiments/sdk-paper-gaze.md) — actual camera crops, cue response and stale errors with two moving heads and independent reader timing.
-- [Phase 5 development benchmark](experiments/sdk-paper-phase5.md) — live, speech, physical and scaling pilots, a matched 60/30 repeat on both hosts and a 20/15 test on eLab3.
-- [SDK paper baseline](experiments/sdk-paper-baseline.md) — Phase 0 audit, reproducible indoor workflow, comparison scope and failure diagnosis.
-- [SDK paper acoustic validation](experiments/sdk-paper-acoustics.md) — paired development measurements, replay and lab checks.
-- [SDK paper overlap and reflections](experiments/sdk-paper-overlap.md) — quieter voices, reflection decay, matched stops, shared spectra, delayed copies and peak contrast.
-- [SDK paper motion and transients](experiments/sdk-paper-motion.md) — receiver and source motion, speech turns, late arrivals, matched omissions and live delivery.
-- [SDK paper sound, array and confidence assessment](experiments/sdk-paper-transfer.md) — sound levels, mount and room transfer, stereo candidates, delivery and confidence masks.
-- [Adaptive localization](experiments/sdk-adaptive-localization.md) — masked speech, optional waveform filtering, turning tones, stereo ambiguity, support scores and 10–60 Hz delivery.
-- [SDK paper runtime checks](experiments/sdk-paper-runtime.md) — combined motion, 60 Hz delivery, timing tails, ten-minute recordings and interruption recovery.
-- [Independent listeners on one GPU](experiments/sdk-paper-scaling.md) — parallel native rooms, free-field capacity, solo and reset checks, camera and recording costs, and timing failures.
+- [Independent waveform readers](experiments/sdk-paper-readers.md) — equal history budgets, two robot mounts, loss, isolation and exact estimator replay through faults.
+- [Robot portability](experiments/sdk-paper-portability.md) — matched providers, live and offline estimators, two robot mounts, synchronized recordings and selective learning resets.
+- [Second-workstation reproduction](experiments/sdk-paper-reproduction.md) — clean native builds, robot and CUDA replay, speed by hardware and reproduction limits.
+
+### Localization with motion and competing sounds
+
 - [Simultaneous moving sources](experiments/sdk-paper-dual.md) — joint direction recovery, matched 60 Hz trials, single-source controls, isolation and speech limits.
 - [Intermittent voices](experiments/sdk-paper-speech.md) — quieter voice recovery, false partners, recorded speech in simulated rooms and 60 Hz repeats.
 - [Turning arrays and speech pauses](experiments/sdk-paper-motion-echo.md) — receiver rotation, long echo prediction, weak voices, false partners and live timing.
-- [Native rooms with concurrent CUDA and RGB-D](experiments/sdk-paper-pipeline.md) — five-minute listening trials, per-room cameras, timing tails, quality checks and launch settings.
+- [Overlap and reflections](experiments/sdk-paper-overlap.md) — quieter voices, reflection decay, matched stops, shared spectra, delayed copies and peak contrast.
+- [Motion and transients](experiments/sdk-paper-motion.md) — receiver and source motion, speech turns, late arrivals, matched omissions and live delivery.
+- [Sound, array and confidence assessment](experiments/sdk-paper-transfer.md) — sound levels, mount and room transfer, stereo candidates, delivery and confidence masks.
+- [Adaptive localization](experiments/sdk-adaptive-localization.md) — masked speech, optional waveform filtering, turning tones, stereo ambiguity, support scores and 10–60 Hz delivery.
+
+### Delivery, recording and capacity
+
 - [Second directions and delivery stalls](experiments/sdk-paper-recovery.md) — clean 30/15 runs on both hosts, low-band angle errors, speech controls and RTX timing.
-- [G, H and I integrated repeat](experiments/sdk-paper-ghi.md) — nonlooping signals, 3090 delivery, 4090 exclusions and weak speech with unchanged source counts.
+- [Choosing a configuration on two workstations](experiments/sdk-paper-operating-limits.md) — accuracy, throughput, deadline misses and recording integrity.
+- [Phase 5 development benchmark](experiments/sdk-paper-phase5.md) — live, speech, physical and scaling pilots, a matched 60/30 repeat on both hosts and a 20/15 test on eLab3.
+- [Runtime checks](experiments/sdk-paper-runtime.md) — combined motion, 60 Hz delivery, timing tails, ten-minute recordings and interruption recovery.
+- [Native rooms with concurrent CUDA and RGB-D](experiments/sdk-paper-pipeline.md) — five-minute listening trials, per-room cameras, timing tails, quality checks and launch settings.
+- [Independent listeners on one GPU](experiments/sdk-paper-scaling.md) — parallel native rooms, free-field capacity, solo and reset checks, camera and recording costs, and timing failures.
+- [Integrated timing and speech controls](experiments/sdk-paper-ghi.md) — nonlooping signals, 3090 delivery, 4090 exclusions and weak speech with unchanged source counts.
 - [Localization gaps and ten-minute recording](experiments/sdk-paper-endurance.md) — matched 30/15 runs, bandwidth and motion, weak speech, camera stalls and delivery through WAV append.
 - [Installed audio candidate and endurance](experiments/sdk-paper-candidate.md) — paired live speech, recording and replay, long gaps and timing exclusions on both hosts.
-- [Choosing a configuration on two workstations](experiments/sdk-paper-operating-limits.md) — 3H accuracy, throughput, deadline misses, recording integrity and 4I readiness.
-- [Second-workstation reproduction](experiments/sdk-paper-reproduction.md) — clean native builds, robot and CUDA replay, speed by hardware and 4I scope.
-- [SDK paper robot portability](experiments/sdk-paper-portability.md) — matched providers, live and offline estimators, two robot mounts, synchronized recordings and selective learning resets.
+- [Baseline](experiments/sdk-paper-baseline.md) — reproducible indoor workflow, comparison scope and failure diagnosis.
 
 ### Acoustic providers and physical references
 
+- [Acoustic validation](experiments/sdk-paper-acoustics.md) — paired development measurements, replay and lab checks.
 - [Provider Evaluation](experiments/acoustic-provider-evaluation.md) — selection evidence and alternatives inspected.
 - [Geometry Trial Protocol](experiments/geometry-acoustics-trial-protocol.md) — fixtures, controlled references, and preparation limits.
 - [Geometry Admission](experiments/geometry-acoustics-admission.md) — native and RTX results, motion controls, two-source screen limits and room equivalence.

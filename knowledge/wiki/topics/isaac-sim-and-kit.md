@@ -87,15 +87,45 @@ The fixed status strip remains visible below the scrollable content. Its priorit
 
 ## Guided Workflow
 
-The guided path is `Setup -> Validate -> Run -> Inspect -> Record -> Export`. Six non-interactive indicators distinguish completed, current, blocked, and upcoming steps, while one concise instruction states the next required action.
+The panel expands the current step and shows the next action. Use Back
+to revise settings. A blocked step shows the problem and how to recover.
 
-Only the current step is expanded. It exposes one primary action, with Back and recovery actions secondary. Setup applies a maintained safe preset with explicit `manual_free_field` plus stage bindings; Validate runs stage, backend, device, source, array, environment resolution, attachment, calibration, and capability checks; Run and Inspect reuse the same canonical sensor control as Live Monitor; Record exposes Start Recording, then Stop & Finalize, with Cancel separate; Export validates, splits when requested, and inventories the result. Capability validation refreshes stale cached facts within the same pass.
+| Step | What happens |
+| --- | --- |
+| Setup | Apply a preset with explicit `manual_free_field` and bind the scene. |
+| Validate | Check the stage, backend, device, sources, array, environment, attachment and calibration. Refresh stale capability information. |
+| Run | Start the same sensor used by Live Monitor. |
+| Inspect | Review the frame and accept it before recording. |
+| Record | Start recording, then choose **Stop & Finalize** or **Cancel**. A simulator reset starts a new episode. Partial and failed sessions stay incomplete. |
+| Export | Validate the recording, apply any requested split and list the exported files. |
 
-Guided is open by default and stores its local collapse preference at `/persistent/exts/isaac_audio_sensors.omni/ui/guided_collapsed`. Missing `carb.settings` falls back safely to the default. `guided_mode_enabled=False` still removes Guided completely, and the local preference is not part of exported configuration.
+The local collapse preference lives at
+`/persistent/exts/isaac_audio_sensors.omni/ui/guided_collapsed` and stays
+outside exported configuration. Guided opens by default, including when
+`carb.settings` is unavailable. Set `guided_mode_enabled=False` to hide it.
 
-Simulator reset starts a new episode, and partial or failed recording output is not promoted as a complete session.
+### Headless recording
 
-The headless path is `isaac_audio_sensors.kit.headless.HeadlessGuidedSession`; callers inject an `ExtensionController`, and the CLI owns construction of the default controller.
+With an active Isaac Sim stage, pass an `ExtensionController` to
+`isaac_audio_sensors.kit.headless.HeadlessGuidedSession`. The CLI adapter
+creates its own controller. To run the workflow from the initialized
+simulator process, use an exported Kit configuration summary and fresh
+output directories.
+
+```python
+from isaac_audio_sensors.cli import main
+
+result = main([
+    "guided", "run-headless", "settings.json",
+    "--session-dir", "build/session",
+    "--export-dir", "build/export",
+    "--frames", "40", "--json", "-",
+])
+```
+
+Use `--seconds` in place of `--frames` for a duration. The adapter returns
+zero on success. The [standalone CLI](getting-started.md#first-cli-workflow)
+uses a separate TOML scene for analytic simulation.
 
 ## Live Monitor
 
