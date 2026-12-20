@@ -13,8 +13,7 @@ REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 PUBLIC_EXAMPLES = (
     "examples/core/room_acoustics_demo.py",
     "examples/core/two_mic_ambiguity.py",
-    "examples/isaac_lab/isaac_lab_audio_observation.py",
-    "examples/isaac_sim/live_audio_lab.py",
+    "examples/core/learning_samples.py",
 )
 
 
@@ -36,6 +35,11 @@ def test_public_example_runs_against_installed_package(relative_path):
         result = ast.literal_eval(completed.stdout.strip())
         assert result["estimated_bearing_deg"] is None
         assert result["candidate_bearing_deg"] == (0.0, 180.0)
+    elif relative_path == "examples/core/learning_samples.py":
+        result = ast.literal_eval(completed.stdout)
+        assert result["policy_waveform_shape"] == (3, 2, 4800)
+        assert result["supervised_frames"] == 3
+        assert result["assignments"]["train"] != result["assignments"]["test"]
 
 
 def test_replacement_scan_preserves_stereo_ambiguity(monkeypatch):

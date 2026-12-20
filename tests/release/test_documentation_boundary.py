@@ -38,7 +38,12 @@ def test_every_internal_wikilink_resolves() -> None:
 
 def test_maintained_markdown_links_resolve() -> None:
     pages = [REPO_ROOT / "README.md", REPO_ROOT / "CHANGELOG.md"]
-    for root in (WIKI_ROOT, REPO_ROOT / "exts", REPO_ROOT / "examples"):
+    for root in (
+        WIKI_ROOT,
+        REPO_ROOT / "exts",
+        REPO_ROOT / "examples",
+        REPO_ROOT / "tools",
+    ):
         pages.extend(root.rglob("*.md"))
     for page in pages:
         text = page.read_text(encoding="utf-8")
