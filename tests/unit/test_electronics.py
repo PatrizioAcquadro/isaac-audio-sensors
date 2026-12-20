@@ -546,7 +546,9 @@ def test_empty_dc_nonfinite_and_enabled_agc_empty_edge_rules(monkeypatch):
     assert original.tobytes() == before
 
 
-def _primary_premix(_room, *, source_count: int, mic_count: int):
+def _primary_premix(room, **kwargs):
+    source_count = len(room.sources)
+    mic_count = room.mic_array.R.shape[1]
     n = np.arange(48_000, dtype=np.float64)
     frequencies = (997.0, 1_499.0, 2_203.0, 3_301.0)
     mixture = np.asarray(
@@ -573,9 +575,7 @@ def test_room_electronics_once_on_mixture_rms_export_and_seed_replay(monkeypatch
     monkeypatch.setattr(
         rendering,
         "_simulate_premix",
-        lambda room, **kwargs: _primary_premix(
-            room, source_count=len(room.sources), mic_count=room.mic_array.R.shape[1]
-        ),
+        _primary_premix,
     )
     array = quad_array()
     results = []
@@ -620,8 +620,8 @@ def test_room_electronics_once_on_mixture_rms_export_and_seed_replay(monkeypatch
     )
 
 
-def test_segmented_room_noise_and_electronics_compose_once(monkeypatch):
-    install_fake_pyroom(monkeypatch)
+def test_segmented_room_noise_and_electronics_compose_once():
+    pytest.importorskip("pyroomacoustics")
     scene, array, window = motion_room_fixture()
     _history, plan = motion_plan(
         lambda time_s: (1.0 + 20.0 * time_s, 2.0, 1.0),

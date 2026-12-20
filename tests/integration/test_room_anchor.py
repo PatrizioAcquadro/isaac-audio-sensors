@@ -111,7 +111,7 @@ def test_world_aligned_environment_preserves_stage_distances(monkeypatch) -> Non
             assert environment.dimensions_m[axis] - local_position == pytest.approx(
                 ENVIRONMENT_MAX_WORLD[axis] - world[axis]
             )
-    source_local = shoebox.sources[0][0]
+    source_local = shoebox.sources[0]
     for axis in range(3):
         assert source_local[axis] == pytest.approx(
             SOURCE_POSITION[axis] - ENVIRONMENT_MIN_WORLD[axis]
@@ -151,7 +151,7 @@ def test_rotated_and_inclined_shoebox_uses_environment_local_coordinates(
 
     assert frame.observations == ()
     shoebox = FakeShoeBox.instances[-1]
-    assert shoebox.sources[0][0] == pytest.approx(source_local)
+    assert shoebox.sources[0] == pytest.approx(source_local)
     expected_mics = {
         mic_id: world_to_environment_point(environment, position)
         for mic_id, position in microphone_world_positions(array).items()

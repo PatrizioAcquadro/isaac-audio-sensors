@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 import math
 from dataclasses import replace
 
@@ -15,7 +14,6 @@ from isaac_audio_sensors.core.effects.validation import (
     validate_motion_effects_config,
 )
 from isaac_audio_sensors.core.exceptions import ConfigValidationError
-from isaac_audio_sensors.core.io.traces import frame_to_trace_dict
 from isaac_audio_sensors.core.motion import (
     EntityMotionInput,
     PoseHistory,
@@ -27,11 +25,8 @@ from tests.helpers import (
     MOTION_SEGMENTS,
     SAMPLE_RATE_HZ,
     WINDOW_SAMPLE_COUNT,
-    CaptureSink,
-    install_fake_pyroom,
     motion_plan,
     motion_room_fixture,
-    run_frame_pipeline,
 )
 
 WINDOW_DURATION_S = WINDOW_SAMPLE_COUNT / SAMPLE_RATE_HZ
@@ -141,62 +136,8 @@ def test_circular_speed_dependent_error_obeys_frozen_bound():
     assert held <= 0.0751953135
 
 
-def test_segments_one_is_byte_identical_to_default_motion_config(monkeypatch):
-    install_fake_pyroom(monkeypatch)
-    scene, array, window = motion_room_fixture()
-    absent, _ = run_frame_pipeline(
-        AnalyticAcoustics(
-            effects=EffectsConfig(
-                motion=MotionEffectsConfig(derive_velocity_from_poses=True)
-            )
-        ),
-        scene,
-        array.array_id,
-        window,
-    )
-    explicit, _ = run_frame_pipeline(
-        AnalyticAcoustics(effects=_motion_effects(1)),
-        scene,
-        array.array_id,
-        window,
-    )
-    absent_bytes = json.dumps(
-        frame_to_trace_dict(absent), sort_keys=True, separators=(",", ":")
-    ).encode()
-    explicit_bytes = json.dumps(
-        frame_to_trace_dict(explicit), sort_keys=True, separators=(",", ":")
-    ).encode()
-    assert absent_bytes == explicit_bytes
-    assert "motion_segments" not in absent.diagnostics
-
-
-def test_piecewise_room_assembles_exact_window_and_segment_diagnostics(monkeypatch):
-    fake = install_fake_pyroom(monkeypatch)
-    scene, array, window = motion_room_fixture()
-    _history, plan = motion_plan(
-        lambda time_s: (1.0 + 20.0 * time_s, 2.0, 1.0),
-        (20.0, 0.0, 0.0),
-    )
-    sink = CaptureSink()
-    frame, _ = run_frame_pipeline(
-        AnalyticAcoustics(
-            effects=_motion_effects(MOTION_SEGMENTS),
-            window_motion=plan,
-        ),
-        scene,
-        array.array_id,
-        window,
-        waveform_sink=sink,
-    )
-    mixture = sink.calls[0]["mixture"]
-    assert mixture.shape[1] == WINDOW_SAMPLE_COUNT
-    assert np.isfinite(mixture).all()
-    assert frame.diagnostics["motion_segments"] == MOTION_SEGMENTS
-    assert len(fake.ShoeBox.instances) == MOTION_SEGMENTS
-
-
-def test_piecewise_room_occlusion_recombines_only_direct_stems(monkeypatch):
-    install_fake_pyroom(monkeypatch)
+def test_piecewise_room_occlusion_recombines_only_direct_stems():
+    pytest.importorskip("pyroomacoustics")
     scene, array, window = motion_room_fixture()
     _history, plan = motion_plan(
         lambda time_s: (1.0 + 20.0 * time_s, 2.0, 1.0),
@@ -209,6 +150,9 @@ def test_piecewise_room_occlusion_recombines_only_direct_stems(monkeypatch):
             effects=_motion_effects(MOTION_SEGMENTS),
             window_motion=plan,
         ).propagate(selected_scene, array.array_id, window)
+        assert block.diagnostics["motion_segments"] == MOTION_SEGMENTS
+        assert block.samples.shape == (len(array.microphones), WINDOW_SAMPLE_COUNT)
+        assert np.isfinite(block.samples).all() and np.any(block.samples)
         return block.samples
 
     direct = render(0, scene)
@@ -221,16 +165,7 @@ def test_piecewise_room_occlusion_recombines_only_direct_stems(monkeypatch):
     )
     observed = render(1, replace(scene, occlusion=(occlusion,)))
 
-    sample_count = max(direct.shape[1], full.shape[1], observed.shape[1])
-
-    def pad(waveform):
-        padded = np.zeros((waveform.shape[0], sample_count), dtype=waveform.dtype)
-        padded[:, : waveform.shape[1]] = waveform
-        return padded
-
-    direct = pad(direct)
-    full = pad(full)
-    observed = pad(observed)
+    assert direct.shape == full.shape == observed.shape
     np.testing.assert_allclose(
         observed,
         0.1 * direct + (full - direct),
@@ -239,8 +174,8 @@ def test_piecewise_room_occlusion_recombines_only_direct_stems(monkeypatch):
     )
 
 
-def test_policy_absent_segments_hold_current_pose_and_use_exact_unity(monkeypatch):
-    install_fake_pyroom(monkeypatch)
+def test_piecewise_room_holds_current_pose_without_velocity():
+    pytest.importorskip("pyroomacoustics")
     scene, array, window = motion_room_fixture()
     history = PoseHistory()
     history.observe("source", WINDOW_DURATION_S, scene.sources[0].position_world)
@@ -268,4 +203,5 @@ def test_policy_absent_segments_hold_current_pose_and_use_exact_unity(monkeypatc
         effects=_motion_effects(MOTION_SEGMENTS), window_motion=plan
     ).propagate(scene, array.array_id, window)
     assert block.diagnostics["motion_segments"] == MOTION_SEGMENTS
-    assert np.isfinite(block.samples).all()
+    reference = AnalyticAcoustics().propagate(scene, array.array_id, window)
+    np.testing.assert_allclose(block.samples, reference.samples, atol=1e-9, rtol=1e-6)

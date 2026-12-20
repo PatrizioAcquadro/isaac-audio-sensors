@@ -40,11 +40,6 @@ from isaac_audio_sensors.core.backends._analytic.signals import (
     convolve_emission,
 )
 from isaac_audio_sensors.core.constants import DEFAULT_SPEED_OF_SOUND_MPS, EPSILON
-from isaac_audio_sensors.core.directivity import (
-    DIRECTIVITY_MODE,
-    microphone_world_orientation,
-    pair_directivity_gain,
-)
 from isaac_audio_sensors.core.effects.chain import ChannelEffectsChain
 from isaac_audio_sensors.core.effects.config import EffectsConfig
 from isaac_audio_sensors.core.effects.validation import UnsupportedEffectError
@@ -55,7 +50,6 @@ from isaac_audio_sensors.core.math_utils import (
     subtract,
 )
 from isaac_audio_sensors.core.motion import WindowMotionPlan
-from isaac_audio_sensors.core.motion.doppler import source_doppler_factor
 from isaac_audio_sensors.core.types import (
     AcousticEnvironmentSpec,
     AudioSceneSnapshot,
@@ -181,14 +175,9 @@ class AnalyticAcoustics:
         self._validate_solver_options(solver_id)
         if solver_id in _CORE_SOLVERS and self.effects.motion.segments_per_window > 1:
             raise UnsupportedEffectError(
-                "R8.1 Core analytic solvers do not support "
+                "Core analytic solvers do not support "
                 "audio.effects.motion.segments_per_window>1."
             )
-        provider_factory = (
-            (lambda: _CORE_PROVIDER)
-            if solver_id in _CORE_SOLVERS
-            else _import_pyroomacoustics
-        )
         prepared = prepare_room_frame(
             scene,
             sensor,
@@ -200,11 +189,17 @@ class AnalyticAcoustics:
             air_absorption=self.air_absorption,
             ray_tracing=self.ray_tracing,
             window_motion=self.window_motion,
-            import_pyroomacoustics=provider_factory,
-            allowed_environment_kinds=tuple(ANALYTIC_SOLVER_BY_ENVIRONMENT),
-            per_surface_materials=True,
+            pra=_CORE_PROVIDER
+            if solver_id in _CORE_SOLVERS
+            else _import_pyroomacoustics(),
         )
         original_prepared = prepared
+        scheduled = tuple(
+            _scheduled_window_signal(
+                source, time_window=time_window, sample_rate_hz=sensor.sample_rate_hz
+            )
+            for source in prepared.active
+        )
         guard = 0
         if self.effects.channel_response.enabled:
             from isaac_audio_sensors.core.effects.channel_response import (
@@ -246,25 +241,20 @@ class AnalyticAcoustics:
                 - prefix,
                 window_sample_count=prepared.window_sample_count + prefix + guard,
             )
-        else:
-            prefix = 0
-        if solver_id in _CORE_SOLVERS:
+        if not prepared.active:
+            rendered = RenderedRoom.empty(prepared)
+        elif solver_id in _CORE_SOLVERS:
             rendered = _render_core(
                 prepared,
                 speed_of_sound_mps=self.speed_of_sound_mps,
-                trajectories=self._streams[(scene.stage_id, array_id)].trajectories,
-                force_doppler_diagnostics=(
-                    self.effects.motion.derive_velocity_from_poses
-                ),
+                trajectories=stream.trajectories,
             )
         else:
             rendered = render_room(
                 prepared,
-                effects=self.effects,
                 speed_of_sound_mps=self.speed_of_sound_mps,
                 window_motion=self.window_motion,
-                split_stems=bool(scene.occlusion),
-                trajectories=self._streams[(scene.stage_id, array_id)].trajectories,
+                trajectories=stream.trajectories,
                 room_cache=stream.rooms,
             )
         apply_room_effects(
@@ -276,32 +266,16 @@ class AnalyticAcoustics:
             runtime_profile=self.runtime_profile,
             crop_start=prefix,
         )
-        if prepared is not original_prepared:
-            rendered.scheduled = tuple(
-                _scheduled_window_signal(
-                    source,
-                    time_window=original_prepared.time_window,
-                    sample_rate_hz=original_prepared.sample_rate_hz,
-                )
-                for source in original_prepared.active
-            )
-        prepared = original_prepared
-        stream.tail_duration_s = max(
-            (
-                len(ir) / sensor.sample_rate_hz
-                for row in (rendered.room.rir if rendered.room is not None else [])
-                for ir in row
-            ),
-            default=0.0,
-        )
+        rendered.scheduled = scheduled
+        stream.tail_duration_s = rendered.tail_samples / sensor.sample_rate_hz
         rendered.discontinuity = discontinuity or (first_use and self._reset_notice)
-        return prepared, rendered, solver_id
+        return original_prepared, rendered, solver_id
 
     def _solver_for(self, environment: AcousticEnvironmentSpec) -> str:
         if environment.kind == "surface_set":
             raise UnsupportedEffectError(
-                "analytic_acoustics does not support environment.kind='surface_set' "
-                "in R8.3; use GeometryAcoustics when it becomes available."
+                "analytic_acoustics does not support environment.kind='surface_set'. "
+                "Use GeometryAcoustics with a prepared scene."
             )
         try:
             return ANALYTIC_SOLVER_BY_ENVIRONMENT[environment.kind]
@@ -322,7 +296,7 @@ class AnalyticAcoustics:
             )
         if solver_id in _CORE_SOLVERS and self.air_absorption:
             raise UnsupportedEffectError(
-                "air_absorption is available only for PyRoom analytic solvers in R8.1."
+                "air_absorption is available only for PyRoom analytic solvers."
             )
         if solver_id in _CORE_SOLVERS and self.ray_tracing:
             raise UnsupportedEffectError(
@@ -330,38 +304,13 @@ class AnalyticAcoustics:
             )
 
 
-class _CoreRoom:
-    def __init__(self, rir: list[list[np.ndarray]]) -> None:
-        self.rir = rir
-
-
 def _render_core(
     prepared: PreparedRoomFrame,
     *,
     speed_of_sound_mps: float,
-    force_doppler_diagnostics: bool,
     trajectories: dict,
 ) -> RenderedRoom:
-    mic_count = len(prepared.mic_ids)
-    mixture = np.zeros((mic_count, prepared.window_sample_count), dtype=float)
-    if not prepared.active:
-        return RenderedRoom(
-            room=None,
-            scheduled=(),
-            doppler_factors={},
-            premix=np.zeros((0, mic_count, prepared.window_sample_count), dtype=float),
-            direct_premix=np.zeros(
-                (0, mic_count, prepared.window_sample_count), dtype=float
-            ),
-            indirect_premix=np.zeros(
-                (0, mic_count, prepared.window_sample_count), dtype=float
-            ),
-            mixture=mixture,
-            source_environment_positions={},
-            microphone_environment_positions={},
-            effect_diagnostics={},
-            segment_factor_rows=(),
-        )
+    result = RenderedRoom.empty(prepared)
     environment = prepared.scene.environment
     source_positions = {
         source.source_id: world_to_environment_point(environment, source.position_world)
@@ -377,64 +326,29 @@ def _render_core(
             source_positions=source_positions,
             microphone_positions=microphone_positions,
         )
-    scheduled_list = []
-    doppler_factors: dict[str, float] = {}
-    for source in prepared.active:
-        signal = _scheduled_window_signal(
-            source,
-            time_window=prepared.time_window,
-            sample_rate_hz=prepared.sample_rate_hz,
-        )
-        factor = source_doppler_factor(
-            source,
-            prepared.sensor,
-            speed_of_sound_mps=speed_of_sound_mps,
-        )
-        if factor is None and force_doppler_diagnostics:
-            factor = 1.0
-        if factor is not None:
-            doppler_factors[source.source_id] = factor
-        scheduled_list.append(signal)
-    scheduled = tuple(scheduled_list)
-    rir_stems = [
-        [
-            _core_rir_stems(
+    array_trajectory = trajectories[("array", prepared.sensor.array_id)]
+    times = None
+    for source_index, source in enumerate(prepared.active):
+        source_trajectory = trajectories[("source", source.source_id)]
+        moving = moving_pair(trajectories, source.source_id, prepared.sensor.array_id)
+        if moving and times is None:
+            times = (
+                prepared.nominal_window_start_sample
+                + np.arange(prepared.window_sample_count)
+            ) / prepared.sample_rate_hz
+        for mic_index, microphone in enumerate(prepared.sensor.microphones):
+            direct_rir, indirect_rir = _core_rir_stems(
                 environment,
                 source_position=source_positions[source.source_id],
-                microphone_position=microphone_positions[mic_id],
+                microphone_position=microphone_positions[microphone.mic_id],
                 sample_rate_hz=prepared.sample_rate_hz,
                 speed_of_sound_mps=speed_of_sound_mps,
                 max_order=prepared.max_order,
             )
-            for source in prepared.active
-        ]
-        for mic_id in prepared.mic_ids
-    ]
-    direct_rir = [
-        [stems[0] for stems in microphone_stems] for microphone_stems in rir_stems
-    ]
-    indirect_rir = [
-        [stems[1] for stems in microphone_stems] for microphone_stems in rir_stems
-    ]
-    rir = [[stems[2] for stems in microphone_stems] for microphone_stems in rir_stems]
-    max_length = prepared.window_sample_count
-    premix = np.zeros((len(prepared.active), mic_count, max_length), dtype=float)
-    direct_premix = np.zeros_like(premix)
-    indirect_premix = np.zeros_like(premix)
-    for source_index, _signal in enumerate(scheduled):
-        for mic_index in range(mic_count):
-            source = prepared.active[source_index]
-            source_trajectory = trajectories[("source", source.source_id)]
-            array_trajectory = trajectories[("array", prepared.sensor.array_id)]
-            moving = moving_pair(
-                trajectories, source.source_id, prepared.sensor.array_id
+            result.tail_samples = max(
+                result.tail_samples, len(direct_rir), len(indirect_rir)
             )
             if moving:
-                times = (
-                    prepared.nominal_window_start_sample
-                    + np.arange(prepared.window_sample_count)
-                ) / prepared.sample_rate_hz
-                microphone = prepared.sensor.microphones[mic_index]
                 receiver = array_trajectory.receiver_at(
                     times, microphone.relative_position_m
                 )
@@ -502,68 +416,24 @@ def _render_core(
             else:
                 direct = convolve_emission(
                     source,
-                    direct_rir[mic_index][source_index],
+                    direct_rir,
                     prepared.time_window,
                     prepared.sample_rate_hz,
                 )
                 indirect = convolve_emission(
                     source,
-                    indirect_rir[mic_index][source_index],
+                    indirect_rir,
                     prepared.time_window,
                     prepared.sample_rate_hz,
                 )
-                microphone = prepared.sensor.microphones[mic_index]
-                gain = pair_directivity_gain(
-                    source_pattern=source.directivity,
-                    microphone_pattern=microphone.directivity,
-                    source_position_world=source.position_world,
-                    source_orientation_world_xyzw=source.orientation_world_quat,
-                    microphone_position_world=prepared.microphone_positions_world[
-                        microphone.mic_id
-                    ],
-                    microphone_orientation_world_xyzw=microphone_world_orientation(
-                        prepared.sensor.orientation_world_quat,
-                        microphone.relative_orientation_quat,
-                    ),
-                )
+                gain = prepared.directivity_gain(source, microphone)
                 direct *= gain
                 indirect *= gain
-            convolved = direct + indirect
-            premix[source_index, mic_index, : convolved.size] = convolved
-            direct_premix[source_index, mic_index, : direct.size] = direct
-            indirect_premix[source_index, mic_index, : indirect.size] = indirect
-    effect_diagnostics = {
-        "directivity": {
-            "mode": DIRECTIVITY_MODE,
-            "source_pattern": {
-                source.source_id: source.directivity.value for source in prepared.active
-            },
-            "microphone_patterns": {
-                microphone.mic_id: microphone.directivity.value
-                for microphone in prepared.sensor.microphones
-            },
-        },
-        "source_nominal_gain_db": {
-            source.source_id: source.gain_db for source in prepared.active
-        },
-        "microphone_nominal_gain_db": {
-            microphone.mic_id: microphone.gain_db
-            for microphone in prepared.sensor.microphones
-        },
-    }
-    return RenderedRoom(
-        room=_CoreRoom(rir),
-        scheduled=scheduled,
-        doppler_factors=doppler_factors,
-        premix=premix,
-        direct_premix=direct_premix,
-        indirect_premix=indirect_premix,
-        mixture=mixture,
-        source_environment_positions=source_positions,
-        microphone_environment_positions=microphone_positions,
-        effect_diagnostics=effect_diagnostics,
-        segment_factor_rows=(),
-    )
+            result.premix[source_index, mic_index] = direct + indirect
+            if result.direct_premix is not None:
+                result.direct_premix[source_index, mic_index] = direct
+                result.indirect_premix[source_index, mic_index] = indirect
+    return result
 
 
 def _core_rir_stems(
@@ -574,7 +444,7 @@ def _core_rir_stems(
     sample_rate_hz: int,
     speed_of_sound_mps: float,
     max_order: int,
-) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+) -> tuple[np.ndarray, np.ndarray]:
     direct_distance = norm(subtract(source_position, microphone_position))
     direct = _path_impulse(
         direct_distance,
@@ -582,7 +452,7 @@ def _core_rir_stems(
         speed_of_sound_mps=speed_of_sound_mps,
     )
     if environment.kind == "free_field" or max_order == 0:
-        return direct, np.zeros_like(direct), direct
+        return direct, np.zeros(0)
     floor = environment.surfaces[0]
     image_source = (source_position[0], source_position[1], -source_position[2])
     reflected_distance = norm(subtract(image_source, microphone_position))
@@ -599,12 +469,7 @@ def _core_rir_stems(
         sample_rate_hz=sample_rate_hz,
         application=f"surface {floor.surface_id!r}",
     )
-    if not np.any(reflected):
-        return direct, np.zeros_like(direct), direct
-    combined = np.zeros(max(direct.size, reflected.size), dtype=float)
-    combined[: direct.size] += direct
-    combined[: reflected.size] += reflected
-    return direct, reflected, combined
+    return direct, reflected if np.any(reflected) else np.zeros(0)
 
 
 def _path_impulse(

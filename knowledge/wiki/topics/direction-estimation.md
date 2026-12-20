@@ -30,6 +30,20 @@ The standard CUDA localizer requires noncollinear geometry. The experimental
 See [validation results](../experiments/04-4-multisource-localization.md) for
 the stable-source reference and its limits.
 
+### Read a direction and its confidence
+
+Bearings wrap at 360°. The eight 45° sectors center the forward sector on
+0°. A two-microphone baseline usually yields two candidates. At the physical
+delay endpoint they coincide. Preserve ambiguity and unavailable scores
+when passing [observations](public-contracts-and-recording.md#audiosensorframe)
+to a consumer.
+
+The least-squares adapter weights the geometric fit by median GCC peak
+strength. PyRoom SRP uses coherent excess and grid contrast. The standard
+sparse estimator leaves confidence unavailable. Adaptive localization
+reports [recent spatial support](public-contracts-and-recording.md#adaptive-event-support).
+Compare scores only within the same estimator and configuration.
+
 ## Configure a profile
 
 In Core, inject `MaintainedEventLocalizer` from `core.plugins.multisource` as

@@ -190,7 +190,7 @@ def test_scheduler_applies_gain_once_without_normalizing_file_or_generated_asset
     monkeypatch.setattr(
         signals,
         "_load_public_waveform",
-        lambda _path, *, sample_rate_hz: (base.copy(), "file:test.wav"),
+        lambda _path, *, sample_rate_hz: base.copy(),
     )
     window = AudioTimeWindow(
         start_time_s=0.0,

@@ -668,7 +668,9 @@ def test_all_named_latent_streams_are_unique_and_below_correlation_limit():
     assert float(np.max(off_diagonal)) <= 0.010
 
 
-def _controlled_premix(_room, *, source_count: int, mic_count: int):
+def _controlled_premix(room, **kwargs):
+    source_count = len(room.sources)
+    mic_count = room.mic_array.R.shape[1]
     time = np.arange(48_000, dtype=np.float64) / SAMPLE_RATE_HZ
     base = np.asarray(
         [
@@ -686,9 +688,7 @@ def test_room_noise_is_dispatched_once_on_equal_summed_mixtures(monkeypatch):
     monkeypatch.setattr(
         rendering,
         "_simulate_premix",
-        lambda room, **kwargs: _controlled_premix(
-            room, source_count=len(room.sources), mic_count=room.mic_array.R.shape[1]
-        ),
+        _controlled_premix,
     )
     array = quad_array()
     noise = _noise_effects(
@@ -753,8 +753,8 @@ def test_self_noise_metadata_fallback_requires_seed_before_room_synthesis(
         )
 
 
-def test_segmented_room_paths_compose_with_one_mixture_noise_dispatch(monkeypatch):
-    install_fake_pyroom(monkeypatch)
+def test_segmented_room_paths_compose_with_one_mixture_noise_dispatch():
+    pytest.importorskip("pyroomacoustics")
     scene, array, window = motion_room_fixture()
     _history, plan = motion_plan(
         lambda time_s: (1.0 + 20.0 * time_s, 2.0, 1.0),

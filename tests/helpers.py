@@ -421,7 +421,6 @@ class FakeMicrophoneArray:
     def __init__(self, positions, fs):
         self.R = np.asarray(positions, dtype=float)
         self.fs = int(fs)
-        self.signals = np.zeros((self.R.shape[1], 0))
 
 
 class FakeShoeBox:
@@ -433,15 +432,13 @@ class FakeShoeBox:
         self.max_order = int(max_order)
         self.c = float(c)
         self.kwargs = dict(kwargs)
-        self.sources: list[tuple[np.ndarray, np.ndarray]] = []
+        self.sources: list[np.ndarray] = []
         self.mic_array = None
         self.rir = []
         type(self).instances.append(self)
 
-    def add_source(self, position, signal):
-        self.sources.append(
-            (np.asarray(position, dtype=float), np.asarray(signal, dtype=float))
-        )
+    def add_source(self, position):
+        self.sources.append(np.asarray(position, dtype=float))
 
     def set_sound_speed(self, speed_of_sound_mps):
         self.c = float(speed_of_sound_mps)
@@ -455,7 +452,7 @@ class FakeShoeBox:
         self.rir = []
         for mic_position in self.mic_array.R.T:
             per_source = []
-            for source_position, _ in self.sources:
+            for source_position in self.sources:
                 distance = float(np.linalg.norm(source_position - mic_position))
                 delay_samples = max(0, int(round(distance / self.c * self.fs)))
                 impulse = np.zeros(delay_samples + 24)
@@ -464,24 +461,6 @@ class FakeShoeBox:
                     impulse[delay_samples + 12] = 0.1 / max(distance, 0.1)
                 per_source.append(impulse)
             self.rir.append(per_source)
-
-    def simulate(self, return_premix=False):
-        if self.mic_array is None:
-            raise RuntimeError("microphone array was not added")
-        convolved = [
-            [
-                np.convolve(signal, self.rir[mic_index][source_index])
-                for mic_index in range(self.mic_array.R.shape[1])
-            ]
-            for source_index, (_, signal) in enumerate(self.sources)
-        ]
-        max_len = max(len(signal) for row in convolved for signal in row)
-        premix = np.zeros((len(self.sources), self.mic_array.R.shape[1], max_len))
-        for source_index, row in enumerate(convolved):
-            for mic_index, signal in enumerate(row):
-                premix[source_index, mic_index, : len(signal)] = signal
-        self.mic_array.signals = premix.sum(axis=0)
-        return premix if return_premix else None
 
 
 def adaptive_estimator():

@@ -5,8 +5,6 @@ from __future__ import annotations
 import hashlib
 import json
 import math
-import sys
-import types
 from dataclasses import replace
 from types import SimpleNamespace
 
@@ -35,8 +33,8 @@ from isaac_audio_sensors.isaac.environment_resolution import (
 from isaac_audio_sensors.isaac.occlusion import OcclusionHit
 from isaac_audio_sensors.isaac.sensor import IsaacAudioArraySensor
 from isaac_audio_sensors.isaac.stage_cache import StageAudioCache
+from tests.helpers import FakeShoeBox, install_fake_pyroom, run_frame_pipeline
 from tests.helpers import FakeUsdPrim as _Prim
-from tests.helpers import run_frame_pipeline
 
 SAMPLE_RATE_HZ = 48_000
 MIC_IDS = ("front", "right", "rear", "left")
@@ -60,50 +58,18 @@ class _CaptureSink:
         return None
 
 
-class _FakeMaterial:
-    def __init__(self, absorption):
-        self.absorption = absorption
-
-
-class _FakeMicrophoneArray:
-    def __init__(self, positions, fs):
-        self.R = np.asarray(positions, dtype=float)
-        self.fs = int(fs)
-
-
-class _StatefulShoeBox:
-    instances: list[_StatefulShoeBox] = []
+class _StatefulShoeBox(FakeShoeBox):
     compute_rir_calls = 0
-
-    def __init__(self, dimensions, *, fs, materials=None, **_kwargs):
-        self.dimensions = tuple(float(value) for value in dimensions)
-        self.fs = int(fs)
-        self.c = float(_kwargs.get("c", 343.0))
-        self.materials = materials
-        self.sources = []
-        self.mic_array = None
-        self.rir = []
-        type(self).instances.append(self)
-
-    def add_source(self, position, signal):
-        self.sources.append((tuple(position), np.asarray(signal, dtype=float)))
-
-    def set_sound_speed(self, speed_of_sound_mps):
-        self.c = float(speed_of_sound_mps)
-
-    def add_microphone_array(self, mic_array):
-        self.mic_array = mic_array
 
     def compute_rir(self):
         type(self).compute_rir_calls += 1
         assert self.mic_array is not None
-        material = getattr(self.materials, "absorption", self.materials)
         material_bytes = json.dumps(
-            material,
+            self.kwargs["materials"],
             sort_keys=True,
             default=lambda value: value.absorption,
         ).encode()
-        geometry = sum(sum(position) for position, _signal in self.sources) + float(
+        geometry = sum(sum(position) for position in self.sources) + float(
             np.sum(self.mic_array.R)
         )
         state = (
@@ -117,29 +83,13 @@ class _StatefulShoeBox:
             for _mic in self.mic_array.R.T
         ]
 
-    def simulate(self, return_premix=False):
-        assert self.mic_array is not None
-        sample_count = max(signal.size for _position, signal in self.sources)
-        fixture_signal = _six_tone()[:sample_count]
-        premix = np.zeros((len(self.sources), self.mic_array.R.shape[1], sample_count))
-        for source_index, (_position, signal) in enumerate(self.sources):
-            for mic_index in range(self.mic_array.R.shape[1]):
-                premix[source_index, mic_index, : signal.size] = (
-                    fixture_signal * self.rir[mic_index][source_index][0]
-                )
-        return premix if return_premix else None
-
 
 @pytest.fixture
 def fake_room(monkeypatch):
-    fake = types.ModuleType("pyroomacoustics")
-    fake.__version__ = "0.10.1+fixture"
-    fake.Material = _FakeMaterial
-    fake.MicrophoneArray = _FakeMicrophoneArray
+    fake = install_fake_pyroom(monkeypatch)
     fake.ShoeBox = _StatefulShoeBox
     _StatefulShoeBox.instances = []
     _StatefulShoeBox.compute_rir_calls = 0
-    monkeypatch.setitem(sys.modules, "pyroomacoustics", fake)
     from isaac_audio_sensors.core.backends._analytic import rendering
 
     def fixture_convolution(source, impulse, window, sample_rate):
@@ -152,14 +102,6 @@ def fake_room(monkeypatch):
 
     monkeypatch.setattr(rendering, "convolve_emission", fixture_convolution)
     return fake
-
-
-def _six_tone():
-    samples = np.arange(SAMPLE_RATE_HZ, dtype=float)
-    return sum(
-        0.1 * np.sin(2.0 * np.pi * frequency * samples / SAMPLE_RATE_HZ)
-        for frequency in OCCLUSION_BAND_CENTERS_HZ
-    )
 
 
 def _array(position=(0.0, 0.0, 1.0)):

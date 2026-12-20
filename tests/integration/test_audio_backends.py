@@ -150,18 +150,12 @@ def test_room_occlusion_replaces_only_affected_source_stem(monkeypatch) -> None:
         per_mic_attenuation_db={mic.mic_id: 20.0 for mic in array.microphones},
     )
     observed = render(replace(scene, occlusion=(occlusion,)), 1)
-    sample_count = max(
-        item.shape[1]
-        for item in (direct_first, full_first, full_second, baseline, observed)
-    )
-
-    def pad(waveform):
-        padded = np.zeros((waveform.shape[0], sample_count), dtype=waveform.dtype)
-        padded[:, : waveform.shape[1]] = waveform
-        return padded
-
-    direct_first, full_first, full_second, baseline, observed = map(
-        pad, (direct_first, full_first, full_second, baseline, observed)
+    assert (
+        direct_first.shape
+        == full_first.shape
+        == full_second.shape
+        == baseline.shape
+        == observed.shape
     )
     np.testing.assert_allclose(baseline, full_first + full_second, rtol=1e-6, atol=1e-8)
     np.testing.assert_allclose(
@@ -195,7 +189,7 @@ def test_room_rejects_malformed_pyroom_rirs(monkeypatch) -> None:
 def test_room_unavailable_error_is_clear(monkeypatch) -> None:
     monkeypatch.setitem(sys.modules, "pyroomacoustics", None)
     array = quad_array()
-    with pytest.raises(OptionalDependencyUnavailable, match="room"):
+    with pytest.raises(OptionalDependencyUnavailable, match="optional 'room' extra"):
         AnalyticAcoustics().propagate(
             room_scene(_source("speaker"), array=array), array.array_id, time_window()
         )

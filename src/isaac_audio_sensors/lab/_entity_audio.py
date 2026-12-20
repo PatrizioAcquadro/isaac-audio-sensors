@@ -37,7 +37,7 @@ class EntityAudioBackend:
                 raise ValueError(
                     "Entity audio requires an explicit audio file per source."
                 )
-            samples, _ = _load_public_waveform(
+            samples = _load_public_waveform(
                 Path(source.audio_asset_path), sample_rate_hz=self.rate
             )
             if len(samples) == 0:

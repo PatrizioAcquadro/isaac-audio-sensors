@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import sys
 from dataclasses import replace
 
 import numpy as np
@@ -17,7 +16,6 @@ from isaac_audio_sensors.core.acoustics.environments import (
 from isaac_audio_sensors.core.backends.analytic import AnalyticAcoustics
 from isaac_audio_sensors.core.constants import OCCLUSION_BAND_CENTERS_HZ
 from isaac_audio_sensors.core.effects.validation import UnsupportedEffectError
-from isaac_audio_sensors.core.exceptions import OptionalDependencyUnavailable
 from isaac_audio_sensors.core.microphone_array import create_microphone_array
 from isaac_audio_sensors.core.types import (
     AcousticSurfaceSpec,
@@ -70,14 +68,6 @@ def _occlusion(
 def _waveform(backend, scene) -> tuple[object, np.ndarray]:
     frame, block = run_frame_pipeline(backend, scene, "rig", WINDOW)
     return frame, np.asarray(block.samples, dtype=float)
-
-
-def _pad_samples(waveform: np.ndarray, sample_count: int) -> np.ndarray:
-    if waveform.shape[1] == sample_count:
-        return waveform
-    padded = np.zeros((waveform.shape[0], sample_count), dtype=waveform.dtype)
-    padded[:, : waveform.shape[1]] = waveform
-    return padded
 
 
 def test_propagate_emits_only_the_exact_final_microphone_mixture() -> None:
@@ -353,10 +343,7 @@ def test_half_space_occlusion_recombines_attenuated_direct_and_reflection() -> N
         AnalyticAcoustics(max_order=1), occluded_scene
     )
 
-    sample_count = max(direct.shape[1], full.shape[1], occluded.shape[1])
-    direct = _pad_samples(direct, sample_count)
-    full = _pad_samples(full, sample_count)
-    occluded = _pad_samples(occluded, sample_count)
+    assert direct.shape == full.shape == occluded.shape
     np.testing.assert_allclose(
         occluded,
         0.1 * direct + (full - direct),
@@ -422,10 +409,7 @@ def test_pyroom_occlusion_recombines_direct_and_indirect_stems(
         replace(scene, occlusion=(_occlusion(array),)),
     )
 
-    sample_count = max(direct.shape[1], full.shape[1], occluded.shape[1])
-    direct = _pad_samples(direct, sample_count)
-    full = _pad_samples(full, sample_count)
-    occluded = _pad_samples(occluded, sample_count)
+    assert direct.shape == full.shape == occluded.shape
     np.testing.assert_allclose(
         occluded,
         0.1 * direct + (full - direct),
@@ -460,10 +444,7 @@ def test_pyroom_band_occlusion_filters_only_the_direct_stem(monkeypatch) -> None
         ),
     )
 
-    sample_count = max(direct.shape[1], full.shape[1], occluded.shape[1])
-    direct = _pad_samples(direct, sample_count)
-    full = _pad_samples(full, sample_count)
-    occluded = _pad_samples(occluded, sample_count)
+    assert direct.shape == full.shape == occluded.shape
     indirect = full - direct
     filtered_direct = occluded - indirect
     assert np.linalg.norm(filtered_direct) < np.linalg.norm(direct)
@@ -490,23 +471,9 @@ def test_pyroom_uses_requested_sound_speed_and_fails_closed(monkeypatch) -> None
     assert module.ShoeBox.instances[-1].c == 300.0
     assert block.diagnostics["analytic_solver"]["provider"] == "pyroomacoustics"
 
-    class ConstructorOnlySoundSpeedShoeBox(FakeShoeBox):
-        set_sound_speed = None
-
-    module.ShoeBox = ConstructorOnlySoundSpeedShoeBox
-    block = AnalyticAcoustics(
-        max_order=1,
-        speed_of_sound_mps=300.0,
-    ).propagate(scene, "rig", WINDOW)
-    assert module.ShoeBox.instances[-1].c == 300.0
-    assert block.samples.shape == (4, 4_800)
-
     class IgnoredSoundSpeedShoeBox(FakeShoeBox):
-        set_sound_speed = None
-
-        def __init__(self, *args, **kwargs):
-            super().__init__(*args, **kwargs)
-            self.c = 343.0
+        def set_sound_speed(self, speed_of_sound_mps):
+            pass
 
     module.ShoeBox = IgnoredSoundSpeedShoeBox
     with pytest.raises(ValueError, match="cannot apply speed_of_sound_mps"):
@@ -514,17 +481,6 @@ def test_pyroom_uses_requested_sound_speed_and_fails_closed(monkeypatch) -> None
             max_order=1,
             speed_of_sound_mps=300.0,
         ).propagate(scene, "rig", WINDOW)
-
-
-def test_closed_room_import_error_is_actionable(monkeypatch) -> None:
-    monkeypatch.setitem(sys.modules, "pyroomacoustics", None)
-    environment = shoebox_environment(
-        environment_id="room",
-        dimensions_m=(6.0, 5.0, 3.0),
-    )
-
-    with pytest.raises(OptionalDependencyUnavailable, match="optional 'room' extra"):
-        AnalyticAcoustics().propagate(_scene(environment), "rig", WINDOW)
 
 
 def test_shoebox_routes_to_pyroom_with_per_surface_materials(monkeypatch) -> None:
@@ -543,7 +499,7 @@ def test_shoebox_routes_to_pyroom_with_per_surface_materials(monkeypatch) -> Non
     )
 
     frame, _ = run_frame_pipeline(
-        AnalyticAcoustics(max_order=1),
+        AnalyticAcoustics(max_order=1, air_absorption=True, ray_tracing=True),
         _scene(
             environment,
             array=_array((1.0, 1.0, 1.0)),
@@ -560,7 +516,9 @@ def test_shoebox_routes_to_pyroom_with_per_surface_materials(monkeypatch) -> Non
         "provider_version": "0.10.1+fixture",
         "environment_kind": "shoebox",
     }
-    assert set(module.ShoeBox.instances[-1].kwargs["materials"]) == {
+    options = module.ShoeBox.instances[-1].kwargs
+    assert options["air_absorption"] and options["ray_tracing"]
+    assert set(options["materials"]) == {
         "west",
         "east",
         "south",

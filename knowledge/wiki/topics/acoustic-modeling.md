@@ -1,139 +1,136 @@
-# Acoustic Modeling
+# Acoustic modeling
 
-## Microphone Geometry
+A microphone array receives a mixture. Propagation produces one waveform
+per microphone for a requested time window. [Perception](direction-estimation.md)
+then estimates activity and direction from those channels. Use the
+[signal contract](public-contracts-and-recording.md) for masks, units and
+separate supervision.
 
-Built-in local layouts are `mono`, `stereo_y`/`two_mic_y`, `quad_front`/`quad_cross`, and `tetrahedral`; arbitrary arrays can provide explicit microphone IDs and local positions.
+## Microphone geometry
 
-Named layouts use a positive finite spacing, with `tetrahedral` as the built-in rank-3 geometry that permits elevation estimation.
+Choose `mono`, `stereo_y` (alias `two_mic_y`), `quad_front` (alias
+`quad_cross`) or `tetrahedral` with a positive spacing. Custom arrays supply
+ordered microphone IDs and local XYZ positions in meters. The array pose
+maps these offsets into world space using its XYZW quaternion. Check
+[estimator requirements](direction-estimation.md#choose-an-estimator)
+before choosing spacing, geometry and sample rate. Stereo can leave two
+mirror bearings. Elevation requires rank-three geometry.
 
-World microphone positions are produced from the array XYZW orientation and its forward/right/up basis. Exactly two microphones are supported only by TDOA least-squares and require distinct XY positions. Least-squares with three or more microphones and all SRP-PHAT uses require at least three microphones whose centered XY coordinates have rank two. Four non-collinear microphones remain the recommended practical configuration for redundancy and robustness, not a mandatory minimum.
+## Choose a propagation model
 
-For two microphones, the public azimuth model returns every normalized, deduplicated bearing compatible with the measured delay in `candidate_bearing_deg`. The ordinary result has `estimated_bearing_deg`, `bearing_sector`, and elevation unset, confidence zero, and `ambiguity_class="ambiguous_front_back"`. Only a delay at the physical baseline endpoint, where the two candidates coincide, produces one unique bearing. Core accepts no contextual prior; assumptions such as “the source is in front” belong to downstream consumers.
+Set the scene's `AcousticEnvironmentSpec` or the TOML `[environment]` table.
+The analytic backend chooses its solver from the topology. Set solver
+options in `[audio.analytic_acoustics]` or the backend constructor.
 
-Three non-collinear microphones are the minimum geometry for a unique 360-degree azimuth estimate, not a guarantee against noise, reverberation, or spatial aliasing. Collinear arrays with three or more microphones fail explicitly instead of falling back to a linear-array model. Rank-three geometry is still required when elevation itself must be resolved.
+| Environment | Solver | Controls and limits |
+| --- | --- | --- |
+| `free_field` | `free_field_direct` | Direct propagation in Core. Order 0. |
+| `half_space` | `half_space_image_source` | A floor at local z = 0. Order 0 for direct sound, 1 for one material-dependent reflection. |
+| `shoebox` | `pyroom_shoebox` | Optional `room` extra. Six surfaces with individual absorption. |
+| `polygon_prism` | `pyroom_polygon_prism` | Optional `room` extra. Simple horizontal footprint, one wall per edge and a matching ceiling. |
+| `surface_set` or a prepared USD scene | [Geometry Acoustics](geometry-acoustics.md) | Analytic rejects this topology. Prepare a scene and configure the native providers separately. |
 
-## Fidelity Ladder
+Core reports `analytic_acoustics` at L2. The optional L3 Geometry backend
+requires configuration. Run `isaac-audio-sensors capabilities` in the target
+runtime to check dependencies. The frame reports the selected solver,
+provider and environment. For USD discovery and anchor resolution, see
+[Isaac Sim and Kit](isaac-sim-and-kit.md).
 
-The public ladder describes modeled behavior and missing physics; it is not a claim that simulation matches a physical room or microphone.
-
-L0 direct geometry is stable deterministic behavior internal to `analytic_acoustics`: it computes source distance, bearing, eight-sector labels, and analytical per-microphone relative RMS without requiring waveforms.
-
-L1 analytic TDOA is stable deterministic behavior internal to `analytic_acoustics`: it computes direct-path per-microphone delay, analytical amplitude diagnostics, first-order entity directivity, optional air absorption, self-noise floors, seeded stress controls, and ambiguity metadata without reverberation.
-
-L2 `analytic_acoustics` remains the default propagation backend. Its free-field and half-space solvers are deterministic Core capabilities; its shoebox and polygon-prism solvers use optional PyRoom. TDOA least-squares and SRP-PHAT are estimator choices rather than separate propagation backends.
-
-L3 includes the optional intermediate `geometry_acoustics` backend. Its complete advanced-realism domain remains unqualified; capability discovery requires explicit native scene configuration rather than assuming availability.
-
-L4 is experimental calibration tooling direction and does not claim automatic hardware calibration or sim-to-real transfer.
-
-The optional `geometry_acoustics` intermediate uses a prepared USD acoustic scene
-instead of Analytic's environment solver. Steam owns direct/planar transmission,
-PRA native image sources own specular paths, and common receiver-clock convolution
-produces the final mixture. Diffuse field and complete final pathing remain open;
-see [[experiments/geometry-acoustics-admission#Operational intermediate|the intermediate admission record]]
-for authoritative bounds and validation. It rejects precomputed `SourceOcclusion`.
-
-## Entity Directivity
-
-`AudioSourceSpec.directivity` is the sole source authority and `MicrophoneSpec.directivity` is the sole microphone authority. Both store the public `DirectivityPattern` enum. The exact supported families are `omni`, `cardioid`, `supercardioid`, and `figure_eight`; their first-order coefficients are respectively `1.0`, `0.5`, `0.37`, and `0.0` from one canonical Core table.
-
-Analytic and its Isaac Lab entity producer use `per_pair_direct_path`: source and microphone factors are evaluated from their resolved orientations and multiplied for each direct source/microphone pair. Unknown values and non-omni entities without the required orientation fail; there is no implicit omni fallback.
-
-Direct feature paths report the magnitude of that pair factor in RMS. Waveform paths apply its signed value to the complete PyRoom-convolved pair stem, so negative lobes invert waveform polarity while RMS remains magnitude-only. Analytic does not evaluate a separate angle for each reflection. Geometry instead evaluates source departure and microphone arrival angles separately for each native specular path.
-
-Directivity is not an audio effect. The removed `audio.effects.directivity` tables, pattern sets, and `frequency_points` have no v3 alias or parser. Former directivity frequency points are not migrated because they represented frequency response independently of angle. A maintained microphone response must be authored manually under `audio.effects.channel_response.<mic>.frequency_response`.
-
-## Gain and Asset Amplitude
-
-Every scalar nominal or delta `gain_db` is an amplitude gain using `10 ** (gain_db / 20)` and must convert to a positive finite linear value. Boolean, non-real, non-finite, overflowing, and underflow-to-zero inputs fail closed.
-
-Generated and file-backed source samples keep the amplitude encoded by the asset. Source nominal gain is applied exactly once after content selection and before propagation; `gain_db = 0` is unity and WAV input is never peak- or RMS-normalized automatically.
-
-The direct-feature order is asset reference, source nominal gain, source/microphone directivity magnitude, analytical `1/d` with the existing floor and optional air absorption, occlusion loss where supported, microphone nominal gain, optional TDOA gain-mismatch stress, then channel-response gain correction. The analytic waveform order is original samples, source nominal gain, continuous retarded propagation into direct `D` and indirect `R` stems, signed pair directivity, direct-only broadband or banded occlusion, `a * D + R` recombination, microphone nominal gain, channel-response processing, source summation, then noise/electronics. Closed analytic routes use PyRoom RIRs and never apply a second manual distance loss. An unattenuated pair uses the original full premix directly.
-
-Channel-response gain is a configured per-channel correction delta, TDOA gain mismatch is a seeded stress delta, and occlusion is a non-positive propagation-loss delta. Diagnostics keep them distinct from source and microphone nominal gains. Calibration-profile gain is stored data only and is never applied automatically.
-
-Cross-path validation concerns relative amplitude: a `+20*log10(2)` dB change yields a factor of two and the negative change yields one half. It does not require equal absolute RMS across feature and waveform paths and does not claim dB SPL.
-
-## Acoustic Environments and Room Acoustics
-
-`AcousticEnvironmentSpec` provides one world pose and canonical local `AcousticSurfaceSpec` values for `free_field`, `half_space`, `shoebox`, `polygon_prism`, and bounded non-empty `surface_set` topologies. Public builders validate surfaces, materials, complete poses, simple polygons, positive dimensions, and topology invariants; quaternion transforms map source and microphone points between world and environment coordinates.
-
-`AudioSceneSnapshot.environment` is mandatory for every backend. TOML likewise requires one `[environment]` table, with the `environment.surfaces` array of tables for `surface_set`; `[room]`, obsolete room keys, and missing environments fail explicitly.
-
-`AnalyticAcoustics` selects its solver only from environment topology. `free_field_direct` uses Core direct propagation; `half_space_image_source` optionally adds one material-aware local-floor reflection; `pyroom_shoebox` and `pyroom_polygon_prism` use lazy PyRoom construction with per-surface materials. Every route reports its solver ID, provider, and environment kind in signal diagnostics, which perception copies into the resulting frame.
-
-Reflection order, air absorption, and ray tracing remain solver settings supplied to backend construction or `[audio.analytic_acoustics]`, not environment properties. Free field requires order zero, half space accepts zero or one, and air absorption or ray tracing is available only on PyRoom routes. Source and microphone containment is environment-local and fail-closed with no clamping. A polygon prism is validated as a simple extruded footprint with exactly one wall per floor edge before room construction. The removed `[audio.room_acoustics]` table and legacy backend identifiers fail instead of selecting an alias.
-
-Isaac resolves the same Core contract from a manual environment, an explicit anchor, or marked USD candidates. Automatic discovery accepts marked shoebox volumes and half-space floors, tests every microphone with a 1 mm default tolerance, and fails on malformed or unresolved ambiguity; it never guesses from unmarked geometry. Kit uses the explicit `unconfigured`, `manual_free_field`, `anchor`, and `auto` modes and has no implicit shoebox fallback. `polygon_prism` and `surface_set` remain manual Python/TOML inputs until R10.
-
-The analytic backend schedules all active sources into one shared microphone mixture, preserves sample timing, and computes concise render, tail, effect-stage, and solver diagnostics on the exact-window block. Optional per-frame or continuous multichannel export is a separate block consumer.
-
-`AnalyticAcoustics` owns `prepare -> render -> effects -> signal block`, including scheduling, Doppler, gain, directivity, and effects. It neither writes waveforms nor assembles frames. The Plan 02.3 orchestrator passes the block to perception and optional recording; GCC/SRP estimation and source-conditioned observation construction are not backend responsibilities.
-
-The analytic model does not implement arbitrary geometry, `surface_set`, diffraction, connected rooms, a complete wave solver, calibrated materials, diffuse-field coherence, or production beamforming.
+Only closed analytic rooms accept air absorption and ray tracing. The
+supported PyRoomAcoustics provider computes impulse responses at the
+configured speed of sound. The SDK checks containment in local coordinates
+and verifies the room's sound speed. Invalid settings fail without silently
+dropping solver options. A stream can reuse up to four responses for
+unchanged geometry and solver settings. Source samples stay on the SDK
+clock, so reusing a response never replays an earlier emission.
 
 ## Motion and Doppler
 
-Source and array velocity may be authored or derived from pose history with explicit first-sample, stale-time, teleport, smoothing, and reset handling.
+The backend retains emission history across windows. A source can still
+be audible after it stops. Moving paths use the emission time implied by
+the changing travel distance. That delay produces Doppler. The separate
+`doppler_factor` helper estimates the frequency ratio at a pose.
 
-Propagation now uses one absolute emission/reception clock. Static paths retain the required convolution history; moving direct and specular paths sample retarded emission time, producing Doppler through the variable delay itself. Source stops retain in-flight arrivals and room tails. Isaac keeps the backend across captures, and Lab reference environments have independent propagation state.
+For moving closed rooms, a bracketed pose history can divide a capture
+into segments. Each segment refreshes geometry at the midpoint and uses
+the same response and direct-path calculation as an ordinary window.
+Free field and half space use one window with continuous motion. See
+[the clock decision](../decisions/continuous-acoustic-clock.md) for
+teleports, stale poses, interpolation, reset and late-field limits.
+[Lab entity acquisition](isaac-lab-integration.md) has its own motion
+approximation.
 
-Motion windows can still segment PyRoom visibility/material updates. Core free-field and half-space routes retain the existing rejection of more than one explicit segment, while evaluating continuous motion within each ordinary window. The analytical velocity ratio remains diagnostic; separate per-window Doppler resampling is removed.
+## Gain and asset amplitude
 
-See [[decisions/continuous-acoustic-clock|Continuous Acoustic Clock]] for library selection, clock/reset conventions, filter history, and approximations. Continuous received audio does not establish rapid DOA tracking: the maintained 16 kHz multisource localizer retains its measured temporal lag, documented in [[experiments/04-4-multisource-localization|04.4 Multisource Localization]].
+The acoustic signal path for each microphone is
 
-## Effects and Electronics
+```text
+source samples × source gain
+        ↓
+propagation and signed directivity
+        ↓
+direct sound × transmission + reflected sound
+        ↓
+microphone gain and channel response
+        ↓
+sum sources → noise and electronics → received samples
+```
 
-The channel-effects chain supports configured per-channel gain, fractional delay, polarity, frequency response, seeded noise streams, ambient coherence controls, clock jitter/drift, saturation/clipping, quantization, TPDF dither, and optional AGC. Entity directivity is resolved before this chain.
+Generated and file-backed samples retain their original scale. Amplitude
+gain is `10 ** (gain_db / 20)`, so about +6.02 dB doubles amplitude.
+Core direct propagation uses pressure proportional to `1 / (4πr)`.
+Closed rooms already include distance loss in their responses. Digital
+amplitude alone cannot establish sound pressure level.
 
-Effects default to identity; waveform-required effects reject metadata-only backends when an honest equivalent is unavailable.
+## Entity directivity
 
-Configuration normalization always rejects malformed mappings, unknown keys, invalid structural types, and non-finite values. Each effect domain owns its parsing and semantic checks behind the unchanged public parsing/validation facades; range and backend compatibility checks apply only to stages that can affect the selected computation.
+Set `AudioSourceSpec.directivity` and `MicrophoneSpec.directivity` separately.
+The first-order patterns use these coefficients in `a + (1 − a) cos θ`.
 
-Diagnostics retain applied settings and observable outputs so a consumer can distinguish generated stress from estimator behavior.
+| Pattern | a |
+| --- | ---: |
+| `omni` | 1 |
+| `cardioid` | 0.5 |
+| `supercardioid` | 0.37 |
+| `figure_eight` | 0 |
 
-## Occlusion and Materials
+A directional entity needs an orientation. Negative lobes invert polarity.
+For a stationary analytic pair, the direct-path angle weights the entire
+response. Moving image paths can evaluate direction at emission and reception.
+[Native geometry](geometry-acoustics.md) computes separate departure and
+arrival angles for specular paths. Author frequency-dependent microphone
+response under `audio.effects.channel_response.<mic>.frequency_response`.
 
-The Isaac layer raycasts each source-to-microphone direct path and derives broadband or octave-band transmission loss from authored values, nominal presets, or the explicit `unknown_material_loss_db` fallback. Optional `ias:acoustic_partition_id` groups fragmented collision prims under one whole-assembly curve; otherwise each prim path is an implicit partition. One curve is applied per partition, conflicting curves and exceeded hit limits fail closed, and sequential partitions add in dB without a fixed total-loss clamp. `SourceOcclusion` carries only exact per-microphone blocked and attenuation state plus optional aligned band rows. Model and partition-level material evidence live once under frame diagnostic `acoustics_state`; optional `debug_draw` traces retain transient geometry outside stable frames and datasets. Analytic waveform propagation applies loss exactly once to `D` and preserves `R`; the mass-parallel Lab path intentionally excludes occlusion. Obstacle loss has no source-obstacle-distance multiplier, and no blocked-map state is promoted into an observation.
+## Effects and electronics
 
-Environment-surface absorption may use measured provenance, but transmission presets remain nominal unless independently measured; the system does not claim diffraction, edge bending, thickness-derived transmission, or reflected-path occlusion.
+Effects default to identity. Channel response supports gain corrections,
+fractional delay, polarity and frequency response. The mixture stage
+supports seeded noise, ambient coherence, clock jitter and drift,
+saturation, clipping, quantization, TPDF dither and automatic gain control.
+Configuration parsing rejects unknown keys and nonfinite values. Each
+active stage checks its range and backend support. A saved calibration
+profile has no automatic effect on the signal.
 
-The direct-loss model is not a general live-geometry qualification. The 2026-09-09 audit confirms waveform attenuation and static spectral continuity but finds failures traversing solid PhysX colliders; see [[implementation_phases/r8-analytic-acoustics-backend#Pre-07.2 Follow-up — Live Occlusion Correctness|the pending correction]]. Loss changes are currently applied per capture window; a changing gain can introduce an abrupt transition, and no complete physical moving-edge or audible-click qualification follows. Geometry-driven direct/indirect transitions belong to [[implementation_phases/r10-geometry-acoustics-integration|Phase 08]], while useful effect ranges and transfer belong to [[implementation_phases/09-practical-realism-and-randomization|Phase 09]]. Low mixture RMS alone identifies neither an obstacle nor an unreliable bearing.
+## Occlusion and materials
 
-## DOA and Confidence
+For analytic sensors in Isaac Sim, PhysX queries the direct segment from
+each source to each microphone. Authored losses, nominal presets or
+`unknown_material_loss_db` supply broadband or banded attenuation. Use
+`ias:acoustic_partition_id` to group fragments of one partition. Otherwise
+each prim path counts separately. One curve applies per partition and
+sequential losses add in dB. Conflicting curves and incomplete queries
+fail capture. The [live correction](../implementation_phases/r8-analytic-acoustics-backend.md#pre-072-follow-up--live-occlusion-correctness)
+covers solid-collider traversal and duplicate hits.
 
-Bearings are normalized to `[0, 360)` and map to eight half-open 45-degree sectors with wraparound centered on array forward.
+`SourceOcclusion` carries per-microphone blocked state and losses. Material
+evidence belongs in `acoustics_state`. Apply the loss only to direct sound.
+A change between windows can produce an abrupt level transition. Reflected
+obstruction, diffraction and thickness-dependent transmission fall outside
+this model. The CUDA free-field entity path excludes occlusion. Geometry
+owns its own transmission and rejects precomputed analytic losses.
 
-Planar arrays report azimuth. Rank-3 arrays at 16 kHz can estimate elevation.
-Stereo delay can leave two possible bearings. The [direction guide](direction-estimation.md)
-maps geometry and rate to the available estimators and explains how to test
-overlap, motion and interference suppression.
-
-The single-event least-squares estimator combines residual error with median
-GCC peak strength. PyRoom SRP uses normalized coherent excess and grid
-contrast. The standard sparse fit leaves confidence unavailable. Adaptive
-localization reports [recent spatial support](public-contracts-and-recording.md#adaptive-event-support).
-Treat each score on its own scale.
-
-## Interpretation Limits
-
-Deterministic correctness, GPU execution, plausible waveforms, and agreement between backends do not prove physical fidelity.
-
-R10 targets robot-audition fidelity in a declared operating domain, prioritizing
-AV attention/search and then complementary mobile robot audition. Approximate
-geometry updates and statistical reverberation are acceptable only when they
-preserve essential physical cues and stay within task-specific error budgets.
-Exact late-path phase or a failed extreme dynamic control is not by itself a
-global admission criterion. Conversely, apparently better localization from an
-unphysical artifact is not fidelity evidence. The active requirements and
-materiality protocol belong to [[decisions/robot-audition-fidelity|R10's scope decision]].
-
-Real hardware claims require measured array geometry and response, controlled recordings, calibrated references, and a separate sim-to-real validation protocol.
-
-## Native-band material preparation
-
-The shared material catalog preserves source bands and independent coefficient-family
-provenance. Defaults/inferred associations are not measured asset calibration.
-[[topics/geometry-acoustics#Scene and materials|Geometry Acoustics]] owns USD precedence,
-scattering presets, native frequency conversion, proxies and transmission limits.
+See [materials and scene preparation](geometry-acoustics.md#scene-and-materials)
+for source bands, scattering and proxy geometry. Measured absorption does
+not imply measured transmission. Use the [fidelity criteria](../decisions/robot-audition-fidelity.md)
+and [physical comparisons](../experiments/physical-signal-comparison.md)
+when interpreting simulations.

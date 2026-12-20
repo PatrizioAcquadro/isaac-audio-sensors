@@ -50,7 +50,7 @@ def test_batched_file_reads_keep_independent_clocks_and_refresh_after_batch(
 
     def load(path, *, sample_rate_hz):
         loads.append((path, sample_rate_hz))
-        return np.arange(10.0) + len(loads), str(path)
+        return np.arange(10.0) + len(loads)
 
     monkeypatch.setattr(signals, "_load_public_waveform", load)
     emitter = source("tone", audio_asset_path="probe.wav")

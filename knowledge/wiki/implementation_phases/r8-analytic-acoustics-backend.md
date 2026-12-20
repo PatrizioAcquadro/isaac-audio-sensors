@@ -86,10 +86,17 @@ Sub-window moving edges,
 arbitrary instancing, reflected obstruction and robot-housing acoustics remain
 unqualified. General perceptual misses/extras are not solved by correct attenuation.
 
+## Version notes
+
+The shared [room renderer](../topics/acoustic-modeling.md#motion-and-doppler)
+now handles ordinary and segmented captures. PyRoom supplies impulse
+responses under the requested settings. The SDK schedules emissions and
+uses the same clock for direct and reflected arrivals.
+
 ## Artifacts
 
-Original host, optional-room, actual RTX Sim/Lab/Kit, downstream and clean-source archive gates passed. Later evidence is summarized below; current algorithms/limits are in [[topics/acoustic-modeling|Acoustic Modeling]].
+Original host, optional-room, actual RTX Sim/Lab/Kit, downstream and clean-source archive gates passed. See [Acoustic modeling](../topics/acoustic-modeling.md) for the current limits.
 
 ## Files
 
-`src/isaac_audio_sensors/core/backends/analytic.py`, `core/backends/_analytic/`, `isaac/occlusion.py`.
+`src/isaac_audio_sensors/core/backends/analytic.py`, `src/isaac_audio_sensors/core/backends/_analytic/`, `src/isaac_audio_sensors/isaac/occlusion.py`.

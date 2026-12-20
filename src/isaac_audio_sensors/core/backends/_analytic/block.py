@@ -64,7 +64,12 @@ def assemble_signal_block(
             "environment_kind": prepared.scene.environment.kind,
         },
     }
-    effect_stages = tuple(sorted(rendered.effect_diagnostics))
+    stages = set(rendered.effect_diagnostics)
+    if prepared.active:
+        stages.update(
+            ("directivity", "source_nominal_gain_db", "microphone_nominal_gain_db")
+        )
+    effect_stages = tuple(sorted(stages))
     if effect_stages:
         diagnostics["effect_stages"] = effect_stages
     if prepared.segments_per_window > 1:

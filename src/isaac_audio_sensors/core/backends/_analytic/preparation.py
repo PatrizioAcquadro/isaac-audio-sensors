@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
-from isaac_audio_sensors.core.directivity import microphone_world_orientation
+from isaac_audio_sensors.core.directivity import (
+    microphone_world_orientation,
+    pair_directivity_gain,
+)
 from isaac_audio_sensors.core.effects.config import EffectsConfig
 from isaac_audio_sensors.core.effects.validation import (
     UnsupportedEffectError,
@@ -25,6 +27,7 @@ from isaac_audio_sensors.core.types import (
     AudioSourceSpec,
     AudioTimeWindow,
     MicrophoneArraySpec,
+    MicrophoneSpec,
 )
 
 
@@ -49,8 +52,17 @@ class PreparedRoomFrame:
     ray_tracing: bool
     microphone_positions_world: dict[str, Vector3]
     segments_per_window: int
-    segment_factor_rows: tuple[dict[str, float], ...]
-    per_surface_materials: bool
+
+    def directivity_gain(self, source: AudioSourceSpec, mic: MicrophoneSpec) -> float:
+        """Stationary direct-path gain at this receiver pose."""
+        return pair_directivity_gain(
+            source_pattern=source.directivity,
+            microphone_pattern=mic.directivity,
+            source_position_world=source.position_world,
+            source_orientation_world_xyzw=source.orientation_world_quat,
+            microphone_position_world=self.microphone_positions_world[mic.mic_id],
+            microphone_orientation_world_xyzw=self.microphone_orientations[mic.mic_id],
+        )
 
 
 def prepare_room_frame(
@@ -65,24 +77,10 @@ def prepare_room_frame(
     air_absorption: bool,
     ray_tracing: bool,
     window_motion: WindowMotionPlan | None,
-    import_pyroomacoustics: Callable[[], Any],
-    allowed_environment_kinds: tuple[str, ...] = ("shoebox",),
-    per_surface_materials: bool = False,
+    pra: Any,
 ) -> PreparedRoomFrame:
     """Validate one capture window and normalize its shared frame state."""
 
-    if scene.environment is None:
-        raise ValueError(f"{backend_id} requires scene.environment to be configured.")
-    if scene.environment.kind not in allowed_environment_kinds:
-        if allowed_environment_kinds != ("shoebox",):
-            raise ValueError(
-                f"{backend_id} does not support environment.kind="
-                f"{scene.environment.kind!r}."
-            )
-        raise ValueError(
-            f"{backend_id} requires environment.kind='shoebox'; "
-            f"received {scene.environment.kind!r}."
-        )
     segments_per_window = effects.motion.segments_per_window
     if segments_per_window > 1 and window_motion is None:
         raise UnsupportedEffectError(
@@ -115,7 +113,7 @@ def prepare_room_frame(
             round((time_window.end_time_s - time_window.start_time_s) * sample_rate_hz)
         ),
     )
-    if effects != EffectsConfig() or effects.motion.segments_per_window != 1:
+    if effects != EffectsConfig():
         validate_effects_config(
             effects,
             microphone_orders=(mic_ids,),
@@ -135,7 +133,6 @@ def prepare_room_frame(
             raise UnsupportedEffectError(
                 "window-motion plan disagrees with the configured capture window"
             )
-    pra = import_pyroomacoustics()
     active = tuple(
         sorted(
             (
@@ -145,11 +142,6 @@ def prepare_room_frame(
             ),
             key=lambda source: (source.start_time_s, source.source_id),
         )
-    )
-    segment_factor_rows = (
-        tuple({} for _ in window_motion.segments)
-        if segments_per_window > 1 and window_motion is not None
-        else ()
     )
     return PreparedRoomFrame(
         scene=scene,
@@ -169,8 +161,6 @@ def prepare_room_frame(
         ray_tracing=ray_tracing,
         microphone_positions_world=microphone_world_positions(sensor),
         segments_per_window=segments_per_window,
-        segment_factor_rows=segment_factor_rows,
-        per_surface_materials=per_surface_materials,
     )
 
 

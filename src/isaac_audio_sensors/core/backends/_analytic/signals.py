@@ -39,6 +39,8 @@ def convolve_emission(
     count = max(
         1, round((time_window.end_time_s - time_window.start_time_s) * sample_rate_hz)
     )
+    if not len(impulse):
+        return np.zeros(count)
     first = max(0, start - len(impulse) + 1)
     emission = _scheduled_window_signal(
         source,
@@ -50,7 +52,9 @@ def convolve_emission(
         sample_rate_hz=sample_rate_hz,
     ).signal
     # Include silence after emission ends; arrivals can still be in flight.
-    emission = np.pad(emission, (0, max(0, start + count - first - len(emission))))
+    missing = start + count - first - len(emission)
+    if missing > 0:
+        emission = np.pad(emission, (0, missing))
     taps = np.flatnonzero(impulse)
     if len(taps) < 16:
         output = np.zeros(count)
@@ -76,9 +80,6 @@ class _ScheduledSignal:
     """One source's window-relative signal with sample-accurate scheduling."""
 
     signal: np.ndarray
-    mode: str
-    start_offset_samples: int
-    content_sample_count: int
     emission_rms: float
 
 
@@ -136,7 +137,7 @@ def _scheduled_window_signal(
         "generated://"
     ):
         load = _batch_loader.get() or _load_public_waveform
-        base, mode = load(
+        base = load(
             Path(source.audio_asset_path),
             sample_rate_hz=sample_rate_hz,
         )
@@ -169,9 +170,6 @@ def _scheduled_window_signal(
     emitted = signal[:window_samples]
     return _ScheduledSignal(
         signal=signal,
-        mode=mode,
-        start_offset_samples=start_offset_samples,
-        content_sample_count=content_samples,
         emission_rms=float(np.sqrt(np.sum(emitted * emitted) / window_samples)),
     )
 
@@ -299,7 +297,7 @@ def _load_public_waveform(
     path: Path,
     *,
     sample_rate_hz: int,
-) -> tuple[np.ndarray, str]:
+) -> np.ndarray:
     if path.is_absolute() or ".." in path.parts:
         raise ValueError("audio_asset_path must be a relative public package path.")
     resolved = path.resolve()
@@ -312,9 +310,7 @@ def _load_public_waveform(
     if not path.exists():
         raise ValueError(f"Audio asset {str(path)!r} does not exist.")
     stat = resolved.stat()
-    return _decoded_waveform(
-        resolved, sample_rate_hz, stat.st_mtime_ns, stat.st_size
-    ), f"file:{path}"
+    return _decoded_waveform(resolved, sample_rate_hz, stat.st_mtime_ns, stat.st_size)
 
 
 @lru_cache(maxsize=16)

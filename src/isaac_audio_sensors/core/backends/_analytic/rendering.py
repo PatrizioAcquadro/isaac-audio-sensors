@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 import numpy as np
@@ -12,7 +12,6 @@ from isaac_audio_sensors.core.acoustics.environments import (
 )
 from isaac_audio_sensors.core.acoustics.materials import (
     MATERIAL_BAND_CENTERS_HZ,
-    MaterialResolution,
     resolve_material_coefficients,
 )
 from isaac_audio_sensors.core.acoustics.occlusion import (
@@ -27,14 +26,8 @@ from isaac_audio_sensors.core.backends._analytic.preparation import (
     PreparedRoomFrame,
 )
 from isaac_audio_sensors.core.backends._analytic.signals import (
-    _scheduled_window_signal,
     _ScheduledSignal,
     convolve_emission,
-)
-from isaac_audio_sensors.core.directivity import (
-    DIRECTIVITY_MODE,
-    microphone_world_orientation,
-    pair_directivity_gain,
 )
 from isaac_audio_sensors.core.effects.chain import ChannelEffectsChain
 from isaac_audio_sensors.core.effects.config import EffectsConfig
@@ -45,7 +38,6 @@ from isaac_audio_sensors.core.microphone_array import (
 from isaac_audio_sensors.core.motion import (
     WindowMotionPlan,
 )
-from isaac_audio_sensors.core.motion.doppler import source_doppler_factor
 from isaac_audio_sensors.core.types import (
     AcousticEnvironmentSpec,
     AudioSourceSpec,
@@ -56,309 +48,184 @@ from isaac_audio_sensors.core.types import (
 BAND_FILTER_HALF_SAMPLES = 8192
 
 
-@dataclass(frozen=True, slots=True)
-class _PiecewiseRoomResult:
-    premix: np.ndarray
-    direct_premix: np.ndarray | None
-    indirect_premix: np.ndarray | None
-    scheduled: tuple[_ScheduledSignal, ...]
-    last_room: Any
-    source_environment_positions: dict[str, tuple[float, float, float]]
-    microphone_environment_positions: dict[str, tuple[float, float, float]]
-    doppler_factor_by_segment: tuple[dict[str, float], ...]
-
-
 @dataclass(slots=True)
 class RenderedRoom:
-    """Rendered stems and mutable effect state for one prepared room frame."""
+    """Per-source stems and final microphone mixture for one receiver window."""
 
-    room: Any | None
-    scheduled: tuple[_ScheduledSignal, ...]
-    doppler_factors: dict[str, float]
     premix: np.ndarray
-    direct_premix: np.ndarray | None
-    indirect_premix: np.ndarray | None
     mixture: np.ndarray
-    source_environment_positions: dict[str, tuple[float, float, float]]
-    microphone_environment_positions: dict[str, tuple[float, float, float]]
-    effect_diagnostics: dict[str, Any]
-    segment_factor_rows: tuple[dict[str, float], ...]
+    direct_premix: np.ndarray | None = None
+    indirect_premix: np.ndarray | None = None
+    tail_samples: int = 0
+    scheduled: tuple[_ScheduledSignal, ...] = ()
+    effect_diagnostics: dict[str, Any] = field(default_factory=dict)
     discontinuity: bool = False
+
+    @classmethod
+    def empty(cls, prepared: PreparedRoomFrame) -> RenderedRoom:
+        shape = (len(prepared.mic_ids), prepared.window_sample_count)
+        premix = np.zeros((len(prepared.active), *shape))
+        result = cls(premix=premix, mixture=np.zeros(shape))
+        if prepared.scene.occlusion:
+            result.direct_premix = np.zeros_like(premix)
+            result.indirect_premix = np.zeros_like(premix)
+        return result
 
 
 def render_room(
     prepared: PreparedRoomFrame,
     *,
-    effects: EffectsConfig,
     speed_of_sound_mps: float,
     window_motion: WindowMotionPlan | None,
-    split_stems: bool = False,
-    trajectories: dict | None = None,
-    room_cache: dict | None = None,
+    trajectories: dict,
+    room_cache: dict,
 ) -> RenderedRoom:
-    """Render continuous arrivals for every retained source stem."""
+    """Refresh geometry per segment while keeping one absolute emission clock."""
 
-    mixture = np.zeros(
-        (len(prepared.mic_ids), prepared.window_sample_count),
-        dtype=float,
-    )
-    if not prepared.active:
-        return RenderedRoom(
-            room=None,
-            scheduled=(),
-            doppler_factors={},
-            premix=np.zeros(
-                (0, len(prepared.mic_ids), prepared.window_sample_count),
-                dtype=float,
-            ),
-            direct_premix=np.zeros(
-                (0, len(prepared.mic_ids), prepared.window_sample_count),
-                dtype=float,
-            ),
-            indirect_premix=np.zeros(
-                (0, len(prepared.mic_ids), prepared.window_sample_count),
-                dtype=float,
-            ),
-            mixture=mixture,
-            source_environment_positions={},
-            microphone_environment_positions={},
-            effect_diagnostics={},
-            segment_factor_rows=prepared.segment_factor_rows,
+    if prepared.segments_per_window == 1:
+        moving = any(
+            moving_pair(trajectories, source.source_id, prepared.sensor.array_id)
+            for source in prepared.active
+        )
+        return _render_room_window(
+            prepared, speed_of_sound_mps, trajectories if moving else None, room_cache
         )
 
-    effect_diagnostics: dict[str, Any] = {}
-    moving = trajectories is not None and any(
-        moving_pair(trajectories, s.source_id, prepared.sensor.array_id)
-        for s in prepared.active
-    )
-    skip_directivity = (
-        frozenset(s.source_id for s in prepared.active) if moving else frozenset()
-    )
-    if prepared.segments_per_window > 1:
-        assert window_motion is not None
-        piecewise = _simulate_piecewise_room(
-            pra=prepared.pra,
-            environment=prepared.scene.environment,
-            active=prepared.active,
-            sensor=prepared.sensor,
-            time_window=prepared.time_window,
-            plan=window_motion,
-            speed_of_sound_mps=speed_of_sound_mps,
-            max_order=prepared.max_order,
-            air_absorption=prepared.air_absorption,
-            ray_tracing=prepared.ray_tracing,
-            per_surface_materials=prepared.per_surface_materials,
-            split_stems=split_stems,
-            trajectories=trajectories,
+    assert window_motion is not None
+    result = RenderedRoom.empty(prepared)
+    window = prepared.time_window
+    for index, segment in enumerate(window_motion.segments):
+        # The outer segments also cover the guard samples for channel filters.
+        start = window.start_time_s if index == 0 else segment.start_time_s
+        end = (
+            window.end_time_s
+            if index == prepared.segments_per_window - 1
+            else segment.end_time_s
         )
-        room = piecewise.last_room
-        scheduled = piecewise.scheduled
-        doppler_factors: dict[str, float] = {}
-        premix = piecewise.premix
-        direct_premix = piecewise.direct_premix
-        indirect_premix = piecewise.indirect_premix
-        source_environment_positions = piecewise.source_environment_positions
-        microphone_environment_positions = piecewise.microphone_environment_positions
-        segment_factor_rows = piecewise.doppler_factor_by_segment
-    else:
-        room = _build_pyroom_room(
-            pra=prepared.pra,
-            environment=prepared.scene.environment,
-            sample_rate_hz=prepared.sample_rate_hz,
-            speed_of_sound_mps=speed_of_sound_mps,
-            max_order=prepared.max_order,
-            air_absorption=prepared.air_absorption,
-            ray_tracing=prepared.ray_tracing,
-            per_surface_materials=prepared.per_surface_materials,
+        array_motion = segment.entities[prepared.sensor.array_id]
+        sensor = replace(
+            prepared.sensor, position_world=array_motion.midpoint_position_world_m
         )
-        source_positions = {
-            f"source:{source.source_id}": source.position_world
-            for source in prepared.active
-        }
-        microphone_positions = {
-            f"mic:{mic_id}": position
-            for mic_id, position in prepared.microphone_positions_world.items()
-        }
-        environment_positions = _world_to_environment_positions(
-            environment=prepared.scene.environment,
-            positions={**source_positions, **microphone_positions},
-            room=room,
-        )
-        source_environment_positions = {
-            source.source_id: environment_positions[f"source:{source.source_id}"]
-            for source in prepared.active
-        }
-        microphone_environment_positions = {
-            mic_id: environment_positions[f"mic:{mic_id}"]
-            for mic_id in prepared.mic_ids
-        }
-        scheduled_list: list[_ScheduledSignal] = []
-        doppler_factors = {}
-        for source in prepared.active:
-            signal = _scheduled_window_signal(
+        sources = tuple(
+            replace(
                 source,
-                time_window=prepared.time_window,
-                sample_rate_hz=prepared.sample_rate_hz,
+                position_world=motion.midpoint_position_world_m,
+                velocity_world_mps=motion.velocity_world_mps,
             )
-            factor = source_doppler_factor(
-                source,
-                prepared.sensor,
-                speed_of_sound_mps=speed_of_sound_mps,
-            )
-            if factor is None and effects.motion.derive_velocity_from_poses:
-                factor = 1.0
-            if factor is not None:
-                doppler_factors[source.source_id] = factor
-            scheduled_list.append(signal)
-            room.add_source(
-                source_environment_positions[source.source_id],
-                signal=signal.signal,
-            )
-        scheduled = tuple(scheduled_list)
-        mic_matrix = np.asarray(
-            [microphone_environment_positions[mic_id] for mic_id in prepared.mic_ids],
-            dtype=float,
-        ).T
-        _add_microphone_array(
-            prepared.pra,
-            room,
-            mic_matrix,
-            sample_rate_hz=prepared.sample_rate_hz,
+            if (motion := segment.entities.get(source.source_id)) is not None
+            else source
+            for source in prepared.active
         )
-        cache_key = (
-            repr(prepared.scene.environment),
-            prepared.sample_rate_hz,
-            prepared.max_order,
+        offset = round((start - window.start_time_s) * prepared.sample_rate_hz)
+        frame = replace(
+            prepared,
+            sensor=sensor,
+            active=sources,
+            nominal_window_start_sample=prepared.nominal_window_start_sample + offset,
+            window_sample_count=round((end - start) * prepared.sample_rate_hz),
+            time_window=replace(window, start_time_s=start, end_time_s=end),
+            microphone_positions_world=microphone_world_positions(sensor),
+        )
+        part = _render_room_window(frame, speed_of_sound_mps, trajectories, None)
+        span = slice(offset, offset + frame.window_sample_count)
+        result.premix[:, :, span] += part.premix
+        if result.direct_premix is not None:
+            result.direct_premix[:, :, span] += part.direct_premix
+            result.indirect_premix[:, :, span] += part.indirect_premix
+        result.tail_samples = part.tail_samples
+    return result
+
+
+def _render_room_window(
+    prepared: PreparedRoomFrame,
+    speed_of_sound_mps: float,
+    trajectories: dict | None,
+    cache: dict | None,
+) -> RenderedRoom:
+    """Use the same room and clock for the mixture and its direct-path control."""
+
+    environment = prepared.scene.environment
+    sensor = prepared.sensor
+    sources = prepared.active
+    rate = prepared.sample_rate_hz
+    pra = prepared.pra
+    positions = {
+        **{f"source:{s.source_id}": s.position_world for s in sources},
+        **{f"mic:{k}": v for k, v in prepared.microphone_positions_world.items()},
+    }
+
+    def response(order: int, ray_tracing: bool):
+        key = (
+            repr(environment),
+            rate,
+            speed_of_sound_mps,
+            order,
             prepared.air_absorption,
-            prepared.ray_tracing,
-            tuple(source_environment_positions.values()),
-            tuple(microphone_environment_positions.values()),
+            ray_tracing,
+            tuple(positions.items()),
         )
-        room = _cached_room(room, room_cache, cache_key)
-        full_raw = _simulate_premix(
+        if cache is not None and key in cache:
+            return cache[key]
+        room = _build_pyroom_room(
+            pra=pra,
+            environment=environment,
+            sample_rate_hz=rate,
+            speed_of_sound_mps=speed_of_sound_mps,
+            max_order=order,
+            air_absorption=prepared.air_absorption,
+            ray_tracing=ray_tracing,
+        )
+        local = _world_to_environment_positions(
+            environment=environment, positions=positions, room=room
+        )
+        # PyRoom supplies impulse responses. The SDK owns emission and convolution.
+        for source in sources:
+            room.add_source(local[f"source:{source.source_id}"])
+        mics = np.asarray([local[f"mic:{mid}"] for mid in prepared.mic_ids]).T
+        room.add_microphone_array(pra.MicrophoneArray(mics, fs=rate))
+        room.compute_rir()
+        if cache is not None:
+            cache[key] = room
+            if len(cache) > 4:
+                del cache[next(iter(cache))]
+        return room
+
+    def simulate(room):
+        return _simulate_premix(
             room,
-            source_count=len(prepared.active),
-            mic_count=len(prepared.mic_ids),
-            sources=prepared.active,
+            sources=sources,
+            sensor=sensor,
             time_window=prepared.time_window,
-            sample_rate_hz=prepared.sample_rate_hz,
-            motion=(
-                trajectories,
-                prepared.sensor,
-                prepared.scene.environment,
-                speed_of_sound_mps,
-            )
-            if moving
-            else None,
+            trajectories=trajectories,
+            environment=environment,
+            speed_of_sound_mps=speed_of_sound_mps,
         )
-        premix = _apply_entity_directivity_to_premix(
-            full_raw,
-            active=prepared.active,
-            sensor=prepared.sensor,
-            microphone_positions_world=prepared.microphone_positions_world,
-            skip_sources=skip_directivity,
-        )
-        direct_premix: np.ndarray | None = None
-        indirect_premix: np.ndarray | None = None
-        if split_stems:
-            if prepared.max_order == 0 and not prepared.ray_tracing:
-                direct_raw = full_raw.copy()
-                indirect_raw = np.zeros_like(full_raw)
-            else:
-                direct_room = _build_pyroom_room(
-                    pra=prepared.pra,
-                    environment=prepared.scene.environment,
-                    sample_rate_hz=prepared.sample_rate_hz,
-                    speed_of_sound_mps=speed_of_sound_mps,
-                    max_order=0,
-                    air_absorption=prepared.air_absorption,
-                    ray_tracing=False,
-                    per_surface_materials=prepared.per_surface_materials,
-                )
-                for source, signal in zip(prepared.active, scheduled, strict=True):
-                    direct_room.add_source(
-                        source_environment_positions[source.source_id],
-                        signal=signal.signal,
-                    )
-                _add_microphone_array(
-                    prepared.pra,
-                    direct_room,
-                    mic_matrix,
-                    sample_rate_hz=prepared.sample_rate_hz,
-                )
-                direct_key = (
-                    repr(prepared.scene.environment),
-                    prepared.sample_rate_hz,
-                    0,
-                    prepared.air_absorption,
-                    False,
-                    tuple(source_environment_positions.values()),
-                    tuple(microphone_environment_positions.values()),
-                )
-                direct_room = _cached_room(direct_room, room_cache, direct_key)
-                direct_raw = _simulate_premix(
-                    direct_room,
-                    source_count=len(prepared.active),
-                    mic_count=len(prepared.mic_ids),
-                    sources=prepared.active,
-                    time_window=prepared.time_window,
-                    sample_rate_hz=prepared.sample_rate_hz,
-                    motion=(
-                        trajectories,
-                        prepared.sensor,
-                        prepared.scene.environment,
-                        speed_of_sound_mps,
-                    )
-                    if moving
-                    else None,
-                )
-                full_raw, direct_raw = _align_premixes(full_raw, direct_raw)
-                indirect_raw = full_raw - direct_raw
-                premix = _pad_premix(premix, full_raw.shape[2])
-            direct_premix = _apply_entity_directivity_to_premix(
-                direct_raw,
-                active=prepared.active,
-                sensor=prepared.sensor,
-                microphone_positions_world=prepared.microphone_positions_world,
-                skip_sources=skip_directivity,
-            )
-            indirect_premix = _apply_entity_directivity_to_premix(
-                indirect_raw,
-                active=prepared.active,
-                sensor=prepared.sensor,
-                microphone_positions_world=prepared.microphone_positions_world,
-                skip_sources=skip_directivity,
-            )
-        segment_factor_rows = prepared.segment_factor_rows
-    effect_diagnostics["directivity"] = {
-        "mode": DIRECTIVITY_MODE,
-        "source_pattern": {
-            source.source_id: source.directivity.value for source in prepared.active
-        },
-        "microphone_patterns": {
-            microphone.mic_id: microphone.directivity.value
-            for microphone in prepared.sensor.microphones
-        },
-    }
-    effect_diagnostics["source_nominal_gain_db"] = {
-        source.source_id: source.gain_db for source in prepared.active
-    }
-    effect_diagnostics["microphone_nominal_gain_db"] = {
-        microphone.mic_id: microphone.gain_db
-        for microphone in prepared.sensor.microphones
-    }
+
+    room = response(prepared.max_order, prepared.ray_tracing)
+    full = simulate(room)
+    direct = indirect = None
+    if prepared.scene.occlusion:
+        if prepared.max_order or prepared.ray_tracing:
+            direct = simulate(response(0, False))
+            indirect = full - direct
+        else:
+            direct = full.copy()
+            indirect = np.zeros_like(full)
+    if trajectories is None:
+        # Moving paths already include directivity at the retarded source pose.
+        for si, source in enumerate(sources):
+            for mi, mic in enumerate(sensor.microphones):
+                gain = prepared.directivity_gain(source, mic)
+                full[si, mi] *= gain
+                if direct is not None:
+                    direct[si, mi] *= gain
+                    indirect[si, mi] *= gain
     return RenderedRoom(
-        room=room,
-        scheduled=scheduled,
-        doppler_factors=doppler_factors,
-        premix=premix,
-        direct_premix=direct_premix,
-        indirect_premix=indirect_premix,
-        mixture=mixture,
-        source_environment_positions=source_environment_positions,
-        microphone_environment_positions=microphone_environment_positions,
-        effect_diagnostics=effect_diagnostics,
-        segment_factor_rows=segment_factor_rows,
+        premix=full,
+        direct_premix=direct,
+        indirect_premix=indirect,
+        mixture=np.zeros(full.shape[1:]),
+        tail_samples=max(len(ir) for row in room.rir for ir in row),
     )
 
 
@@ -474,387 +341,39 @@ def apply_room_effects(
             rendered.effect_diagnostics.update(diagnostics)
 
 
-def _simulate_piecewise_room(
-    *,
-    pra: Any,
-    environment: AcousticEnvironmentSpec,
-    active: tuple[AudioSourceSpec, ...],
-    sensor: MicrophoneArraySpec,
-    time_window: AudioTimeWindow,
-    plan: WindowMotionPlan,
-    speed_of_sound_mps: float,
-    max_order: int,
-    air_absorption: bool,
-    ray_tracing: bool,
-    per_surface_materials: bool = False,
-    split_stems: bool = False,
-    trajectories: dict | None = None,
-) -> _PiecewiseRoomResult:
-    """Refresh path visibility/materials per segment on one emission clock."""
-
-    mic_ids = tuple(microphone.mic_id for microphone in sensor.microphones)
-    scheduled = tuple(
-        _scheduled_window_signal(
-            source,
-            time_window=time_window,
-            sample_rate_hz=sensor.sample_rate_hz,
-        )
-        for source in active
-    )
-
-    def segment_source(source, segment):
-        motion = segment.entities.get(source.source_id)
-        if motion is None:
-            return source
-        return replace(
-            source,
-            position_world=motion.midpoint_position_world_m,
-            velocity_world_mps=motion.velocity_world_mps,
-        )
-
-    factor_rows: list[dict[str, float]] = []
-    for segment in plan.segments:
-        array_motion = segment.entities[sensor.array_id]
-        segment_sensor = replace(
-            sensor,
-            position_world=array_motion.midpoint_position_world_m,
-            velocity_world_mps=array_motion.velocity_world_mps,
-        )
-        row: dict[str, float] = {}
-        for source in active:
-            source_motion = segment.entities.get(source.source_id)
-            current_source = segment_source(source, segment)
-            if (
-                source_motion is not None
-                and source_motion.velocity_source.startswith("none:")
-            ) or array_motion.velocity_source.startswith("none:"):
-                factor = 1.0
-            else:
-                factor = source_doppler_factor(
-                    current_source,
-                    segment_sensor,
-                    speed_of_sound_mps=speed_of_sound_mps,
-                )
-                if factor is None:
-                    factor = 1.0
-            row[source.source_id] = factor
-        factor_rows.append(row)
-
-    assembled = np.zeros(
-        (
-            len(active),
-            len(mic_ids),
-            round(
-                (time_window.end_time_s - time_window.start_time_s)
-                * plan.sample_rate_hz
-            ),
-        ),
-        dtype=float,
-    )
-    assembled_direct = np.zeros_like(assembled) if split_stems else None
-    assembled_indirect = np.zeros_like(assembled) if split_stems else None
-    last_room: Any = None
-    last_source_environment: dict[str, tuple[float, float, float]] = {}
-    last_mic_environment: dict[str, tuple[float, float, float]] = {}
-    for segment_index, segment in enumerate(plan.segments):
-        segment_start = (
-            time_window.start_time_s if segment_index == 0 else segment.start_time_s
-        )
-        segment_end = (
-            time_window.end_time_s
-            if segment_index == len(plan.segments) - 1
-            else segment.end_time_s
-        )
-        output_start = round(
-            (segment_start - time_window.start_time_s) * plan.sample_rate_hz
-        )
-        array_position = segment.entities[sensor.array_id].midpoint_position_world_m
-        segment_sensor = replace(sensor, position_world=array_position)
-        mic_world = microphone_world_positions(segment_sensor)
-        segment_sources = tuple(segment_source(source, segment) for source in active)
-        source_positions = {
-            f"source:{source.source_id}": source.position_world
-            for source in segment_sources
-        }
-        microphone_positions = {
-            f"mic:{mic_id}": position for mic_id, position in mic_world.items()
-        }
-        room = _build_pyroom_room(
-            pra=pra,
-            environment=environment,
-            sample_rate_hz=plan.sample_rate_hz,
-            speed_of_sound_mps=speed_of_sound_mps,
-            max_order=max_order,
-            air_absorption=air_absorption,
-            ray_tracing=ray_tracing,
-            per_surface_materials=per_surface_materials,
-        )
-        environment_positions = _world_to_environment_positions(
-            environment=environment,
-            positions={**source_positions, **microphone_positions},
-            room=room,
-        )
-        source_environment = {
-            source.source_id: environment_positions[f"source:{source.source_id}"]
-            for source in active
-        }
-        mic_environment = {
-            mic_id: environment_positions[f"mic:{mic_id}"] for mic_id in mic_ids
-        }
-        for source in active:
-            room.add_source(
-                source_environment[source.source_id],
-                signal=scheduled[active.index(source)].signal[
-                    segment.start_sample : segment.end_sample
-                ],
-            )
-        mic_matrix = np.asarray(
-            [mic_environment[mic_id] for mic_id in mic_ids], dtype=float
-        ).T
-        _add_microphone_array(
-            pra,
-            room,
-            mic_matrix,
-            sample_rate_hz=plan.sample_rate_hz,
-        )
-        room.compute_rir()
-        segment_full_raw = _simulate_premix(
-            room,
-            source_count=len(active),
-            mic_count=len(mic_ids),
-            sources=active,
-            sample_rate_hz=plan.sample_rate_hz,
-            time_window=AudioTimeWindow(
-                start_time_s=segment_start,
-                end_time_s=segment_end,
-                frame_index=time_window.frame_index,
-            ),
-            motion=(trajectories, segment_sensor, environment, speed_of_sound_mps)
-            if trajectories
-            else None,
-        )
-        segment_premix = _apply_entity_directivity_to_premix(
-            segment_full_raw,
-            active=segment_sources,
-            sensor=segment_sensor,
-            microphone_positions_world=mic_world,
-            skip_sources=frozenset(s.source_id for s in active)
-            if trajectories
-            else frozenset(),
-        )
-        segment_direct_premix: np.ndarray | None = None
-        segment_indirect_premix: np.ndarray | None = None
-        if split_stems:
-            if max_order == 0 and not ray_tracing:
-                segment_direct_raw = segment_full_raw.copy()
-                segment_indirect_raw = np.zeros_like(segment_full_raw)
-            else:
-                direct_room = _build_pyroom_room(
-                    pra=pra,
-                    environment=environment,
-                    sample_rate_hz=plan.sample_rate_hz,
-                    speed_of_sound_mps=speed_of_sound_mps,
-                    max_order=0,
-                    air_absorption=air_absorption,
-                    ray_tracing=False,
-                    per_surface_materials=per_surface_materials,
-                )
-                for source in active:
-                    direct_room.add_source(
-                        source_environment[source.source_id],
-                        signal=scheduled[active.index(source)].signal[
-                            segment.start_sample : segment.end_sample
-                        ],
-                    )
-                _add_microphone_array(
-                    pra,
-                    direct_room,
-                    mic_matrix,
-                    sample_rate_hz=plan.sample_rate_hz,
-                )
-                direct_room.compute_rir()
-                segment_direct_raw = _simulate_premix(
-                    direct_room,
-                    source_count=len(active),
-                    mic_count=len(mic_ids),
-                    sources=active,
-                    sample_rate_hz=plan.sample_rate_hz,
-                    time_window=AudioTimeWindow(
-                        start_time_s=segment_start,
-                        end_time_s=segment_end,
-                        frame_index=time_window.frame_index,
-                    ),
-                    motion=(
-                        trajectories,
-                        segment_sensor,
-                        environment,
-                        speed_of_sound_mps,
-                    )
-                    if trajectories
-                    else None,
-                )
-                segment_full_raw, segment_direct_raw = _align_premixes(
-                    segment_full_raw,
-                    segment_direct_raw,
-                )
-                segment_indirect_raw = segment_full_raw - segment_direct_raw
-                segment_premix = _pad_premix(
-                    segment_premix,
-                    segment_full_raw.shape[2],
-                )
-            segment_direct_premix = _apply_entity_directivity_to_premix(
-                segment_direct_raw,
-                active=segment_sources,
-                sensor=segment_sensor,
-                microphone_positions_world=mic_world,
-                skip_sources=frozenset(s.source_id for s in active)
-                if trajectories
-                else frozenset(),
-            )
-            segment_indirect_premix = _apply_entity_directivity_to_premix(
-                segment_indirect_raw,
-                active=segment_sources,
-                sensor=segment_sensor,
-                microphone_positions_world=mic_world,
-                skip_sources=frozenset(s.source_id for s in active)
-                if trajectories
-                else frozenset(),
-            )
-        required = output_start + segment_premix.shape[2]
-        if required > assembled.shape[2]:
-            assembled = _pad_premix(assembled, required)
-            if assembled_direct is not None and assembled_indirect is not None:
-                assembled_direct = _pad_premix(assembled_direct, required)
-                assembled_indirect = _pad_premix(assembled_indirect, required)
-        assembled[
-            :,
-            :,
-            output_start:required,
-        ] += segment_premix
-        if segment_direct_premix is not None and segment_indirect_premix is not None:
-            assert assembled_direct is not None and assembled_indirect is not None
-            assembled_direct[
-                :,
-                :,
-                output_start:required,
-            ] += segment_direct_premix
-            assembled_indirect[
-                :,
-                :,
-                output_start:required,
-            ] += segment_indirect_premix
-        last_room = room
-        last_source_environment = source_environment
-        last_mic_environment = mic_environment
-    return _PiecewiseRoomResult(
-        premix=assembled,
-        direct_premix=assembled_direct,
-        indirect_premix=assembled_indirect,
-        scheduled=scheduled,
-        last_room=last_room,
-        source_environment_positions=last_source_environment,
-        microphone_environment_positions=last_mic_environment,
-        doppler_factor_by_segment=tuple(factor_rows),
-    )
-
-
-def _apply_entity_directivity_to_premix(
-    premix: np.ndarray,
-    *,
-    active: tuple[AudioSourceSpec, ...],
-    sensor: MicrophoneArraySpec,
-    microphone_positions_world: dict[str, tuple[float, float, float]],
-    skip_sources: frozenset[str] = frozenset(),
-) -> np.ndarray:
-    """Weight every complete pair stem using its direct-path angle."""
-
-    output = premix.copy()
-    microphone_orientations = {
-        microphone.mic_id: microphone_world_orientation(
-            sensor.orientation_world_quat,
-            microphone.relative_orientation_quat,
-        )
-        for microphone in sensor.microphones
-    }
-    for source_index, source in enumerate(active):
-        if source.source_id in skip_sources:
-            continue
-        for mic_index, microphone in enumerate(sensor.microphones):
-            mic_id = microphone.mic_id
-            gain = pair_directivity_gain(
-                source_pattern=source.directivity,
-                microphone_pattern=microphone.directivity,
-                source_position_world=source.position_world,
-                source_orientation_world_xyzw=source.orientation_world_quat,
-                microphone_position_world=microphone_positions_world[mic_id],
-                microphone_orientation_world_xyzw=microphone_orientations[mic_id],
-            )
-            output[source_index, mic_index] *= gain
-    return output
-
-
 def _build_shoebox_room(
     *,
     pra: Any,
     environment: AcousticEnvironmentSpec,
     sample_rate_hz: int,
-    speed_of_sound_mps: float,
     max_order: int,
     air_absorption: bool,
     ray_tracing: bool,
-    per_surface_materials: bool = False,
 ) -> Any:
-    authored_absorption = environment.surfaces[0].absorption
-    if per_surface_materials:
-        by_id = {surface.surface_id: surface for surface in environment.surfaces}
-        materials = {
-            pyroom_name: _pyroom_material(
-                pra,
-                by_id[surface_id].absorption,
-                application=f"surface {surface_id!r}",
-            )
-            for pyroom_name, surface_id in {
-                "west": "wall_x_min",
-                "east": "wall_x_max",
-                "south": "wall_y_min",
-                "north": "wall_y_max",
-                "floor": "floor",
-                "ceiling": "ceiling",
-            }.items()
-        }
-    else:
-        absorption, resolution = _environment_material_resolution(environment)
-        if resolution is not None:
-            absorption = {
-                "description": resolution.description,
-                "coeffs": resolution.values,
-                "center_freqs": MATERIAL_BAND_CENTERS_HZ,
-            }
-        materials = pra.Material(absorption) if hasattr(pra, "Material") else absorption
-    kwargs: dict[str, Any] = {
-        "fs": sample_rate_hz,
-        "materials": materials,
-        "max_order": max_order,
-        "air_absorption": air_absorption,
-        "ray_tracing": ray_tracing,
-        "c": speed_of_sound_mps,
+    by_id = {surface.surface_id: surface for surface in environment.surfaces}
+    materials = {
+        pyroom_name: _pyroom_material(
+            pra,
+            by_id[surface_id].absorption,
+            application=f"surface {surface_id!r}",
+        )
+        for pyroom_name, surface_id in {
+            "west": "wall_x_min",
+            "east": "wall_x_max",
+            "south": "wall_y_min",
+            "north": "wall_y_max",
+            "floor": "floor",
+            "ceiling": "ceiling",
+        }.items()
     }
-    while True:
-        try:
-            assert environment.dimensions_m is not None
-            return pra.ShoeBox(environment.dimensions_m, **kwargs)
-        except TypeError as exc:
-            removed = False
-            optional_keys = ("c", "ray_tracing", "air_absorption")
-            if not per_surface_materials and not isinstance(authored_absorption, str):
-                optional_keys = (*optional_keys, "materials")
-            for optional_key in optional_keys:
-                if optional_key in kwargs:
-                    kwargs.pop(optional_key)
-                    removed = True
-                    break
-            if not removed:
-                raise exc
+    return pra.ShoeBox(
+        environment.dimensions_m,
+        fs=sample_rate_hz,
+        materials=materials,
+        max_order=max_order,
+        air_absorption=air_absorption,
+        ray_tracing=ray_tracing,
+    )
 
 
 def _build_pyroom_room(
@@ -866,25 +385,21 @@ def _build_pyroom_room(
     max_order: int,
     air_absorption: bool,
     ray_tracing: bool,
-    per_surface_materials: bool,
 ) -> Any:
     if environment.kind == "shoebox":
         room = _build_shoebox_room(
             pra=pra,
             environment=environment,
             sample_rate_hz=sample_rate_hz,
-            speed_of_sound_mps=speed_of_sound_mps,
             max_order=max_order,
             air_absorption=air_absorption,
             ray_tracing=ray_tracing,
-            per_surface_materials=per_surface_materials,
         )
     elif environment.kind == "polygon_prism":
         room = _build_polygon_room(
             pra=pra,
             environment=environment,
             sample_rate_hz=sample_rate_hz,
-            speed_of_sound_mps=speed_of_sound_mps,
             max_order=max_order,
             air_absorption=air_absorption,
             ray_tracing=ray_tracing,
@@ -900,9 +415,7 @@ def _build_pyroom_room(
 def _set_pyroom_sound_speed(room: Any, speed_of_sound_mps: float) -> None:
     """Set one room's sound speed without mutating PyRoom global state."""
 
-    setter = getattr(room, "set_sound_speed", None)
-    if callable(setter):
-        setter(float(speed_of_sound_mps))
+    room.set_sound_speed(float(speed_of_sound_mps))
     actual = getattr(room, "c", None)
     if actual is None or not np.isclose(
         float(actual),
@@ -912,7 +425,7 @@ def _set_pyroom_sound_speed(room: Any, speed_of_sound_mps: float) -> None:
     ):
         raise ValueError(
             "The selected PyRoom provider cannot apply speed_of_sound_mps via "
-            "Room.set_sound_speed() or its room constructor."
+            "Room.set_sound_speed()."
         )
 
 
@@ -921,7 +434,6 @@ def _build_polygon_room(
     pra: Any,
     environment: AcousticEnvironmentSpec,
     sample_rate_hz: int,
-    speed_of_sound_mps: float,
     max_order: int,
     air_absorption: bool,
     ray_tracing: bool,
@@ -984,25 +496,14 @@ def _build_polygon_room(
         )
         for wall in ordered_walls
     ]
-    kwargs: dict[str, Any] = {
-        "fs": sample_rate_hz,
-        "max_order": max_order,
-        "materials": wall_materials,
-        "air_absorption": air_absorption,
-        "ray_tracing": ray_tracing,
-        "c": speed_of_sound_mps,
-    }
-    while True:
-        try:
-            room = pra.Room.from_corners(corners, **kwargs)
-            break
-        except TypeError as exc:
-            for optional_key in ("c", "ray_tracing", "air_absorption"):
-                if optional_key in kwargs:
-                    kwargs.pop(optional_key)
-                    break
-            else:
-                raise exc
+    room = pra.Room.from_corners(
+        corners,
+        fs=sample_rate_hz,
+        max_order=max_order,
+        materials=wall_materials,
+        air_absorption=air_absorption,
+        ray_tracing=ray_tracing,
+    )
     room.extrude(
         height,
         materials={
@@ -1048,35 +549,7 @@ def _pyroom_material(pra: Any, absorption: object, *, application: str) -> Any:
         }
     else:
         value = float(absorption)
-    return pra.Material(value) if hasattr(pra, "Material") else value
-
-
-def _environment_material_resolution(
-    environment: AcousticEnvironmentSpec,
-) -> tuple[
-    float | dict[str, float] | tuple[float, ...],
-    MaterialResolution | None,
-]:
-    """Resolve the uniform room material needed by the renderer."""
-
-    if not environment.surfaces:
-        raise ValueError(
-            f"Environment {environment.environment_id!r} has no acoustic surfaces."
-        )
-    absorption = environment.surfaces[0].absorption
-    if any(surface.absorption != absorption for surface in environment.surfaces[1:]):
-        raise ValueError(
-            "analytic_acoustics supports uniform shoebox absorption only; "
-            "per-surface solver routing belongs to R8."
-        )
-    if isinstance(absorption, str):
-        resolution = resolve_material_coefficients(
-            absorption,
-            "absorption",
-            application=f"environment {environment.environment_id!r}",
-        )
-        return resolution.values, resolution
-    return absorption, None
+    return pra.Material(value)
 
 
 def _signed_polygon_area_xy(
@@ -1171,19 +644,6 @@ def _validated_prism_walls(
     return wall_by_edge
 
 
-def _add_microphone_array(
-    pra: Any,
-    room: Any,
-    mic_matrix: np.ndarray,
-    *,
-    sample_rate_hz: int,
-) -> None:
-    if hasattr(pra, "MicrophoneArray"):
-        room.add_microphone_array(pra.MicrophoneArray(mic_matrix, fs=sample_rate_hz))
-    else:
-        room.add_microphone_array(mic_matrix)
-
-
 def _apply_band_attenuation(
     waveform: np.ndarray,
     *,
@@ -1218,15 +678,17 @@ def _apply_band_attenuation(
 def _simulate_premix(
     room: Any,
     *,
-    source_count: int,
-    mic_count: int,
     sources: tuple[AudioSourceSpec, ...],
+    sensor: MicrophoneArraySpec,
     time_window: AudioTimeWindow,
-    sample_rate_hz: int,
-    motion: tuple | None = None,
+    trajectories: dict | None,
+    environment: AcousticEnvironmentSpec,
+    speed_of_sound_mps: float,
 ) -> np.ndarray:
-    """Run the room simulation and return per-source microphone signals."""
+    """Return one sample-aligned receiver window per source and microphone."""
 
+    mic_count = len(sensor.microphones)
+    source_count = len(sources)
     if len(room.rir) != mic_count or any(len(row) != source_count for row in room.rir):
         raise ValueError("pyroomacoustics returned an unexpected mic RIR shape.")
     if any(
@@ -1235,17 +697,21 @@ def _simulate_premix(
         for ir in row
     ):
         raise ValueError("pyroomacoustics returned an invalid RIR.")
-    if motion is not None:
-        trajectories, sensor, environment, c = motion
-        if hasattr(room.sources[0], "images"):
-            return moving_room_premix(
-                room, sources, sensor, environment, time_window, trajectories, c
-            )
+    if trajectories is not None:
+        return moving_room_premix(
+            room,
+            sources,
+            sensor,
+            environment,
+            time_window,
+            trajectories,
+            speed_of_sound_mps,
+        )
     return np.asarray(
         [
             [
                 convolve_emission(
-                    source, room.rir[mic][index], time_window, sample_rate_hz
+                    source, room.rir[mic][index], time_window, sensor.sample_rate_hz
                 )
                 for mic in range(mic_count)
             ]
@@ -1254,29 +720,11 @@ def _simulate_premix(
     )
 
 
-def _pad_premix(premix: np.ndarray, sample_count: int) -> np.ndarray:
-    if premix.shape[2] >= sample_count:
-        return premix
-    padded = np.zeros((*premix.shape[:2], sample_count), dtype=premix.dtype)
-    padded[:, :, : premix.shape[2]] = premix
-    return padded
-
-
-def _align_premixes(
-    left: np.ndarray,
-    right: np.ndarray,
-) -> tuple[np.ndarray, np.ndarray]:
-    if left.shape[:2] != right.shape[:2]:
-        raise ValueError("PyRoom direct and full premix shapes do not align.")
-    sample_count = max(left.shape[2], right.shape[2])
-    return _pad_premix(left, sample_count), _pad_premix(right, sample_count)
-
-
 def _world_to_environment_positions(
     *,
     environment: AcousticEnvironmentSpec,
     positions: dict[str, tuple[float, float, float]],
-    room: Any | None = None,
+    room: Any,
 ) -> dict[str, tuple[float, float, float]]:
     """Transform world positions into a supported closed solver frame."""
 
@@ -1293,7 +741,7 @@ def _world_to_environment_positions(
             )
             boundary = f"shoebox bounds [(0, 0, 0), {dimensions}]"
         else:
-            if room is None or not hasattr(room, "is_inside"):
+            if not hasattr(room, "is_inside"):
                 raise ValueError(
                     "polygon_prism PyRoom routing requires room containment support."
                 )
@@ -1317,14 +765,3 @@ def _world_to_environment_positions(
             environment_position[2],
         )
     return environment_positions
-
-
-def _cached_room(room, cache, key):
-    if cache is not None and key in cache:
-        return cache[key]
-    room.compute_rir()
-    if cache is not None:
-        cache[key] = room
-        while len(cache) > 4:
-            del cache[next(iter(cache))]
-    return room

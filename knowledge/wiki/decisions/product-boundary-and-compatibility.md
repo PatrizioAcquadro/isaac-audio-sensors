@@ -56,7 +56,7 @@ and [[experiments/consumer-audio-dynamic-quality|dynamic quality]] for the measu
 
 ## Stable Promises
 
-The v3 line promises the documented semantic import boundary, signal block, observed sensor frame, dataset-manifest, and calibration-profile contracts; the exact four-value entity directivity contract; amplitude `gain_db` semantics; snapshot-authoritative `propagate(scene, array_id, time_window)` signal production; deterministic L0/L1 behavior; optional supported L2 behavior; generic plugin contracts; package JSON/JSONL; generic recording/replay; supported lazy Isaac Sim and Isaac Lab paths; and the Kit extension as the reference UX.
+The v3 line promises the documented semantic import boundary, signal block, observed sensor frame, dataset-manifest, and calibration-profile contracts; the exact four-value entity directivity contract; amplitude `gain_db` semantics; snapshot-authoritative `propagate(scene, array_id, time_window)` signal production; deterministic Core propagation and optional [closed-room solvers](../topics/acoustic-modeling.md#choose-a-propagation-model); generic plugin contracts; package JSON/JSONL; generic recording/replay; supported lazy Isaac Sim and Isaac Lab paths; and the Kit extension as the reference UX.
 
 Compatible releases preserve required fields, meanings, units, provenance values, coordinate convention, ambiguity representation, stable producer identifiers, sector behavior, and named diagnostic namespaces.
 
